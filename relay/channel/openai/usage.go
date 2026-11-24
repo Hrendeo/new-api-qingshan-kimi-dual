@@ -9,6 +9,7 @@ import (
 	"github.com/QuantumNous/new-api/constant"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/relaykit/dto"
+	"github.com/QuantumNous/new-api/relaykit/types"
 )
 
 const (
@@ -72,6 +73,9 @@ func normalizeKimiCacheWriteSplit(usage *dto.Usage, header http.Header, rawBody 
 		}
 	}
 	total, measured := kimiCacheWriteTotal(rawBody)
+	if total < 0 {
+		return nil, false
+	}
 	if measured && total == 0 {
 		clearKimiCacheCreation(usage)
 		return nil, false
@@ -105,6 +109,51 @@ func normalizeKimiCacheWriteSplit(usage *dto.Usage, header http.Header, rawBody 
 	return nil, false
 }
 
+// Publish the same split to raw passthrough output and the DTO used by protocol
+// bridges. The cache_creation field retains the source of inferred TTLs.
+func addKimiOpenAIWriteBreakdown(body []byte, path string, usage *dto.Usage, split *dto.ClaudeCacheCreationUsage) []byte {
+	if split.Ephemeral1hInputTokens == 0 && split.Ephemeral5mInputTokens == 0 {
+		return body
+	}
+	details := &usage.PromptTokensDetails
+	name := ".prompt_tokens_details"
+	if ojson.GetBytes(body, path+".input_tokens").Exists() || usage.InputTokensDetails != nil {
+		if usage.InputTokensDetails == nil {
+			usage.InputTokensDetails = &dto.InputTokenDetails{}
+		}
+		details = usage.InputTokensDetails
+		name = ".input_tokens_details"
+	}
+	writePath := path + name + ".cache_write_tokens_details"
+	original := body
+	for _, sub := range [...]struct {
+		field string
+		count int
+	}{
+		{"ttl_5m_tokens", split.Ephemeral5mInputTokens}, {"ttl_1h_tokens", split.Ephemeral1hInputTokens},
+	} {
+		key := writePath + "." + sub.field
+		if existing := ojson.GetBytes(body, key); existing.Exists() {
+			n, err := strconv.ParseUint(existing.Raw, 10, 31)
+			if err != nil || int(n) != sub.count {
+				return original
+			}
+		} else if sub.count > 0 {
+			updated, err := ojson.SetBytes(body, key, sub.count)
+			if err != nil {
+				return original
+			}
+			body = updated
+		}
+	}
+	if details.CacheWriteTokensDetails == nil {
+		details.CacheWriteTokensDetails = &dto.CacheWriteTokenDetails{}
+	}
+	details.CacheWriteTokensDetails.TTL5mTokens = split.Ephemeral5mInputTokens
+	details.CacheWriteTokensDetails.TTL1hTokens = split.Ephemeral1hInputTokens
+	return body
+}
+
 func kimiBodyHasCacheCreationSplit(body []byte) bool {
 	for _, path := range [...]string{
 		"usage.cache_creation",
@@ -116,10 +165,8 @@ func kimiBodyHasCacheCreationSplit(body []byte) bool {
 		"usage.prompt_tokens_details.ephemeral_1h_input_tokens",
 		"usage.input_tokens_details.ephemeral_5m_input_tokens",
 		"usage.input_tokens_details.ephemeral_1h_input_tokens",
-		"usage.prompt_tokens_details.cache_write_tokens_details.ttl_5m_tokens",
-		"usage.prompt_tokens_details.cache_write_tokens_details.ttl_1h_tokens",
-		"usage.input_tokens_details.cache_write_tokens_details.ttl_5m_tokens",
-		"usage.input_tokens_details.cache_write_tokens_details.ttl_1h_tokens",
+		"usage.prompt_tokens_details.cache_write_tokens_details",
+		"usage.input_tokens_details.cache_write_tokens_details",
 	} {
 		if ojson.GetBytes(body, path).Exists() {
 			return true
@@ -136,6 +183,9 @@ func normalizeKimiResponseUsage(info *relaycommon.RelayInfo, header http.Header,
 	}
 	split, patch := normalizeKimiCacheWriteSplit(usage, header, body, info.PromptCacheRequestedTTL)
 	if patch {
+		if info.RelayFormat == types.RelayFormatOpenAI || info.RelayFormat == types.RelayFormatOpenAIResponses {
+			body = addKimiOpenAIWriteBreakdown(body, path, usage, split)
+		}
 		if updated, err := ojson.SetBytes(body, path+".cache_creation", split); err == nil {
 			return updated
 		}
@@ -197,7 +247,8 @@ func kimiCacheWriteTotal(body []byte) (int, bool) {
 		}
 		n, err := strconv.ParseUint(raw.Raw, 10, 31)
 		if err != nil || has && int(n) != total {
-			return 0, false
+			// Distinguish inconsistent aliases from an absent aggregate.
+			return -1, false
 		}
 		total, has = int(n), true
 	}
@@ -219,6 +270,7 @@ func clearKimiCacheCreation(usage *dto.Usage) {
 			details.CacheCreation = nil
 			details.Ephemeral1hInputTokens = 0
 			if details.CacheWriteTokensDetails != nil {
+				details.CacheWriteTokensDetails.TTL5mTokens = 0
 				details.CacheWriteTokensDetails.TTL1hTokens = 0
 			}
 		}

@@ -290,11 +290,12 @@ type InputTokenDetails struct {
 type CacheWriteTokenDetails struct {
 	TTL30mTokens int `json:"ttl_30m_tokens"`
 	TTL12hTokens int `json:"ttl_12h_tokens"`
+	TTL5mTokens  int `json:"ttl_5m_tokens,omitempty"`
 	TTL1hTokens  int `json:"ttl_1h_tokens,omitempty"`
 }
 
 func (d *CacheWriteTokenDetails) HasTokens() bool {
-	return d != nil && (d.TTL30mTokens != 0 || d.TTL12hTokens != 0 || d.TTL1hTokens != 0)
+	return d != nil && (d.TTL30mTokens != 0 || d.TTL12hTokens != 0 || d.TTL5mTokens != 0 || d.TTL1hTokens != 0)
 }
 
 // CachedTokenDetails describes subsets of cached_tokens. Pointers distinguish
@@ -381,7 +382,8 @@ func (u *Usage) ReportedCacheCreation() (ClaudeCacheCreationUsage, bool) {
 		reported = *details.CacheCreation
 	case details.Ephemeral1hInputTokens > 0:
 		reported.Ephemeral1hInputTokens = details.Ephemeral1hInputTokens
-	case details.CacheWriteTokensDetails != nil && details.CacheWriteTokensDetails.TTL1hTokens > 0:
+	case details.CacheWriteTokensDetails != nil && (details.CacheWriteTokensDetails.TTL5mTokens > 0 || details.CacheWriteTokensDetails.TTL1hTokens > 0):
+		reported.Ephemeral5mInputTokens = details.CacheWriteTokensDetails.TTL5mTokens
 		reported.Ephemeral1hInputTokens = details.CacheWriteTokensDetails.TTL1hTokens
 	case u.ClaudeCacheCreation5mTokens > 0 || u.ClaudeCacheCreation1hTokens > 0:
 		reported = ClaudeCacheCreationUsage{Ephemeral5mInputTokens: u.ClaudeCacheCreation5mTokens, Ephemeral1hInputTokens: u.ClaudeCacheCreation1hTokens}

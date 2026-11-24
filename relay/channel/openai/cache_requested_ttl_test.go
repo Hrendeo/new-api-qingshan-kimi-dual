@@ -1,6 +1,7 @@
 package openai
 
 import (
+	"encoding/json"
 	"fmt"
 	"github.com/QuantumNous/new-api/relaykit/dto"
 	"net/http"
@@ -298,6 +299,23 @@ func TestKimiCacheProtocolMatrix(t *testing.T) {
 								require.Equal(t, want, value.Raw, string(clientUsage))
 							}
 						}
+						if format == types.RelayFormatOpenAI || format == types.RelayFormatOpenAIResponses {
+							writeDetails := "prompt_tokens_details.cache_write_tokens_details"
+							if format == types.RelayFormatOpenAIResponses {
+								writeDetails = "input_tokens_details.cache_write_tokens_details"
+							}
+							for key, want := range map[string]string{"ttl_5m_tokens": tc.want5m, "ttl_1h_tokens": tc.want1h} {
+								value := ojson.GetBytes(clientUsage, writeDetails+"."+key)
+								wantPositive := want != "" && want != "0"
+								require.Equal(t, wantPositive, value.Exists(), string(clientUsage))
+								if wantPositive {
+									require.Equal(t, want, value.Raw, string(clientUsage))
+								}
+							}
+						} else {
+							require.False(t, ojson.GetBytes(clientUsage, "prompt_tokens_details.cache_write_tokens_details").Exists(), string(clientUsage))
+							require.False(t, ojson.GetBytes(clientUsage, "input_tokens_details.cache_write_tokens_details").Exists(), string(clientUsage))
+						}
 						if format == types.RelayFormatClaude {
 							require.Equal(t, int64(538-tc.total), ojson.GetBytes(clientUsage, "input_tokens").Int())
 							require.Equal(t, int64(tc.total), ojson.GetBytes(clientUsage, "cache_creation_input_tokens").Int())
@@ -310,6 +328,35 @@ func TestKimiCacheProtocolMatrix(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestKimiOpenAIWriteBreakdownPreservesConflicts(t *testing.T) {
+	var upstream dto.Usage
+	require.NoError(t, json.Unmarshal([]byte(`{"prompt_tokens_details":{"cache_write_tokens":50,"cache_write_tokens_details":{"ttl_5m_tokens":20,"ttl_1h_tokens":30}}}`), &upstream))
+	reported, ok := upstream.ReportedCacheCreation()
+	require.True(t, ok)
+	require.Equal(t, 20, reported.Ephemeral5mInputTokens)
+	require.Equal(t, 30, reported.Ephemeral1hInputTokens)
+	split := dto.ClaudeCacheCreationUsage{Ephemeral5mInputTokens: 20, Ephemeral1hInputTokens: 30}
+	for _, tc := range []struct {
+		name string
+		body string
+		want string
+	}{
+		{"adds positive TTL writes", `{"usage":{"prompt_tokens_details":{"cache_write_tokens":50}}}`, `{"usage":{"prompt_tokens_details":{"cache_write_tokens":50,"cache_write_tokens_details":{"ttl_5m_tokens":20,"ttl_1h_tokens":30}}}}`},
+		{"preserves matching upstream TTL", `{"usage":{"prompt_tokens_details":{"cache_write_tokens":50,"cache_write_tokens_details":{"ttl_1h_tokens":30}}}}`, `{"usage":{"prompt_tokens_details":{"cache_write_tokens":50,"cache_write_tokens_details":{"ttl_5m_tokens":20,"ttl_1h_tokens":30}}}}`},
+		{"preserves conflicting upstream TTL", `{"usage":{"prompt_tokens_details":{"cache_write_tokens":50,"cache_write_tokens_details":{"ttl_1h_tokens":25}}}}`, `{"usage":{"prompt_tokens_details":{"cache_write_tokens":50,"cache_write_tokens_details":{"ttl_1h_tokens":25}}}}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := addKimiOpenAIWriteBreakdown([]byte(tc.body), "usage", &dto.Usage{}, &split)
+			require.JSONEq(t, tc.want, string(got))
+		})
+	}
+	zero := addKimiOpenAIWriteBreakdown([]byte(`{"usage":{"prompt_tokens_details":{"cache_write_tokens":50}}}`), "usage", &dto.Usage{}, &dto.ClaudeCacheCreationUsage{})
+	require.NotContains(t, string(zero), "ttl_1h_tokens")
+	if total, measured := kimiCacheWriteTotal([]byte(`{"usage":{"cache_write_tokens":50,"prompt_tokens_details":{"cache_write_tokens":0}}}`)); measured || total >= 0 {
+		t.Fatalf("conflicting aggregate aliases must stay unknown, got total=%d measured=%v", total, measured)
 	}
 }
 
