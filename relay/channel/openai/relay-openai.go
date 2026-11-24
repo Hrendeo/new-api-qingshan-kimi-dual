@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
@@ -110,6 +111,30 @@ func sendStreamData(c *gin.Context, info *relaycommon.RelayInfo, data string, fo
 	return helper.ObjectData(c, lastStreamResponse)
 }
 
+func hasVisibleTextDelta(chunk *dto.ChatCompletionsStreamResponse) bool {
+	if chunk == nil {
+		return false
+	}
+	for _, choice := range chunk.Choices {
+		if choice.Delta.GetContentString() != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// Streams with no visible text are timed until they end. A long generation
+// with a prompt first text should not produce a slow-first-text diagnostic.
+func slowKimiFirstText(start, firstText, ended time.Time) bool {
+	if start.IsZero() {
+		return false
+	}
+	if firstText.IsZero() {
+		firstText = ended
+	}
+	return firstText.Sub(start) >= 10*time.Second
+}
+
 func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Response) (*dto.Usage, *types.NewAPIError) {
 	if resp == nil || resp.Body == nil {
 		logger.LogError(c, common.LogText("invalid response or response body"))
@@ -127,8 +152,11 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 	var toolCount int
 	var usage = &dto.Usage{}
 	var lastStreamData string
+	var firstVisibleTextAt time.Time
 	earlyTextEnabled := info.RelayFormat == types.RelayFormatOpenAI && info.RelayMode == relayconstant.RelayModeChatCompletions &&
 		!info.ChannelSetting.ForceFormat && !info.ChannelSetting.ThinkingToContent
+	observeKimiFirstText := info.IsKimiPromptCacheChannel() && info.IsStream &&
+		info.RelayFormat == types.RelayFormatOpenAI && info.RelayMode == relayconstant.RelayModeChatCompletions
 	var lastFrameSent bool
 	var secondLastStreamData string // 保留倒数第二个stream data；部分兼容网关把完整usage放在倒数第二个事件
 	seenStreamToolCalls := make(map[string]struct{})
@@ -151,6 +179,9 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 
 			lastStreamData = data
 			chunk := observeStreamChoices(info, data, seenStreamToolCalls, &streamFunctionCallNames)
+			if observeKimiFirstText && firstVisibleTextAt.IsZero() && hasVisibleTextDelta(chunk) {
+				firstVisibleTextAt = time.Now()
+			}
 			if chunk != nil && chunk.Usage != nil && info.IsKimiPromptCacheChannel() {
 				frame := normalizeKimiResponseUsage(info, resp.Header, chunk.Usage, []byte(data), "usage")
 				lastStreamData = string(kimiChatCacheAliases(frame))
@@ -176,6 +207,20 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 	})
 
 	info.StreamStatus.RequireTerminal()
+	if observeKimiFirstText && slowKimiFirstText(info.StartTime, firstVisibleTextAt, time.Now()) {
+		firstSSEMs := int64(-1)
+		if info.FirstResponseTime.After(info.StartTime) {
+			firstSSEMs = info.FirstResponseTime.Sub(info.StartTime).Milliseconds()
+		}
+		firstTextMs := int64(-1)
+		if !firstVisibleTextAt.IsZero() {
+			firstTextMs = firstVisibleTextAt.Sub(info.StartTime).Milliseconds()
+		}
+		outcome := info.StreamStatus.OutcomeSnapshot()
+		logger.LogInfo(c, common.LogText("kimi_stream_first_text request_id=%q channel=%d model=%q first_sse_ms=%d first_text_ms=%d stream_end=%s response_status=%s stream_errors=%t",
+			common.GetContextKeyString(c, common.RequestIdKey), info.ChannelId, info.UpstreamModelName,
+			firstSSEMs, firstTextMs, outcome.EndReason, outcome.Response, outcome.HasErrors))
+	}
 
 	// 处理最后的响应
 	shouldSendLastResp := true
