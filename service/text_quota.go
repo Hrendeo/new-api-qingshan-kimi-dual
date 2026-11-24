@@ -549,6 +549,9 @@ func PostTextConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, us
 		// If split 5m/1h values are present, this is their sum; otherwise it falls back
 		// to cache_creation_tokens.
 		other.SetPublic("cache_write_tokens", cacheWriteTokens)
+		if relayInfo.PromptCacheRequestedTTL != "" {
+			other.SetPublic("prompt_cache_requested_ttl", relayInfo.PromptCacheRequestedTTL)
+		}
 	}
 	if relayInfo.GetFinalRequestRelayFormat() != types.RelayFormatClaude && billingUsage != nil && billingUsage.UsageSource != "" && billingUsage.InputTokens > 0 {
 		// input_tokens_total: explicit normalized total input used by the usage log UI.
@@ -564,7 +567,7 @@ func PostTextConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, us
 
 	attachQuotaSaturation(ctx, relayInfo, other)
 
-	if relayInfo.PromptCacheRequestedTTL == "1h" {
+	if relayInfo.PromptCacheRequestedTTL == "1h" && cacheWriteTokensTotal(summary) > 0 {
 		extraContent = append(extraContent, common.NewMessage("提示缓存请求时长 1h"))
 	}
 	model.RecordConsumeLog(ctx, relayInfo.UserId, model.RecordConsumeLogParams{

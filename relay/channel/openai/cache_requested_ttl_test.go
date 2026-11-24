@@ -59,10 +59,11 @@ func TestKimiCacheMeasurementsInResponses(t *testing.T) {
 		{"invalid negative header", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"prompt_tokens_details":{"cache_write_tokens":50}}`, "-5", 0, false, false},
 		{"invalid fractional header", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"prompt_tokens_details":{"cache_write_tokens":50}}`, "2.5", 0, false, false},
 		{"inconsistent header", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"prompt_tokens_details":{"cache_write_tokens":50}}`, "60", 0, false, false},
-		{"aggregate only", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"cache_creation_input_tokens":50}`, "", 0, false, false},
-		{"aggregate zero", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"cache_creation_input_tokens":0}`, "", 0, true, false},
-		{"aggregate zero and zero header", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"cache_creation_input_tokens":0}`, "0", 0, true, false},
-		{"nested aggregate zero", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"prompt_tokens_details":{"cache_write_tokens":0}}`, "", 0, true, false},
+		{"aggregate only", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"cache_creation_input_tokens":50}`, "", 50, true, false},
+		{"aggregate only explicit five minute request", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"cache_creation_input_tokens":50}`, "", 0, true, false},
+		{"aggregate zero", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"cache_creation_input_tokens":0}`, "", 0, false, false},
+		{"aggregate zero and zero header", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"cache_creation_input_tokens":0}`, "0", 0, false, false},
+		{"nested aggregate zero", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"prompt_tokens_details":{"cache_write_tokens":0}}`, "", 0, false, false},
 		{"missing aggregate", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81}`, "", 0, false, false},
 		{"conflicting aggregate", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"cache_creation_input_tokens":0,"prompt_tokens_details":{"cache_write_tokens":50}}`, "", 0, false, false},
 	} {
@@ -77,6 +78,9 @@ func TestKimiCacheMeasurementsInResponses(t *testing.T) {
 				info.UpstreamModelName = "kimi-k3"
 				info.RelayMode = relayconstant.RelayModeChatCompletions
 				info.PromptCacheRequestedTTL = "1h"
+				if tc.name == "aggregate only explicit five minute request" {
+					info.PromptCacheRequestedTTL = "5m"
+				}
 				if tc.header != "" {
 					response.Header.Set(mshCacheWrite1h, tc.header)
 				}
@@ -105,11 +109,9 @@ func TestKimiCacheMeasurementsInResponses(t *testing.T) {
 				require.Equal(t, http.StatusOK, recorder.Code)
 				require.Equal(t, int(tc.want1h), returned1h)
 				require.Equal(t, tc.wantMarker, reported)
-				if tc.name == "aggregate zero" || tc.name == "nested aggregate zero" || tc.name == "aggregate zero and zero header" {
-					require.Contains(t, recorder.Body.String(), `"ephemeral_5m_input_tokens":0`)
-					require.Contains(t, recorder.Body.String(), `"ephemeral_1h_input_tokens":0`)
-					require.Contains(t, recorder.Body.String(), `"source":"upstream_aggregate_zero"`)
-					require.Contains(t, recorder.Body.String(), `"derived":true`)
+				if tc.want1h == 0 && !tc.wantMarker {
+					require.NotContains(t, recorder.Body.String(), `"ephemeral_1h_input_tokens":0`)
+					require.NotContains(t, recorder.Header().Get(mshCacheWrite1h), "0")
 				}
 				if tc.wantCached {
 					require.Contains(t, recorder.Body.String(), `"cached_tokens":10`)
@@ -201,10 +203,10 @@ func TestKimiCacheProtocolMatrix(t *testing.T) {
 	}{
 		{"nested wins legacy zero", 256, `,"cache_creation":{"ephemeral_1h_input_tokens":256},"claude_cache_creation_1_h_tokens":0`, "", "0", "256"},
 		{"header one hour", 256, "", "256", "0", "256"},
-		{"aggregate only", 256, "", "", "", ""},
-		{"top aggregate only", 256, `,"cache_creation_input_tokens":256`, "", "", ""},
+		{"aggregate only", 256, "", "", "0", "256"},
+		{"top aggregate only", 256, `,"cache_creation_input_tokens":256`, "", "0", "256"},
 		{"explicit five minute", 256, `,"cache_creation":{"ephemeral_5m_input_tokens":256}`, "", "256", "0"},
-		{"aggregate zero", 0, "", "", "0", "0"},
+		{"aggregate zero", 0, "", "", "", ""},
 		{"partial one hour", 256, `,"cache_creation":{"ephemeral_1h_input_tokens":100}`, "", "", "100"},
 		{"explicit zero", 256, `,"cache_creation":{"ephemeral_1h_input_tokens":0}`, "", "", "0"},
 		{"explicit pair", 256, `,"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":256}`, "", "0", "256"},

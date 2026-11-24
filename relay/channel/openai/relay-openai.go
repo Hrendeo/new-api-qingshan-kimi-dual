@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/QuantumNous/new-api/common"
@@ -135,18 +134,6 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 	seenStreamToolCalls := make(map[string]struct{})
 	var streamFunctionCallNames []string
 
-	var cacheHeaderSplit *dto.ClaudeCacheCreationUsage
-	if info.IsKimiPromptCacheChannel() {
-		cacheHeaderSplit = mshCacheWriteSplit(resp.Header)
-		if cacheHeaderSplit != nil && !c.Writer.Written() {
-			for _, key := range [...]string{mshCacheWrite5m, mshCacheWrite1h} {
-				if value := resp.Header.Get(key); value != "" {
-					c.Header(key, value)
-				}
-			}
-		}
-	}
-
 	helper.StreamScannerHandler(c, resp, info, func(data string, sr *helper.StreamResult) {
 		if lastFrameSent {
 			// The next event confirms the early frame was an intermediate response.
@@ -165,12 +152,8 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 			lastStreamData = data
 			chunk := observeStreamChoices(info, data, seenStreamToolCalls, &streamFunctionCallNames)
 			if chunk != nil && chunk.Usage != nil && info.IsKimiPromptCacheChannel() {
-				if split, patch := normalizeKimiCacheWriteSplit(chunk.Usage, cacheHeaderSplit, common.StringToByteSlice(data)); patch {
-					if annotated, err := ojson.Set(data, "usage.cache_creation", split); err == nil {
-						lastStreamData = annotated
-					}
-				}
-				lastStreamData = string(kimiChatCacheAliases(common.StringToByteSlice(lastStreamData)))
+				frame := normalizeKimiResponseUsage(info, resp.Header, chunk.Usage, []byte(data), "usage")
+				lastStreamData = string(kimiChatCacheAliases(frame))
 			}
 			lastFrameSent = false
 			if earlyTextEnabled && chunk != nil && chunk.Usage == nil && len(chunk.Choices) == 1 {
@@ -237,7 +220,7 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 
 	applyUsagePostProcessing(info, usage, common.StringToByteSlice(usageFrame))
 	if info.IsKimiPromptCacheChannel() {
-		normalizeKimiCacheWriteSplit(usage, cacheHeaderSplit, common.StringToByteSlice(usageFrame))
+		normalizeKimiCacheWriteSplit(usage, resp.Header, common.StringToByteSlice(usageFrame), info.PromptCacheRequestedTTL)
 	}
 
 	for _, name := range streamFunctionCallNames {
@@ -377,25 +360,10 @@ func OpenaiHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Respo
 
 	applyUsagePostProcessing(info, &simpleResponse.Usage, responseBody)
 
-	var normalizedSplit *dto.ClaudeCacheCreationUsage
+	total, measured := kimiCacheWriteTotal(responseBody)
 	if info.IsKimiPromptCacheChannel() {
-		split, patch := normalizeKimiCacheWriteSplit(&simpleResponse.Usage, mshCacheWriteSplit(resp.Header), responseBody)
-		if split != nil {
-			// In a buffered response, body measurements are available before
-			// headers are committed. Keep both representations consistent.
-			if resp.Header == nil {
-				resp.Header = make(http.Header)
-			}
-			if split.Derived || split.Ephemeral5mInputTokens > 0 || resp.Header.Get(mshCacheWrite5m) != "" {
-				resp.Header.Set(mshCacheWrite5m, strconv.Itoa(split.Ephemeral5mInputTokens))
-			}
-			if split.Derived || split.Ephemeral1hInputTokens > 0 || resp.Header.Get(mshCacheWrite1h) != "" {
-				resp.Header.Set(mshCacheWrite1h, strconv.Itoa(split.Ephemeral1hInputTokens))
-			}
-			if patch {
-				normalizedSplit = split
-			}
-		}
+		responseBody = normalizeKimiResponseUsage(info, resp.Header, &simpleResponse.Usage, responseBody, "usage")
+		kimiCacheResponseHeaders(resp, &simpleResponse.Usage, info.PromptCacheRequestedTTL, measured && total > 0)
 	}
 
 	switch info.RelayFormat {
@@ -440,13 +408,9 @@ func OpenaiHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Respo
 		responseBody = geminiRespStr
 	}
 
-	if info.PromptCacheRequestedTTL == "1h" && (info.RelayFormat == types.RelayFormatOpenAI || info.RelayFormat == types.RelayFormatClaude) {
+	hasCacheWrites := measured && total > 0
+	if info.PromptCacheRequestedTTL != "" && (info.RelayFormat == types.RelayFormatOpenAI || info.RelayFormat == types.RelayFormatClaude) && hasCacheWrites {
 		if annotated, err := ojson.SetBytes(responseBody, "usage.prompt_cache_requested_ttl", info.PromptCacheRequestedTTL); err == nil {
-			responseBody = annotated
-		}
-	}
-	if normalizedSplit != nil && info.RelayFormat == types.RelayFormatOpenAI && !forceFormat {
-		if annotated, err := ojson.SetBytes(responseBody, "usage.cache_creation", normalizedSplit); err == nil {
 			responseBody = annotated
 		}
 	}

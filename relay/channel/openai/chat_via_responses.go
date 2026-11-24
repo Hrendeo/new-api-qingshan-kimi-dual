@@ -42,6 +42,10 @@ func OaiResponsesToChatHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 	}
 
 	normalizeKimiResponseUsage(info, resp.Header, responsesResp.Usage, body, "usage")
+	if info.IsKimiPromptCacheChannel() {
+		total, ok := kimiCacheWriteTotal(body)
+		kimiCacheResponseHeaders(resp, responsesResp.Usage, info.PromptCacheRequestedTTL, ok && total > 0)
+	}
 	info.ObserveResponseModel(responsesResp.Model)
 	responseValue, usage, err := convertResponsesResponseForClient(c, info, &responsesResp)
 	if err != nil {

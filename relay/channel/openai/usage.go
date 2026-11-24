@@ -50,7 +50,7 @@ func mshCacheWriteSplit(header http.Header) *dto.ClaudeCacheCreationUsage {
 
 // Preserve body counters when both sources report a split. Only attach
 // headers when the split is consistent with the body's total cache writes.
-func normalizeKimiCacheWriteSplit(usage *dto.Usage, headerSplit *dto.ClaudeCacheCreationUsage, rawBody []byte) (*dto.ClaudeCacheCreationUsage, bool) {
+func normalizeKimiCacheWriteSplit(usage *dto.Usage, header http.Header, rawBody []byte, requestedTTL string) (*dto.ClaudeCacheCreationUsage, bool) {
 	if usage == nil {
 		return nil, false
 	}
@@ -71,32 +71,61 @@ func normalizeKimiCacheWriteSplit(usage *dto.Usage, headerSplit *dto.ClaudeCache
 			}
 		}
 	}
+	total, measured := kimiCacheWriteTotal(rawBody)
+	if measured && total == 0 {
+		clearKimiCacheCreation(usage)
+		return nil, false
+	}
 	if split, ok := usage.ReportedCacheCreation(); ok {
-		if hasExplicitZeroCacheWrites(rawBody) && split.Ephemeral5mInputTokens == 0 && split.Ephemeral1hInputTokens == 0 && (!split.Has5m || !split.Has1h) {
-			split.Has5m, split.Has1h = true, true
-			split.Source, split.Derived = "upstream_aggregate_zero", true
-		}
 		usage.CacheCreation = &split
 		return &split, true
 	}
-	if usage.CacheCreation != nil || usage.PromptTokensDetails.CacheCreation != nil || usage.InputTokensDetails != nil && usage.InputTokensDetails.CacheCreation != nil {
+	if kimiBodyHasCacheCreationSplit(rawBody) {
 		return nil, false
 	}
-	if hasExplicitZeroCacheWrites(rawBody) && (headerSplit == nil ||
-		headerSplit.Ephemeral5mInputTokens == 0 && headerSplit.Ephemeral1hInputTokens == 0) {
-		headerSplit = &dto.ClaudeCacheCreationUsage{Source: "upstream_aggregate_zero", Derived: true}
-	}
-	if headerSplit == nil {
-		return nil, false
-	}
-	usage.CacheCreation = headerSplit
-	split, ok := usage.ReportedCacheCreation()
-	if !ok {
+	if len(header.Values(mshCacheWrite5m))+len(header.Values(mshCacheWrite1h)) > 0 {
+		usage.CacheCreation = mshCacheWriteSplit(header)
+		if split, ok := usage.ReportedCacheCreation(); ok {
+			usage.CacheCreation = &split
+			return &split, true
+		}
 		usage.CacheCreation = nil
 		return nil, false
 	}
-	usage.CacheCreation = &split
-	return &split, true
+	if measured && total > 0 && (requestedTTL == "1h" || requestedTTL == "5m") {
+		split := &dto.ClaudeCacheCreationUsage{Has5m: true, Has1h: true, Source: "requested_ttl", Derived: true}
+		if requestedTTL == "1h" {
+			split.Ephemeral1hInputTokens = total
+		} else {
+			split.Ephemeral5mInputTokens = total
+		}
+		usage.CacheCreation = split
+		return split, true
+	}
+	return nil, false
+}
+
+func kimiBodyHasCacheCreationSplit(body []byte) bool {
+	for _, path := range [...]string{
+		"usage.cache_creation",
+		"usage.prompt_tokens_details.cache_creation",
+		"usage.input_tokens_details.cache_creation",
+		"usage.claude_cache_creation_5_m_tokens",
+		"usage.claude_cache_creation_1_h_tokens",
+		"usage.prompt_tokens_details.ephemeral_5m_input_tokens",
+		"usage.prompt_tokens_details.ephemeral_1h_input_tokens",
+		"usage.input_tokens_details.ephemeral_5m_input_tokens",
+		"usage.input_tokens_details.ephemeral_1h_input_tokens",
+		"usage.prompt_tokens_details.cache_write_tokens_details.ttl_5m_tokens",
+		"usage.prompt_tokens_details.cache_write_tokens_details.ttl_1h_tokens",
+		"usage.input_tokens_details.cache_write_tokens_details.ttl_5m_tokens",
+		"usage.input_tokens_details.cache_write_tokens_details.ttl_1h_tokens",
+	} {
+		if ojson.GetBytes(body, path).Exists() {
+			return true
+		}
+	}
+	return false
 }
 
 // Apply the same cache measurements before forwarding or converting any
@@ -105,40 +134,122 @@ func normalizeKimiResponseUsage(info *relaycommon.RelayInfo, header http.Header,
 	if !info.IsKimiPromptCacheChannel() {
 		return body
 	}
-	split, patch := normalizeKimiCacheWriteSplit(usage, mshCacheWriteSplit(header), body)
+	split, patch := normalizeKimiCacheWriteSplit(usage, header, body, info.PromptCacheRequestedTTL)
 	if patch {
 		if updated, err := ojson.SetBytes(body, path+".cache_creation", split); err == nil {
-			body = updated
+			return updated
+		}
+	}
+	rawBody := body
+	if response := ojson.GetBytes(body, "response"); response.Exists() {
+		rawBody = []byte(response.Raw)
+	}
+	if hasExplicitZeroCacheWrites(rawBody) {
+		for _, suffix := range [...]string{
+			"prompt_cache_requested_ttl",
+			"cache_creation",
+			"claude_cache_creation_5_m_tokens",
+			"claude_cache_creation_1_h_tokens",
+			"input_tokens_details.cache_creation",
+			"prompt_tokens_details.cache_creation",
+			"input_tokens_details.ephemeral_5m_input_tokens",
+			"input_tokens_details.ephemeral_1h_input_tokens",
+			"prompt_tokens_details.ephemeral_5m_input_tokens",
+			"prompt_tokens_details.ephemeral_1h_input_tokens",
+			"input_tokens_details.cache_write_tokens_details.ttl_5m_tokens",
+			"input_tokens_details.cache_write_tokens_details.ttl_1h_tokens",
+			"prompt_tokens_details.cache_write_tokens_details.ttl_5m_tokens",
+			"prompt_tokens_details.cache_write_tokens_details.ttl_1h_tokens",
+		} {
+			if ojson.GetBytes(body, path+"."+suffix).Exists() {
+				if updated, err := ojson.DeleteBytes(body, path+"."+suffix); err == nil {
+					body = updated
+				}
+			}
+		}
+		for _, suffix := range [...]string{
+			"billing_usage.openai_usage.claude_cache_creation_5_m_tokens",
+			"billing_usage.openai_usage.claude_cache_creation_1_h_tokens",
+			"billing_usage.openai_usage.cache_creation",
+			"billing_usage.openai_usage.prompt_tokens_details.cache_creation",
+			"billing_usage.openai_usage.input_tokens_details.cache_creation",
+		} {
+			if ojson.GetBytes(body, path+"."+suffix).Exists() {
+				if updated, err := ojson.DeleteBytes(body, path+"."+suffix); err == nil {
+					body = updated
+				}
+			}
 		}
 	}
 	return body
 }
 
+func kimiCacheWriteTotal(body []byte) (int, bool) {
+	total, has := 0, false
+	for _, path := range [...]string{
+		"usage.cache_creation_input_tokens", "usage.cache_write_tokens", "usage.cached_creation_tokens",
+		"usage.prompt_tokens_details.cache_creation_input_tokens", "usage.prompt_tokens_details.cache_write_tokens", "usage.prompt_tokens_details.cached_creation_tokens",
+		"usage.input_tokens_details.cache_creation_input_tokens", "usage.input_tokens_details.cache_write_tokens", "usage.input_tokens_details.cached_creation_tokens",
+	} {
+		raw := ojson.GetBytes(body, path)
+		if !raw.Exists() {
+			continue
+		}
+		n, err := strconv.ParseUint(raw.Raw, 10, 31)
+		if err != nil || has && int(n) != total {
+			return 0, false
+		}
+		total, has = int(n), true
+	}
+	return total, has
+}
+
+func clearKimiCacheCreation(usage *dto.Usage) {
+	usage.CacheCreation = nil
+	usage.ClaudeCacheCreation1hTokens, usage.ClaudeCacheCreation5mTokens = 0, 0
+	detailsList := []*dto.InputTokenDetails{&usage.PromptTokensDetails, usage.InputTokensDetails}
+	if usage.BillingUsage != nil && usage.BillingUsage.OpenAIUsage != nil {
+		native := usage.BillingUsage.OpenAIUsage
+		native.ClaudeCacheCreation1hTokens, native.ClaudeCacheCreation5mTokens = 0, 0
+		native.CacheCreation = nil
+		detailsList = append(detailsList, &native.PromptTokensDetails, native.InputTokensDetails)
+	}
+	for _, details := range detailsList {
+		if details != nil {
+			details.CacheCreation = nil
+			details.Ephemeral1hInputTokens = 0
+			if details.CacheWriteTokensDetails != nil {
+				details.CacheWriteTokensDetails.TTL1hTokens = 0
+			}
+		}
+	}
+}
+
 // A reported aggregate of zero determines both TTL counters without guessing
 // the requested lifetime. Missing or conflicting measurements remain unknown.
 func hasExplicitZeroCacheWrites(body []byte) bool {
-	found := false
-	for _, path := range [...]string{
-		"usage.cache_creation_input_tokens",
-		"usage.cache_write_tokens",
-		"usage.cached_creation_tokens",
-		"usage.prompt_tokens_details.cache_creation_input_tokens",
-		"usage.prompt_tokens_details.cache_write_tokens",
-		"usage.prompt_tokens_details.cached_creation_tokens",
-		"usage.input_tokens_details.cache_creation_input_tokens",
-		"usage.input_tokens_details.cache_write_tokens",
-		"usage.input_tokens_details.cached_creation_tokens",
-	} {
-		value := ojson.GetBytes(body, path)
-		if !value.Exists() {
-			continue
-		}
-		if value.Raw != "0" {
-			return false
-		}
-		found = true
+	n, ok := kimiCacheWriteTotal(body)
+	return ok && n == 0
+}
+
+func kimiCacheResponseHeaders(resp *http.Response, usage *dto.Usage, requestedTTL string, positiveWrite bool) {
+	if resp.Header == nil {
+		resp.Header = make(http.Header)
 	}
-	return found
+	resp.Header.Del("X-Prompt-Cache-Requested-TTL")
+	resp.Header.Del(mshCacheWrite5m)
+	resp.Header.Del(mshCacheWrite1h)
+	if split, ok := usage.ReportedCacheCreation(); ok {
+		if split.Has5m {
+			resp.Header.Set(mshCacheWrite5m, strconv.Itoa(split.Ephemeral5mInputTokens))
+		}
+		if split.Has1h {
+			resp.Header.Set(mshCacheWrite1h, strconv.Itoa(split.Ephemeral1hInputTokens))
+		}
+	}
+	if requestedTTL != "" && positiveWrite {
+		resp.Header.Set("X-Prompt-Cache-Requested-TTL", requestedTTL)
+	}
 }
 
 // Some Chat clients read cache hits from usage.cached_tokens. Copy only a
