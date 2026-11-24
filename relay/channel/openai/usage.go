@@ -48,7 +48,7 @@ func mshCacheWriteSplit(header http.Header) *dto.ClaudeCacheCreationUsage {
 
 // Preserve body counters when both sources report a split. Only attach
 // headers when the split is consistent with the body's total cache writes.
-func normalizeKimiCacheWriteSplit(usage *dto.Usage, headerSplit *dto.ClaudeCacheCreationUsage) (*dto.ClaudeCacheCreationUsage, bool) {
+func normalizeKimiCacheWriteSplit(usage *dto.Usage, headerSplit *dto.ClaudeCacheCreationUsage, rawBody []byte) (*dto.ClaudeCacheCreationUsage, bool) {
 	if usage == nil {
 		return nil, false
 	}
@@ -59,7 +59,14 @@ func normalizeKimiCacheWriteSplit(usage *dto.Usage, headerSplit *dto.ClaudeCache
 		}
 		return &split, missing
 	}
-	if headerSplit == nil || usage.CacheCreation != nil || usage.PromptTokensDetails.CacheCreation != nil {
+	if usage.CacheCreation != nil || usage.PromptTokensDetails.CacheCreation != nil {
+		return nil, false
+	}
+	if hasExplicitZeroCacheWrites(rawBody) && (headerSplit == nil ||
+		headerSplit.Ephemeral5mInputTokens == 0 && headerSplit.Ephemeral1hInputTokens == 0) {
+		headerSplit = &dto.ClaudeCacheCreationUsage{Source: "upstream_aggregate_zero", Derived: true}
+	}
+	if headerSplit == nil {
 		return nil, false
 	}
 	usage.CacheCreation = headerSplit
@@ -68,6 +75,33 @@ func normalizeKimiCacheWriteSplit(usage *dto.Usage, headerSplit *dto.ClaudeCache
 		return nil, false
 	}
 	return headerSplit, true
+}
+
+// A reported aggregate of zero determines both TTL counters without guessing
+// the requested lifetime. Missing or conflicting measurements remain unknown.
+func hasExplicitZeroCacheWrites(body []byte) bool {
+	found := false
+	for _, path := range [...]string{
+		"usage.cache_creation_input_tokens",
+		"usage.cache_write_tokens",
+		"usage.cached_creation_tokens",
+		"usage.prompt_tokens_details.cache_creation_input_tokens",
+		"usage.prompt_tokens_details.cache_write_tokens",
+		"usage.prompt_tokens_details.cached_creation_tokens",
+		"usage.input_tokens_details.cache_creation_input_tokens",
+		"usage.input_tokens_details.cache_write_tokens",
+		"usage.input_tokens_details.cached_creation_tokens",
+	} {
+		value := ojson.GetBytes(body, path)
+		if !value.Exists() {
+			continue
+		}
+		if value.Raw != "0" {
+			return false
+		}
+		found = true
+	}
+	return found
 }
 
 // Some Chat clients read cache hits from usage.cached_tokens. Copy only a

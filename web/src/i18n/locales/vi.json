@@ -5471,6 +5471,8 @@
     "Report an issue": "Báo cáo sự cố",
     "request": "yêu cầu",
     "Request": "Yêu cầu",
+    "Cache lifetime specified in the request.": "Thời gian lưu bộ nhớ đệm được chỉ định trong yêu cầu.",
+    "Derived from zero total cache writes reported by the upstream.": "Suy ra từ tổng số token ghi vào bộ nhớ đệm bằng 0 do nhà cung cấp báo cáo.",
     "Request & Response": "Yêu cầu và phản hồi",
     "Request body": "Nội dung yêu cầu",
     "Request body changes": "Thay đổi nội dung yêu cầu",

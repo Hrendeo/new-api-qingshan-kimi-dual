@@ -694,8 +694,22 @@ type ClaudeUsage struct {
 }
 
 type ClaudeCacheCreationUsage struct {
-	Ephemeral5mInputTokens int `json:"ephemeral_5m_input_tokens,omitempty"`
-	Ephemeral1hInputTokens int `json:"ephemeral_1h_input_tokens,omitempty"`
+	Ephemeral5mInputTokens int    `json:"ephemeral_5m_input_tokens,omitempty"`
+	Ephemeral1hInputTokens int    `json:"ephemeral_1h_input_tokens,omitempty"`
+	Source                 string `json:"source,omitempty"`
+	Derived                bool   `json:"derived,omitempty"`
+}
+
+func (u ClaudeCacheCreationUsage) MarshalJSON() ([]byte, error) {
+	type wire ClaudeCacheCreationUsage
+	if !u.Derived {
+		return json.Marshal(wire(u))
+	}
+	return json.Marshal(struct {
+		wire
+		FiveMinutes int `json:"ephemeral_5m_input_tokens"`
+		OneHour     int `json:"ephemeral_1h_input_tokens"`
+	}{wire(u), u.Ephemeral5mInputTokens, u.Ephemeral1hInputTokens})
 }
 
 func (u *ClaudeUsage) GetCacheCreation5mTokens() int {

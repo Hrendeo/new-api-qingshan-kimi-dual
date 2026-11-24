@@ -63,8 +63,14 @@ import { BILLING_PRICING_VARS } from '@/features/pricing/lib/billing-expr'
 import { pluginUsageSchema } from '@/features/pricing/lib/plugin-pricing'
 import { PolicyDecisionRecord } from '@/features/system-settings/request-policies/decision-record'
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard'
+import { toIntlLocale } from '@/i18n/languages'
 import { formatBillingCurrencyFromUSD } from '@/lib/currency'
-import { formatLogQuota, formatTokens, formatUseTime } from '@/lib/format'
+import {
+  formatLogQuota,
+  formatNumber,
+  formatTokens,
+  formatUseTime,
+} from '@/lib/format'
 import { translateServerText } from '@/lib/server-error-message'
 import { cn } from '@/lib/utils'
 
@@ -396,7 +402,7 @@ function BillingBreakdown(props: {
 }
 
 function TokenBreakdown(props: { log: UsageLog; other: LogOtherData }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { log, other } = props
 
   const promptTokens = log.prompt_tokens || 0
@@ -405,13 +411,17 @@ function TokenBreakdown(props: { log: UsageLog; other: LogOtherData }) {
   const cacheWrite = other.cache_creation_tokens || 0
   const cacheWrite5m = other.cache_creation_tokens_5m || 0
   const cacheWrite1h = other.cache_creation_tokens_1h || 0
+  const hasCacheWrite1h = other.cache_creation_tokens_1h != null
   const cacheWrite12h = other.cache_creation_tokens_12h || 0
+  const showRequestedCacheTTL =
+    other.prompt_cache_requested_ttl === '1h' && cacheWrite1h === 0
   // cache_creation_tokens counts OpenAI 30-minute and 12-hour writes together.
   const cacheWrite30m =
     cacheWrite12h > 0 ? Math.max(cacheWrite - cacheWrite12h, 0) : 0
-  const hasTokens = promptTokens > 0 || completionTokens > 0
+  const hasTokens =
+    promptTokens > 0 || completionTokens > 0 || hasAnyCacheTokens(other)
 
-  if (!hasTokens) return null
+  if (!hasTokens && !hasCacheWrite1h && !showRequestedCacheTTL) return null
 
   const rows: Array<{ label: string; value: string }> = []
 
@@ -454,10 +464,13 @@ function TokenBreakdown(props: { log: UsageLog; other: LogOtherData }) {
     })
   }
 
-  if (cacheWrite1h > 0) {
+  if (hasCacheWrite1h) {
     rows.push({
       label: t('Cache Write (1h)'),
-      value: cacheWrite1h.toLocaleString(),
+      value: formatNumber(
+        cacheWrite1h,
+        toIntlLocale(i18n.resolvedLanguage || i18n.language)
+      ),
     })
   }
 
@@ -487,6 +500,25 @@ function TokenBreakdown(props: { log: UsageLog; other: LogOtherData }) {
       {rows.map((row) => (
         <DetailRow key={row.label} label={row.label} value={row.value} mono />
       ))}
+      {other.cache_creation_split_source === 'upstream_aggregate_zero' && (
+        <p className='text-muted-foreground text-xs'>
+          {t('Derived from zero total cache writes reported by the upstream.')}
+        </p>
+      )}
+      {showRequestedCacheTTL && (
+        <DetailRow
+          label={t('Request')}
+          value={
+            <span
+              className='bg-muted rounded px-1 tabular-nums'
+              title={t('Cache lifetime specified in the request.')}
+            >
+              1h
+            </span>
+          }
+          mono
+        />
+      )}
       {other.billing_tokens && (
         <div
           role='group'

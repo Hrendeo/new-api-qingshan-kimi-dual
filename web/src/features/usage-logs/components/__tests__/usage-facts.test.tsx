@@ -170,6 +170,56 @@ describe('usage facts billing details', () => {
   })
   const queryClients: QueryClient[] = []
 
+  test('shows a requested 1h cache TTL when upstream omits its write count', () => {
+    queryClients.push(renderDetails({ prompt_cache_requested_ttl: '1h' }))
+
+    expect(screen.getByText('Token Breakdown')).toBeInTheDocument()
+    expect(rowValue('Request')).toBe('1h')
+    expect(screen.getByText('1h')).toHaveAttribute(
+      'title',
+      'Cache lifetime specified in the request.'
+    )
+    expect(screen.queryByText('Cache Write (1h)')).toBeNull()
+  })
+
+  test('shows confirmed 1h cache writes without an unconfirmed request row', () => {
+    queryClients.push(
+      renderDetails({
+        prompt_cache_requested_ttl: '1h',
+        cache_creation_tokens_1h: 120,
+      })
+    )
+
+    expect(rowValue('Cache Write (1h)')).toBe('120')
+    expect(screen.queryByText('Request')).toBeNull()
+  })
+
+  test.each([undefined, 'upstream_aggregate_zero'])(
+    'shows an explicit zero alongside the requested TTL (source=%s)',
+    (source) => {
+      queryClients.push(
+        renderDetails({
+          prompt_cache_requested_ttl: '1h',
+          cache_creation_tokens_1h: 0,
+          cache_creation_split_source: source,
+        })
+      )
+      expect(rowValue('Cache Write (1h)')).toBe('0')
+      expect(rowValue('Request')).toBe('1h')
+      const note = screen.queryByText(
+        'Derived from zero total cache writes reported by the upstream.'
+      )
+      if (source) expect(note).toBeVisible()
+      else expect(note).toBeNull()
+    }
+  )
+
+  test('shows a reported zero even when all other counts and the requested TTL are absent', () => {
+    queryClients.push(renderDetails({ cache_creation_tokens_1h: 0 }))
+    expect(rowValue('Cache Write (1h)')).toBe('0')
+    expect(screen.queryByText('Request')).toBeNull()
+  })
+
   test('shows actual billable image and cache tokens while retaining the aggregate cache count', () => {
     queryClients.push(
       renderDetails(

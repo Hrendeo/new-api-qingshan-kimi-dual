@@ -5471,6 +5471,8 @@
     "Report an issue": "Signaler un problème",
     "request": "requête",
     "Request": "Requête",
+    "Cache lifetime specified in the request.": "Durée de conservation du cache indiquée dans la requête.",
+    "Derived from zero total cache writes reported by the upstream.": "Calculé à partir du total nul des écritures en cache déclaré par le fournisseur.",
     "Request & Response": "Requête et réponse",
     "Request body": "Corps de la requête",
     "Request body changes": "Modifications du corps de la requête",

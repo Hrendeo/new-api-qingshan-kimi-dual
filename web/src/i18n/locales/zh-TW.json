@@ -5471,6 +5471,8 @@
     "Report an issue": "回報問題",
     "request": "請求",
     "Request": "請求",
+    "Cache lifetime specified in the request.": "請求參數指定的快取時長。",
+    "Derived from zero total cache writes reported by the upstream.": "由上游回報的快取寫入總量 0 推得。",
     "Request & Response": "請求與回應",
     "Request body": "請求主體",
     "Request body changes": "請求主體變更",

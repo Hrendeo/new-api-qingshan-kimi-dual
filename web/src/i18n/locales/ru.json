@@ -5471,6 +5471,8 @@
     "Report an issue": "Сообщить о проблеме",
     "request": "запрос",
     "Request": "Запрос",
+    "Cache lifetime specified in the request.": "Срок хранения кэша, указанный в запросе.",
+    "Derived from zero total cache writes reported by the upstream.": "Рассчитано по нулевому общему числу записей в кэш, указанному провайдером.",
     "Request & Response": "Запрос и ответ",
     "Request body": "Тело запроса",
     "Request body changes": "Изменения тела запроса",

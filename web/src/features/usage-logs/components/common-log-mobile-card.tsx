@@ -129,6 +129,9 @@ export function CommonLogMobileCard<TData>(props: {
   const contentCell = props.cells.get('content')
   const channelCell = props.cells.get('channel')
   const cacheRead = other?.cache_tokens || 0
+  const showRequestedCacheTTL =
+    other?.prompt_cache_requested_ttl === '1h' &&
+    (other?.cache_creation_tokens_1h || 0) === 0
   const cacheWrite =
     (other?.cache_creation_tokens_5m || 0) +
       (other?.cache_creation_tokens_1h || 0) ||
@@ -140,7 +143,8 @@ export function CommonLogMobileCard<TData>(props: {
     (log.prompt_tokens > 0 ||
       log.completion_tokens > 0 ||
       cacheRead > 0 ||
-      cacheWrite > 0)
+      cacheWrite > 0 ||
+      showRequestedCacheTTL)
 
   return (
     <div className='min-w-0 space-y-2.5 text-sm leading-5'>
@@ -318,6 +322,16 @@ export function CommonLogMobileCard<TData>(props: {
               }
             >
               {t('Cache')} {cacheWriteLabel(other, cacheWrite)}
+            </span>
+          )}
+          {showRequestedCacheTTL && (
+            <span
+              className='bg-muted rounded px-1 tabular-nums'
+              title={t(
+                'Cache lifetime specified in the request.'
+              )}
+            >
+              {t('Request')} 1h
             </span>
           )}
         </div>

@@ -527,10 +527,14 @@ func PostTextConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, us
 			split, ok = originUsage.ReportedCacheCreation()
 		}
 		if ok {
-			if split.Ephemeral1hInputTokens > 0 {
+			if split.Derived {
+				other.SetPublic("cache_creation_split_source", split.Source)
+				other.SetPublic("cache_creation_split_derived", true)
+			}
+			if split.Derived || split.Ephemeral1hInputTokens > 0 {
 				other.SetPublic("cache_creation_tokens_1h", split.Ephemeral1hInputTokens)
 			}
-			if split.Ephemeral5mInputTokens > 0 {
+			if split.Derived || split.Ephemeral5mInputTokens > 0 {
 				other.SetPublic("cache_creation_tokens_5m", split.Ephemeral5mInputTokens)
 			}
 		}

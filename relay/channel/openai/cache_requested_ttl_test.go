@@ -57,6 +57,11 @@ func TestKimiCacheMeasurementsInResponses(t *testing.T) {
 		{"invalid fractional header", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"prompt_tokens_details":{"cache_write_tokens":50}}`, "2.5", 0, false, false},
 		{"inconsistent header", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"prompt_tokens_details":{"cache_write_tokens":50}}`, "60", 0, false, false},
 		{"aggregate only", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"cache_creation_input_tokens":50}`, "", 0, false, false},
+		{"aggregate zero", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"cache_creation_input_tokens":0}`, "", 0, true, false},
+		{"aggregate zero and zero header", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"cache_creation_input_tokens":0}`, "0", 0, true, false},
+		{"nested aggregate zero", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"prompt_tokens_details":{"cache_write_tokens":0}}`, "", 0, true, false},
+		{"missing aggregate", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81}`, "", 0, false, false},
+		{"conflicting aggregate", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"cache_creation_input_tokens":0,"prompt_tokens_details":{"cache_write_tokens":50}}`, "", 0, false, false},
 	} {
 		for _, stream := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/stream=%v", tc.name, stream), func(t *testing.T) {
@@ -97,6 +102,12 @@ func TestKimiCacheMeasurementsInResponses(t *testing.T) {
 				require.Equal(t, http.StatusOK, recorder.Code)
 				require.Equal(t, int(tc.want1h), returned1h)
 				require.Equal(t, tc.wantMarker, reported)
+				if tc.name == "aggregate zero" || tc.name == "nested aggregate zero" || tc.name == "aggregate zero and zero header" {
+					require.Contains(t, recorder.Body.String(), `"ephemeral_5m_input_tokens":0`)
+					require.Contains(t, recorder.Body.String(), `"ephemeral_1h_input_tokens":0`)
+					require.Contains(t, recorder.Body.String(), `"source":"upstream_aggregate_zero"`)
+					require.Contains(t, recorder.Body.String(), `"derived":true`)
+				}
 				if tc.wantCached {
 					require.Contains(t, recorder.Body.String(), `"cached_tokens":10`)
 					if !stream {
@@ -109,6 +120,17 @@ func TestKimiCacheMeasurementsInResponses(t *testing.T) {
 			})
 		}
 	}
+}
+
+func TestExplicitZeroCacheWrites(t *testing.T) {
+	for _, raw := range []string{"null", `"0"`, "0.0", "-1", "1", "false"} {
+		t.Run(raw, func(t *testing.T) {
+			body := []byte(`{"usage":{"cache_creation_input_tokens":` + raw + `}}`)
+			require.False(t, hasExplicitZeroCacheWrites(body))
+		})
+	}
+	require.True(t, hasExplicitZeroCacheWrites([]byte(`{"usage":{"cache_creation_input_tokens":0}}`)))
+	require.False(t, hasExplicitZeroCacheWrites([]byte(`{"usage":{}}`)))
 }
 
 func TestKimiCacheHeaderSplitValidation(t *testing.T) {

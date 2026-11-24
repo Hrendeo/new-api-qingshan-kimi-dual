@@ -5471,6 +5471,8 @@
     "Report an issue": "問題を報告",
     "request": "リクエスト",
     "Request": "リクエスト",
+    "Cache lifetime specified in the request.": "リクエストで指定されたキャッシュの有効期間です。",
+    "Derived from zero total cache writes reported by the upstream.": "上流が報告したキャッシュ書き込みの合計が 0 のため算出されました。",
     "Request & Response": "リクエストとレスポンス",
     "Request body": "リクエスト本文",
     "Request body changes": "リクエスト本文の変更",

@@ -158,7 +158,7 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 			lastStreamData = data
 			chunk := observeStreamChoices(info, data, seenStreamToolCalls, &streamFunctionCallNames)
 			if chunk != nil && chunk.Usage != nil && info.IsKimiPromptCacheChannel() {
-				if split, patch := normalizeKimiCacheWriteSplit(chunk.Usage, cacheHeaderSplit); patch {
+				if split, patch := normalizeKimiCacheWriteSplit(chunk.Usage, cacheHeaderSplit, common.StringToByteSlice(data)); patch {
 					if annotated, err := ojson.Set(data, "usage.cache_creation", split); err == nil {
 						lastStreamData = annotated
 					}
@@ -232,7 +232,7 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 
 	applyUsagePostProcessing(info, usage, common.StringToByteSlice(usageFrame))
 	if cacheHeaderSplit != nil {
-		normalizeKimiCacheWriteSplit(usage, cacheHeaderSplit)
+		normalizeKimiCacheWriteSplit(usage, cacheHeaderSplit, common.StringToByteSlice(usageFrame))
 	}
 
 	for _, name := range streamFunctionCallNames {
@@ -374,17 +374,17 @@ func OpenaiHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Respo
 
 	var normalizedSplit *dto.ClaudeCacheCreationUsage
 	if info.IsKimiPromptCacheChannel() {
-		split, patch := normalizeKimiCacheWriteSplit(&simpleResponse.Usage, mshCacheWriteSplit(resp.Header))
+		split, patch := normalizeKimiCacheWriteSplit(&simpleResponse.Usage, mshCacheWriteSplit(resp.Header), responseBody)
 		if split != nil {
 			// In a buffered response, body measurements are available before
 			// headers are committed. Keep both representations consistent.
 			if resp.Header == nil {
 				resp.Header = make(http.Header)
 			}
-			if split.Ephemeral5mInputTokens > 0 || resp.Header.Get(mshCacheWrite5m) != "" {
+			if split.Derived || split.Ephemeral5mInputTokens > 0 || resp.Header.Get(mshCacheWrite5m) != "" {
 				resp.Header.Set(mshCacheWrite5m, strconv.Itoa(split.Ephemeral5mInputTokens))
 			}
-			if split.Ephemeral1hInputTokens > 0 || resp.Header.Get(mshCacheWrite1h) != "" {
+			if split.Derived || split.Ephemeral1hInputTokens > 0 || resp.Header.Get(mshCacheWrite1h) != "" {
 				resp.Header.Set(mshCacheWrite1h, strconv.Itoa(split.Ephemeral1hInputTokens))
 			}
 			if patch {

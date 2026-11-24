@@ -18,6 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
+  flexRender,
   getCoreRowModel,
   useReactTable,
   type VisibilityState,
@@ -60,6 +61,7 @@ function Fixture(props: {
   visibility?: VisibilityState
   logs?: UsageLog[]
   loading?: boolean
+  desktopTokens?: boolean
 }) {
   const columns = useCommonLogsColumns(props.admin ?? true, false)
   const context = useUsageLogsContext()
@@ -74,11 +76,27 @@ function Fixture(props: {
       <button type='button' onClick={() => context.setSensitiveVisible(false)}>
         Hide sensitive data
       </button>
-      <UsageLogsMobileList
-        table={table}
-        logCategory='common'
-        isLoading={props.loading}
-      />
+      {props.desktopTokens ? (
+        <div>
+          {table.getRowModel().rows.map((row) => {
+            const cell = row
+              .getAllCells()
+              .find((item) => item.column.id === 'prompt_tokens')
+            if (!cell) throw new Error('Missing token column in log fixture')
+            return (
+              <div key={row.id}>
+                {flexRender(cell.column.columnDef.cell, cell.getContext())}
+              </div>
+            )
+          })}
+        </div>
+      ) : (
+        <UsageLogsMobileList
+          table={table}
+          logCategory='common'
+          isLoading={props.loading}
+        />
+      )}
     </>
   )
 }
@@ -223,8 +241,80 @@ it('keeps input, output and cache quantities readable without empty metric cells
   expect(screen.getByText('Input')).toBeVisible()
   expect(screen.getByText('Output')).toBeVisible()
   expect(screen.getByText(/300/)).toBeVisible()
-  expect(screen.getByText('Cache ↑ 200')).toBeVisible()
+  expect(screen.getByText('Cache 5m ↑ 200')).toBeVisible()
 })
+
+it.each([false, true])(
+  'labels an unconfirmed 1h request on desktop=%s',
+  (desktopTokens) => {
+    renderLogs({
+      desktopTokens,
+      logs: [
+        {
+          ...log,
+          other: JSON.stringify({
+            prompt_cache_requested_ttl: '1h',
+            cache_creation_tokens: 120,
+          }),
+        },
+      ],
+    })
+    expect(screen.getByText('Request 1h')).toBeVisible()
+    expect(screen.getByText('Request 1h')).toHaveAttribute(
+      'title',
+      'Cache lifetime specified in the request.'
+    )
+    expect(screen.queryByText(/1h ↑/)).not.toBeInTheDocument()
+  }
+)
+
+it.each([false, true])(
+  'shows confirmed 1h counts on desktop=%s',
+  (desktopTokens) => {
+    renderLogs({
+      desktopTokens,
+      logs: [
+        {
+          ...log,
+          prompt_tokens: 0,
+          completion_tokens: 0,
+          other: JSON.stringify({
+            prompt_cache_requested_ttl: '1h',
+            cache_creation_tokens_1h: 120,
+          }),
+        },
+      ],
+    })
+    expect(screen.getByText(/1h ↑ 120/)).toBeVisible()
+    expect(screen.queryByText('Request 1h')).not.toBeInTheDocument()
+  }
+)
+
+it.each([false, true])(
+  'omits a 1h request label when absent on desktop=%s',
+  (desktopTokens) => {
+    renderLogs({ desktopTokens })
+    expect(screen.queryByText('Request 1h')).not.toBeInTheDocument()
+  }
+)
+
+it.each([false, true])(
+  'keeps requested TTL visible without token counters on desktop=%s',
+  (desktopTokens) => {
+    renderLogs({
+      desktopTokens,
+      logs: [
+        {
+          ...log,
+          prompt_tokens: 0,
+          completion_tokens: 0,
+          other: JSON.stringify({ prompt_cache_requested_ttl: '1h' }),
+        },
+      ],
+    })
+    expect(screen.getByText('Request 1h')).toBeVisible()
+  }
+)
 
 it('shows the established empty state when no logs exist', () => {
   renderLogs({ logs: [] })

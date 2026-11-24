@@ -741,7 +741,15 @@ export function useCommonLogsColumns(
 
           const promptTokens = log.prompt_tokens || 0
           const completionTokens = log.completion_tokens || 0
-          if (promptTokens === 0 && completionTokens === 0) {
+          const showRequestedCacheTTL =
+            other?.prompt_cache_requested_ttl === '1h' &&
+            (other?.cache_creation_tokens_1h || 0) === 0
+          if (
+            promptTokens === 0 &&
+            completionTokens === 0 &&
+            !hasAnyCacheTokens(other) &&
+            !showRequestedCacheTTL
+          ) {
             return <span className='text-muted-foreground text-xs'>-</span>
           }
 
@@ -759,7 +767,9 @@ export function useCommonLogsColumns(
                 {promptTokens.toLocaleString()} /{' '}
                 {completionTokens.toLocaleString()}
               </span>
-              {(cacheReadTokens > 0 || cacheWriteTokens > 0) && (
+              {(cacheReadTokens > 0 ||
+                cacheWriteTokens > 0 ||
+                showRequestedCacheTTL) && (
                 <div className='flex items-center gap-1 text-[11px]'>
                   {cacheReadTokens > 0 && (
                     <span className='text-muted-foreground/60'>
@@ -775,6 +785,16 @@ export function useCommonLogsColumns(
                       }
                     >
                       {cacheWriteLabel(other, cacheWriteTokens)}
+                    </span>
+                  )}
+                  {showRequestedCacheTTL && (
+                    <span
+                      className='bg-muted rounded px-1 tabular-nums'
+                      title={t(
+                        'Cache lifetime specified in the request.'
+                      )}
+                    >
+                      {t('Request')} 1h
                     </span>
                   )}
                 </div>
