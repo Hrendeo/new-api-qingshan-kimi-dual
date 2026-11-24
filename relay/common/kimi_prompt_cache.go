@@ -5,13 +5,25 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/QuantumNous/new-api/constant"
+	relayconstant "github.com/QuantumNous/new-api/relay/constant"
+	"github.com/QuantumNous/new-api/relaykit/types"
 )
 
 func (info *RelayInfo) IsKimiPromptCacheChannel() bool {
-	if info == nil || info.ChannelMeta == nil || info.ChannelType != constant.ChannelTypeOpenAI {
+	if info == nil || info.ChannelMeta == nil || (info.UpstreamModelName != "kimi-k3" && info.UpstreamModelName != "kimi-k3.1-pro") {
 		return false
 	}
-	return info.UpstreamModelName == "kimi-k3" || info.UpstreamModelName == "kimi-k3.1-pro"
+	switch info.ChannelType {
+	case constant.ChannelTypeOpenAI:
+		return true
+	case constant.ChannelTypeSub2API, constant.ChannelTypeNewAPI:
+		// Both dispatch Messages and Gemini to their native adaptors.
+		// Only the Chat and Responses endpoints use OpenAI cache metering.
+		return (info.RelayFormat == types.RelayFormatOpenAI && info.RelayMode == relayconstant.RelayModeChatCompletions) ||
+			(info.RelayFormat == types.RelayFormatOpenAIResponses && info.RelayMode == relayconstant.RelayModeResponses)
+	default:
+		return false
+	}
 }
 
 // Called on the final outbound JSON, after the channel's parameter overrides.

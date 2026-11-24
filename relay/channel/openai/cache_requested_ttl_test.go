@@ -360,6 +360,19 @@ func TestKimiOpenAIWriteBreakdownPreservesConflicts(t *testing.T) {
 	}
 }
 
+func TestKimiSub2APIChatCacheColdWrite(t *testing.T) {
+	const body = `{"model":"kimi-k3.1-pro","choices":[{"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":300,"completion_tokens":3,"total_tokens":303,"prompt_tokens_details":{"cache_write_tokens":128}}}`
+	c, w, resp, info := newResponsesChatTestContext(t, body, false)
+	info.ChannelType, info.UpstreamModelName = constant.ChannelTypeSub2API, "kimi-k3.1-pro"
+	info.RelayFormat, info.RelayMode = types.RelayFormatOpenAI, relayconstant.RelayModeChatCompletions
+	info.ReadKimiPromptCacheBody([]byte(`{"prompt_cache_options":{"mode":"implicit","ttl":"1h"}}`))
+	_, err := OpenaiHandler(c, info, resp)
+	require.Nil(t, err)
+	require.Equal(t, "128", w.Header().Get(mshCacheWrite1h))
+	require.Equal(t, "requested_ttl", ojson.GetBytes(w.Body.Bytes(), "usage.cache_creation.source").String())
+	require.Equal(t, int64(128), ojson.GetBytes(w.Body.Bytes(), "usage.prompt_tokens_details.cache_write_tokens_details.ttl_1h_tokens").Int())
+}
+
 func inputForFormat(format types.RelayFormat) string {
 	if format == types.RelayFormatOpenAIResponses {
 		return "input_tokens"
