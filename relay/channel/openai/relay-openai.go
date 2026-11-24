@@ -27,6 +27,13 @@ func sendStreamData(c *gin.Context, info *relaycommon.RelayInfo, data string, fo
 	if data == "" {
 		return nil
 	}
+	if !info.ShouldIncludeUsage && ojson.Get(data, "usage").Exists() {
+		dataWithoutUsage, err := ojson.Delete(data, "usage")
+		if err != nil {
+			return err
+		}
+		data = dataWithoutUsage
+	}
 
 	if !forceFormat && !thinkToContent {
 		return helper.StringData(c, data)
@@ -163,9 +170,7 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 						lastStreamData = annotated
 					}
 				}
-				if info.RelayFormat == types.RelayFormatOpenAI {
-					lastStreamData = string(kimiChatCacheAliases(common.StringToByteSlice(lastStreamData)))
-				}
+				lastStreamData = string(kimiChatCacheAliases(common.StringToByteSlice(lastStreamData)))
 			}
 			lastFrameSent = false
 			if earlyTextEnabled && chunk != nil && chunk.Usage == nil && len(chunk.Choices) == 1 {
@@ -231,7 +236,7 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 	}
 
 	applyUsagePostProcessing(info, usage, common.StringToByteSlice(usageFrame))
-	if cacheHeaderSplit != nil {
+	if info.IsKimiPromptCacheChannel() {
 		normalizeKimiCacheWriteSplit(usage, cacheHeaderSplit, common.StringToByteSlice(usageFrame))
 	}
 

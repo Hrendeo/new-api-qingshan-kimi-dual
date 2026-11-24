@@ -698,18 +698,46 @@ type ClaudeCacheCreationUsage struct {
 	Ephemeral1hInputTokens int    `json:"ephemeral_1h_input_tokens,omitempty"`
 	Source                 string `json:"source,omitempty"`
 	Derived                bool   `json:"derived,omitempty"`
+	Has5m                  bool   `json:"-"`
+	Has1h                  bool   `json:"-"`
+}
+
+func (u *ClaudeCacheCreationUsage) UnmarshalJSON(data []byte) error {
+	type wire ClaudeCacheCreationUsage
+	var decoded struct {
+		wire
+		FiveMinutes *int `json:"ephemeral_5m_input_tokens"`
+		OneHour     *int `json:"ephemeral_1h_input_tokens"`
+	}
+	if err := kitutil.Unmarshal(data, &decoded); err != nil {
+		return err
+	}
+	*u = ClaudeCacheCreationUsage(decoded.wire)
+	if decoded.FiveMinutes != nil {
+		u.Ephemeral5mInputTokens = *decoded.FiveMinutes
+		u.Has5m = true
+	}
+	if decoded.OneHour != nil {
+		u.Ephemeral1hInputTokens = *decoded.OneHour
+		u.Has1h = true
+	}
+	return nil
 }
 
 func (u ClaudeCacheCreationUsage) MarshalJSON() ([]byte, error) {
-	type wire ClaudeCacheCreationUsage
-	if !u.Derived {
-		return json.Marshal(wire(u))
+	var fiveMinutes, oneHour *int
+	if u.Has5m || u.Derived || u.Ephemeral5mInputTokens != 0 {
+		fiveMinutes = &u.Ephemeral5mInputTokens
 	}
-	return json.Marshal(struct {
-		wire
-		FiveMinutes int `json:"ephemeral_5m_input_tokens"`
-		OneHour     int `json:"ephemeral_1h_input_tokens"`
-	}{wire(u), u.Ephemeral5mInputTokens, u.Ephemeral1hInputTokens})
+	if u.Has1h || u.Derived || u.Ephemeral1hInputTokens != 0 {
+		oneHour = &u.Ephemeral1hInputTokens
+	}
+	return kitutil.Marshal(struct {
+		FiveMinutes *int   `json:"ephemeral_5m_input_tokens,omitempty"`
+		OneHour     *int   `json:"ephemeral_1h_input_tokens,omitempty"`
+		Source      string `json:"source,omitempty"`
+		Derived     bool   `json:"derived,omitempty"`
+	}{fiveMinutes, oneHour, u.Source, u.Derived})
 }
 
 func (u *ClaudeUsage) GetCacheCreation5mTokens() int {

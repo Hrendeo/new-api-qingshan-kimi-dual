@@ -24,6 +24,7 @@ import { useTranslation } from 'react-i18next'
 import { GroupBadge } from '@/components/group-badge'
 import { StatusBadge, type StatusBadgeProps } from '@/components/status-badge'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { Badge } from '@/components/ui/badge'
 import {
   Popover,
   PopoverContent,
@@ -778,24 +779,25 @@ export function useCommonLogsColumns(
                   )}
                   {cacheWriteTokens > 0 && (
                     <span
-                      className={
+                      className={cn(
                         hasSplitCache
                           ? 'bg-muted rounded px-1 tabular-nums'
-                          : 'text-muted-foreground/60'
-                      }
+                          : 'text-muted-foreground/60',
+                        cacheWrite1h > 0 &&
+                          'rounded-md border border-violet-300 bg-violet-100 px-1.5 font-semibold text-violet-700 shadow-sm dark:border-violet-400/40 dark:bg-violet-500/20 dark:text-violet-200'
+                      )}
                     >
                       {cacheWriteLabel(other, cacheWriteTokens)}
                     </span>
                   )}
                   {showRequestedCacheTTL && (
-                    <span
-                      className='bg-muted rounded px-1 tabular-nums'
-                      title={t(
-                        'Cache lifetime specified in the request.'
-                      )}
+                    <Badge
+                      variant='outline'
+                      className='h-[18px] rounded-md border-violet-300 bg-violet-100 px-1.5 py-0 text-[10px] font-semibold tracking-wide text-violet-700 shadow-sm dark:border-violet-400/40 dark:bg-violet-500/20 dark:text-violet-200'
+                      title={t('Cache lifetime specified in the request.')}
                     >
-                      {t('Request')} 1h
-                    </span>
+                      1h
+                    </Badge>
                   )}
                 </div>
               )}

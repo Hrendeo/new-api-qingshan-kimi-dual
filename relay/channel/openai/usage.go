@@ -36,8 +36,10 @@ func mshCacheWriteSplit(header http.Header) *dto.ClaudeCacheCreationUsage {
 		found = true
 		if name == mshCacheWrite1h {
 			split.Ephemeral1hInputTokens = int(n)
+			split.Has1h = true
 		} else {
 			split.Ephemeral5mInputTokens = int(n)
+			split.Has5m = true
 		}
 	}
 	if !found {
@@ -52,14 +54,32 @@ func normalizeKimiCacheWriteSplit(usage *dto.Usage, headerSplit *dto.ClaudeCache
 	if usage == nil {
 		return nil, false
 	}
-	if split, ok := usage.ReportedCacheCreation(); ok {
-		missing := usage.CacheCreation == nil
-		if missing {
-			usage.CacheCreation = &split
-		}
-		return &split, missing
+	// Responses SSE nests the provider response under response.
+	if response := ojson.GetBytes(rawBody, "response"); response.Exists() {
+		rawBody = []byte(response.Raw)
 	}
-	if usage.CacheCreation != nil || usage.PromptTokensDetails.CacheCreation != nil {
+	// Preserve aggregate aliases in the accounting DTO before protocol conversion.
+	for _, path := range [...]string{"usage.cache_creation_input_tokens", "usage.cache_write_tokens", "usage.cached_creation_tokens"} {
+		raw := ojson.GetBytes(rawBody, path)
+		if n, err := strconv.ParseUint(raw.Raw, 10, 31); err == nil {
+			usage.PromptTokensDetails.CacheCreationInputTokens = max(usage.PromptTokensDetails.CacheCreationInputTokens, int(n))
+			if usage.InputTokensDetails == nil && ojson.GetBytes(rawBody, "usage.input_tokens").Exists() {
+				usage.InputTokensDetails = &dto.InputTokenDetails{}
+			}
+			if usage.InputTokensDetails != nil {
+				usage.InputTokensDetails.CacheCreationInputTokens = max(usage.InputTokensDetails.CacheCreationInputTokens, int(n))
+			}
+		}
+	}
+	if split, ok := usage.ReportedCacheCreation(); ok {
+		if hasExplicitZeroCacheWrites(rawBody) && split.Ephemeral5mInputTokens == 0 && split.Ephemeral1hInputTokens == 0 && (!split.Has5m || !split.Has1h) {
+			split.Has5m, split.Has1h = true, true
+			split.Source, split.Derived = "upstream_aggregate_zero", true
+		}
+		usage.CacheCreation = &split
+		return &split, true
+	}
+	if usage.CacheCreation != nil || usage.PromptTokensDetails.CacheCreation != nil || usage.InputTokensDetails != nil && usage.InputTokensDetails.CacheCreation != nil {
 		return nil, false
 	}
 	if hasExplicitZeroCacheWrites(rawBody) && (headerSplit == nil ||
@@ -70,11 +90,28 @@ func normalizeKimiCacheWriteSplit(usage *dto.Usage, headerSplit *dto.ClaudeCache
 		return nil, false
 	}
 	usage.CacheCreation = headerSplit
-	if _, ok := usage.ReportedCacheCreation(); !ok {
+	split, ok := usage.ReportedCacheCreation()
+	if !ok {
 		usage.CacheCreation = nil
 		return nil, false
 	}
-	return headerSplit, true
+	usage.CacheCreation = &split
+	return &split, true
+}
+
+// Apply the same cache measurements before forwarding or converting any
+// supported protocol. path identifies the usage object on the wire.
+func normalizeKimiResponseUsage(info *relaycommon.RelayInfo, header http.Header, usage *dto.Usage, body []byte, path string) []byte {
+	if !info.IsKimiPromptCacheChannel() {
+		return body
+	}
+	split, patch := normalizeKimiCacheWriteSplit(usage, mshCacheWriteSplit(header), body)
+	if patch {
+		if updated, err := ojson.SetBytes(body, path+".cache_creation", split); err == nil {
+			body = updated
+		}
+	}
+	return body
 }
 
 // A reported aggregate of zero determines both TTL counters without guessing

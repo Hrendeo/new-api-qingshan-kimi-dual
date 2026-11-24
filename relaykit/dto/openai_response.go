@@ -370,6 +370,9 @@ func (u *Usage) ReportedCacheCreation() (ClaudeCacheCreationUsage, bool) {
 		return ClaudeCacheCreationUsage{}, false
 	}
 	details := u.PromptTokensDetails
+	if u.InputTokensDetails != nil {
+		details = *u.InputTokensDetails
+	}
 	var reported ClaudeCacheCreationUsage
 	switch {
 	case u.CacheCreation != nil:
@@ -380,23 +383,31 @@ func (u *Usage) ReportedCacheCreation() (ClaudeCacheCreationUsage, bool) {
 		reported.Ephemeral1hInputTokens = details.Ephemeral1hInputTokens
 	case details.CacheWriteTokensDetails != nil && details.CacheWriteTokensDetails.TTL1hTokens > 0:
 		reported.Ephemeral1hInputTokens = details.CacheWriteTokensDetails.TTL1hTokens
-	case u.ClaudeCacheCreation1hTokens > 0:
+	case u.ClaudeCacheCreation5mTokens > 0 || u.ClaudeCacheCreation1hTokens > 0:
 		reported = ClaudeCacheCreationUsage{Ephemeral5mInputTokens: u.ClaudeCacheCreation5mTokens, Ephemeral1hInputTokens: u.ClaudeCacheCreation1hTokens}
-	case u.BillingUsage != nil && u.BillingUsage.OpenAIUsage != nil && u.BillingUsage.OpenAIUsage.ClaudeCacheCreation1hTokens > 0:
+	case u.BillingUsage != nil && u.BillingUsage.OpenAIUsage != nil &&
+		(u.BillingUsage.OpenAIUsage.ClaudeCacheCreation5mTokens > 0 || u.BillingUsage.OpenAIUsage.ClaudeCacheCreation1hTokens > 0):
 		native := u.BillingUsage.OpenAIUsage
 		reported = ClaudeCacheCreationUsage{Ephemeral5mInputTokens: native.ClaudeCacheCreation5mTokens, Ephemeral1hInputTokens: native.ClaudeCacheCreation1hTokens}
 	default:
 		return reported, false
 	}
-	reported.Ephemeral5mInputTokens = max(0, reported.Ephemeral5mInputTokens)
-	reported.Ephemeral1hInputTokens = max(0, reported.Ephemeral1hInputTokens)
-	// Only expose internally consistent counters. Excess writes cannot be
-	// assigned to a particular TTL when the aggregate and split disagree.
-	total := details.CacheCreationTokensTotal()
+	reported.Has5m = reported.Has5m || reported.Ephemeral5mInputTokens > 0 || reported.Derived
+	reported.Has1h = reported.Has1h || reported.Ephemeral1hInputTokens > 0 || reported.Derived
+	if (!reported.Has5m && !reported.Has1h) || reported.Ephemeral5mInputTokens < 0 || reported.Ephemeral1hInputTokens < 0 {
+		return ClaudeCacheCreationUsage{}, false
+	}
+	total := max(details.CacheCreationTokensTotal(), u.PromptTokensDetails.CacheCreationTokensTotal())
 	if (total > 0 && reported.Ephemeral1hInputTokens > total) ||
 		(total > 0 && reported.Ephemeral5mInputTokens > total-reported.Ephemeral1hInputTokens) ||
 		reported.Ephemeral5mInputTokens > math.MaxInt-reported.Ephemeral1hInputTokens {
 		return ClaudeCacheCreationUsage{}, false
+	}
+	// A measured total exhausted by known nonnegative counters leaves zero
+	// writes for the remaining duration. A positive remainder stays unclassified.
+	if total > 0 && total == reported.Ephemeral5mInputTokens+reported.Ephemeral1hInputTokens && (!reported.Has5m || !reported.Has1h) {
+		reported.Has5m, reported.Has1h = true, true
+		reported.Source, reported.Derived = "upstream_split_total", true
 	}
 	return reported, true
 }

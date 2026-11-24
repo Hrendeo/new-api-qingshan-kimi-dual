@@ -259,11 +259,20 @@ it.each([false, true])(
         },
       ],
     })
-    expect(screen.getByText('Request 1h')).toBeVisible()
-    expect(screen.getByText('Request 1h')).toHaveAttribute(
+    expect(screen.getByText('1h', { exact: true })).toBeVisible()
+    expect(screen.getByText('1h', { exact: true })).toHaveAttribute(
       'title',
       'Cache lifetime specified in the request.'
     )
+    expect(screen.getByText('1h', { exact: true })).toHaveAttribute(
+      'data-slot',
+      'badge'
+    )
+    expect(screen.getByText('1h', { exact: true })).toHaveClass(
+      'bg-violet-100',
+      'text-violet-700'
+    )
+    expect(screen.queryByText('Request 1h')).not.toBeInTheDocument()
     expect(screen.queryByText(/1h ↑/)).not.toBeInTheDocument()
   }
 )
@@ -286,7 +295,8 @@ it.each([false, true])(
       ],
     })
     expect(screen.getByText(/1h ↑ 120/)).toBeVisible()
-    expect(screen.queryByText('Request 1h')).not.toBeInTheDocument()
+    expect(screen.getByText(/1h ↑ 120/)).toHaveClass('bg-violet-100')
+    expect(screen.queryByText('1h', { exact: true })).not.toBeInTheDocument()
   }
 )
 
@@ -294,7 +304,7 @@ it.each([false, true])(
   'omits a 1h request label when absent on desktop=%s',
   (desktopTokens) => {
     renderLogs({ desktopTokens })
-    expect(screen.queryByText('Request 1h')).not.toBeInTheDocument()
+    expect(screen.queryByText('1h', { exact: true })).not.toBeInTheDocument()
   }
 )
 
@@ -312,7 +322,7 @@ it.each([false, true])(
         },
       ],
     })
-    expect(screen.getByText('Request 1h')).toBeVisible()
+    expect(screen.getByText('1h', { exact: true })).toBeVisible()
   }
 )
 

@@ -26,10 +26,12 @@ import { Dialog } from '@/components/dialog'
 import { GroupBadge } from '@/components/group-badge'
 import { StatusBadge, type StatusVariant } from '@/components/status-badge'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { getUserAvatarFallback, getUserAvatarStyle } from '@/lib/avatar'
 import dayjs from '@/lib/dayjs'
 import { formatLogQuota, formatTimestampToDate } from '@/lib/format'
+import { cn } from '@/lib/utils'
 
 import type { UsageLog } from '../data/schema'
 import { cacheWriteLabel } from '../lib/cache-write-label'
@@ -314,25 +316,25 @@ export function CommonLogMobileCard<TData>(props: {
           )}
           {cacheWrite > 0 && (
             <span
-              className={
-                other?.cache_creation_tokens_5m ||
-                other?.cache_creation_tokens_1h
-                  ? 'bg-muted rounded px-1 tabular-nums'
-                  : undefined
-              }
+              className={cn(
+                ((other?.cache_creation_tokens_5m || 0) > 0 ||
+                  (other?.cache_creation_tokens_1h || 0) > 0) &&
+                  'bg-muted rounded px-1 tabular-nums',
+                (other?.cache_creation_tokens_1h || 0) > 0 &&
+                  'rounded-md border border-violet-300 bg-violet-100 px-1.5 font-semibold text-violet-700 shadow-sm dark:border-violet-400/40 dark:bg-violet-500/20 dark:text-violet-200'
+              )}
             >
               {t('Cache')} {cacheWriteLabel(other, cacheWrite)}
             </span>
           )}
           {showRequestedCacheTTL && (
-            <span
-              className='bg-muted rounded px-1 tabular-nums'
-              title={t(
-                'Cache lifetime specified in the request.'
-              )}
+            <Badge
+              variant='outline'
+              className='h-[18px] rounded-md border-violet-300 bg-violet-100 px-1.5 py-0 text-[10px] font-semibold tracking-wide text-violet-700 shadow-sm dark:border-violet-400/40 dark:bg-violet-500/20 dark:text-violet-200'
+              title={t('Cache lifetime specified in the request.')}
             >
-              {t('Request')} 1h
-            </span>
+              1h
+            </Badge>
           )}
         </div>
       )}
