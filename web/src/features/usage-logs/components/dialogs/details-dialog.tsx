@@ -51,6 +51,7 @@ import {
   LogIn,
   Workflow,
 } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Dialog } from '@/components/dialog'
@@ -411,19 +412,17 @@ function TokenBreakdown(props: { log: UsageLog; other: LogOtherData }) {
   const cacheWrite = other.cache_creation_tokens || 0
   const cacheWrite5m = other.cache_creation_tokens_5m || 0
   const cacheWrite1h = other.cache_creation_tokens_1h || 0
-  const hasCacheWrite1h = other.cache_creation_tokens_1h != null
+  const hasCacheWrite1h = cacheWrite1h > 0
   const cacheWrite12h = other.cache_creation_tokens_12h || 0
-  const showRequestedCacheTTL =
-    other.prompt_cache_requested_ttl === '1h' && cacheWrite1h === 0
   // cache_creation_tokens counts OpenAI 30-minute and 12-hour writes together.
   const cacheWrite30m =
     cacheWrite12h > 0 ? Math.max(cacheWrite - cacheWrite12h, 0) : 0
   const hasTokens =
     promptTokens > 0 || completionTokens > 0 || hasAnyCacheTokens(other)
 
-  if (!hasTokens && !hasCacheWrite1h && !showRequestedCacheTTL) return null
+  if (!hasTokens && !hasCacheWrite1h) return null
 
-  const rows: Array<{ label: string; value: string }> = []
+  const rows: Array<{ label: string; value: ReactNode }> = []
 
   rows.push({ label: t('Input Tokens'), value: promptTokens.toLocaleString() })
   rows.push({
@@ -467,9 +466,21 @@ function TokenBreakdown(props: { log: UsageLog; other: LogOtherData }) {
   if (hasCacheWrite1h) {
     rows.push({
       label: t('Cache Write (1h)'),
-      value: formatNumber(
-        cacheWrite1h,
-        toIntlLocale(i18n.resolvedLanguage || i18n.language)
+      value: (
+        <span
+          className='inline-flex items-center rounded-md border border-emerald-300/70 bg-emerald-200/60 px-1.5 font-semibold text-emerald-800 shadow-[inset_0_1px_0_rgba(255,255,255,0.7),0_1px_2px_rgba(16,185,129,0.28)] backdrop-blur-sm dark:border-emerald-300/30 dark:bg-emerald-400/15 dark:text-emerald-100'
+          title={
+            other.cache_creation_split_source === 'requested_ttl' &&
+            other.cache_creation_split_derived
+              ? t('Cache write split was derived from the requested TTL.')
+              : undefined
+          }
+        >
+          {formatNumber(
+            cacheWrite1h,
+            toIntlLocale(i18n.resolvedLanguage || i18n.language)
+          )}
+        </span>
       ),
     })
   }
@@ -504,20 +515,6 @@ function TokenBreakdown(props: { log: UsageLog; other: LogOtherData }) {
         <p className='text-muted-foreground text-xs'>
           {t('Derived from zero total cache writes reported by the upstream.')}
         </p>
-      )}
-      {showRequestedCacheTTL && (
-        <DetailRow
-          label={t('Request')}
-          value={
-            <span
-              className='bg-muted rounded px-1 tabular-nums'
-              title={t('Cache lifetime specified in the request.')}
-            >
-              1h
-            </span>
-          }
-          mono
-        />
       )}
       {other.billing_tokens && (
         <div

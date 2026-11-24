@@ -24,7 +24,6 @@ import { useTranslation } from 'react-i18next'
 import { GroupBadge } from '@/components/group-badge'
 import { StatusBadge, type StatusBadgeProps } from '@/components/status-badge'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
-import { Badge } from '@/components/ui/badge'
 import {
   Popover,
   PopoverContent,
@@ -742,14 +741,10 @@ export function useCommonLogsColumns(
 
           const promptTokens = log.prompt_tokens || 0
           const completionTokens = log.completion_tokens || 0
-          const showRequestedCacheTTL =
-            other?.prompt_cache_requested_ttl === '1h' &&
-            (other?.cache_creation_tokens_1h || 0) === 0
           if (
             promptTokens === 0 &&
             completionTokens === 0 &&
-            !hasAnyCacheTokens(other) &&
-            !showRequestedCacheTTL
+            !hasAnyCacheTokens(other)
           ) {
             return <span className='text-muted-foreground text-xs'>-</span>
           }
@@ -768,10 +763,26 @@ export function useCommonLogsColumns(
                 {promptTokens.toLocaleString()} /{' '}
                 {completionTokens.toLocaleString()}
               </span>
-              {(cacheReadTokens > 0 ||
-                cacheWriteTokens > 0 ||
-                showRequestedCacheTTL) && (
+              {(cacheReadTokens > 0 || cacheWriteTokens > 0) && (
                 <div className='flex items-center gap-1 text-[11px]'>
+                  <span className='inline-flex w-7 shrink-0 justify-center'>
+                    {cacheWrite1h > 0 && (
+                      <span
+                        className='inline-flex h-[18px] items-center justify-center rounded-md border border-emerald-300/70 bg-emerald-200/60 px-1 text-[10px] font-semibold text-emerald-800 shadow-[inset_0_1px_0_rgba(255,255,255,0.7),0_1px_2px_rgba(16,185,129,0.28)] backdrop-blur-sm dark:border-emerald-300/30 dark:bg-emerald-400/15 dark:text-emerald-100'
+                        title={
+                          other?.cache_creation_split_source ===
+                            'requested_ttl' &&
+                          other?.cache_creation_split_derived
+                            ? t(
+                                'Cache write split was derived from the requested TTL.'
+                              )
+                            : undefined
+                        }
+                      >
+                        1h
+                      </span>
+                    )}
+                  </span>
                   {cacheReadTokens > 0 && (
                     <span className='text-muted-foreground/60'>
                       {t('Cache')}↓ {cacheReadTokens.toLocaleString()}
@@ -782,22 +793,13 @@ export function useCommonLogsColumns(
                       className={cn(
                         hasSplitCache
                           ? 'bg-muted rounded px-1 tabular-nums'
-                          : 'text-muted-foreground/60',
-                        cacheWrite1h > 0 &&
-                          'rounded-md border border-violet-300 bg-violet-100 px-1.5 font-semibold text-violet-700 shadow-sm dark:border-violet-400/40 dark:bg-violet-500/20 dark:text-violet-200'
+                          : 'text-muted-foreground/60'
                       )}
                     >
-                      {cacheWriteLabel(other, cacheWriteTokens)}
+                      {cacheWriteLabel(other, cacheWriteTokens, {
+                        hideOneHour: cacheWrite1h > 0,
+                      })}
                     </span>
-                  )}
-                  {showRequestedCacheTTL && (
-                    <Badge
-                      variant='outline'
-                      className='h-[18px] rounded-md border-violet-300 bg-violet-100 px-1.5 py-0 text-[10px] font-semibold tracking-wide text-violet-700 shadow-sm dark:border-violet-400/40 dark:bg-violet-500/20 dark:text-violet-200'
-                      title={t('Cache lifetime specified in the request.')}
-                    >
-                      1h
-                    </Badge>
                   )}
                 </div>
               )}

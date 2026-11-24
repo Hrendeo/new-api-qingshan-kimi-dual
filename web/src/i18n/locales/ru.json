@@ -5472,6 +5472,7 @@
     "request": "запрос",
     "Request": "Запрос",
     "Cache lifetime specified in the request.": "Срок хранения кэша, указанный в запросе.",
+    "Cache write split was derived from the requested TTL.": "Разделение записи кэша рассчитано по запрошенному TTL.",
     "Derived from zero total cache writes reported by the upstream.": "Рассчитано по нулевому общему числу записей в кэш, указанному провайдером.",
     "Request & Response": "Запрос и ответ",
     "Request body": "Тело запроса",

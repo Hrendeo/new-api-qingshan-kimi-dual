@@ -5472,6 +5472,7 @@
     "request": "request",
     "Request": "Request",
     "Cache lifetime specified in the request.": "Cache lifetime specified in the request.",
+    "Cache write split was derived from the requested TTL.": "Cache write split was derived from the requested TTL.",
     "Derived from zero total cache writes reported by the upstream.": "Derived from zero total cache writes reported by the upstream.",
     "Request & Response": "Request & Response",
     "Request body": "Request body",

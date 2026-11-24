@@ -245,7 +245,7 @@ it('keeps input, output and cache quantities readable without empty metric cells
 })
 
 it.each([false, true])(
-  'labels an unconfirmed 1h request on desktop=%s',
+  'hides an unconfirmed 1h request on desktop=%s',
   (desktopTokens) => {
     renderLogs({
       desktopTokens,
@@ -259,19 +259,7 @@ it.each([false, true])(
         },
       ],
     })
-    expect(screen.getByText('1h', { exact: true })).toBeVisible()
-    expect(screen.getByText('1h', { exact: true })).toHaveAttribute(
-      'title',
-      'Cache lifetime specified in the request.'
-    )
-    expect(screen.getByText('1h', { exact: true })).toHaveAttribute(
-      'data-slot',
-      'badge'
-    )
-    expect(screen.getByText('1h', { exact: true })).toHaveClass(
-      'bg-violet-100',
-      'text-violet-700'
-    )
+    expect(screen.queryByText('1h', { exact: true })).not.toBeInTheDocument()
     expect(screen.queryByText('Request 1h')).not.toBeInTheDocument()
     expect(screen.queryByText(/1h ↑/)).not.toBeInTheDocument()
   }
@@ -294,9 +282,32 @@ it.each([false, true])(
         },
       ],
     })
-    expect(screen.getByText(/1h ↑ 120/)).toBeVisible()
-    expect(screen.getByText(/1h ↑ 120/)).toHaveClass('bg-violet-100')
-    expect(screen.queryByText('1h', { exact: true })).not.toBeInTheDocument()
+    expect(screen.getByText('1h', { exact: true })).toBeVisible()
+    expect(screen.getByText('1h', { exact: true })).toHaveClass(
+      'bg-emerald-200/60'
+    )
+    expect(screen.queryByText(/1h ↑ 120/)).not.toBeInTheDocument()
+    expect(screen.getByText(/↑ 120/)).toBeVisible()
+  }
+)
+
+it.each([false, true])(
+  'keeps both amounts for mixed TTLs on desktop=%s',
+  (desktopTokens) => {
+    renderLogs({
+      desktopTokens,
+      logs: [
+        {
+          ...log,
+          other: JSON.stringify({
+            cache_creation_tokens_5m: 55,
+            cache_creation_tokens_1h: 120,
+          }),
+        },
+      ],
+    })
+    expect(screen.getByText('1h', { exact: true })).toBeVisible()
+    expect(screen.getByText(/5m ↑ 55 · 1h ↑ 120/)).toBeVisible()
   }
 )
 
@@ -309,7 +320,7 @@ it.each([false, true])(
 )
 
 it.each([false, true])(
-  'keeps requested TTL visible without token counters on desktop=%s',
+  'hides requested TTL without token counters on desktop=%s',
   (desktopTokens) => {
     renderLogs({
       desktopTokens,
@@ -322,7 +333,7 @@ it.each([false, true])(
         },
       ],
     })
-    expect(screen.getByText('1h', { exact: true })).toBeVisible()
+    expect(screen.queryByText('1h', { exact: true })).not.toBeInTheDocument()
   }
 )
 

@@ -5472,6 +5472,7 @@
     "request": "请求",
     "Request": "请求",
     "Cache lifetime specified in the request.": "请求参数指定的缓存时长。",
+    "Cache write split was derived from the requested TTL.": "缓存写入时长拆分根据请求指定的 TTL 推算。",
     "Derived from zero total cache writes reported by the upstream.": "由上游报告的缓存写入总量 0 推得。",
     "Request & Response": "请求与响应",
     "Request body": "请求体",

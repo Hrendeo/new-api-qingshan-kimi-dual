@@ -5472,6 +5472,7 @@
     "request": "requête",
     "Request": "Requête",
     "Cache lifetime specified in the request.": "Durée de conservation du cache indiquée dans la requête.",
+    "Cache write split was derived from the requested TTL.": "La répartition des écritures cache a été déduite du TTL demandé.",
     "Derived from zero total cache writes reported by the upstream.": "Calculé à partir du total nul des écritures en cache déclaré par le fournisseur.",
     "Request & Response": "Requête et réponse",
     "Request body": "Corps de la requête",

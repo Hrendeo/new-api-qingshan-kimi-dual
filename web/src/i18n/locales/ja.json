@@ -5472,6 +5472,7 @@
     "request": "リクエスト",
     "Request": "リクエスト",
     "Cache lifetime specified in the request.": "リクエストで指定されたキャッシュの有効期間です。",
+    "Cache write split was derived from the requested TTL.": "キャッシュ書き込みの内訳は、リクエストで指定された TTL から推定されました。",
     "Derived from zero total cache writes reported by the upstream.": "上流が報告したキャッシュ書き込みの合計が 0 のため算出されました。",
     "Request & Response": "リクエストとレスポンス",
     "Request body": "リクエスト本文",

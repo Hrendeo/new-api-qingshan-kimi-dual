@@ -170,15 +170,15 @@ describe('usage facts billing details', () => {
   })
   const queryClients: QueryClient[] = []
 
-  test('shows a requested 1h cache TTL when upstream omits its write count', () => {
+  test('hides a requested 1h cache TTL when upstream omits its write count', () => {
     queryClients.push(renderDetails({ prompt_cache_requested_ttl: '1h' }))
 
-    expect(screen.getByText('Token Breakdown')).toBeInTheDocument()
-    expect(rowValue('Request')).toBe('1h')
-    expect(screen.getByText('1h')).toHaveAttribute(
-      'title',
-      'Cache lifetime specified in the request.'
-    )
+    expect(screen.getByRole('dialog')).toBeVisible()
+    expect(screen.queryByText('Token Breakdown')).toBeNull()
+    expect(screen.queryByText('Request')).toBeNull()
+    expect(
+      screen.queryByText('Cache lifetime specified in the request.')
+    ).toBeNull()
     expect(screen.queryByText('Cache Write (1h)')).toBeNull()
   })
 
@@ -195,17 +195,20 @@ describe('usage facts billing details', () => {
   })
 
   test.each([undefined, 'upstream_aggregate_zero'])(
-    'shows an explicit zero alongside the requested TTL (source=%s)',
+    'hides an explicit zero alongside the requested TTL (source=%s)',
     (source) => {
       queryClients.push(
-        renderDetails({
-          prompt_cache_requested_ttl: '1h',
-          cache_creation_tokens_1h: 0,
-          cache_creation_split_source: source,
-        })
+        renderDetails(
+          {
+            prompt_cache_requested_ttl: '1h',
+            cache_creation_tokens_1h: 0,
+            cache_creation_split_source: source,
+          },
+          400
+        )
       )
-      expect(rowValue('Cache Write (1h)')).toBe('0')
-      expect(rowValue('Request')).toBe('1h')
+      expect(screen.queryByText('Cache Write (1h)')).toBeNull()
+      expect(screen.queryByText('Request')).toBeNull()
       const note = screen.queryByText(
         'Derived from zero total cache writes reported by the upstream.'
       )
@@ -214,9 +217,9 @@ describe('usage facts billing details', () => {
     }
   )
 
-  test('shows a reported zero even when all other counts and the requested TTL are absent', () => {
+  test('hides a reported zero when all other counts are absent', () => {
     queryClients.push(renderDetails({ cache_creation_tokens_1h: 0 }))
-    expect(rowValue('Cache Write (1h)')).toBe('0')
+    expect(screen.queryByText('Cache Write (1h)')).toBeNull()
     expect(screen.queryByText('Request')).toBeNull()
   })
 
