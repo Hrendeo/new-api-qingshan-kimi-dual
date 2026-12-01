@@ -1,0 +1,11 @@
+{
+  "image": "miaoyou/new-api:enterprise-kimi-dual-20261202-r11",
+  "image_id": "sha256:e394af4bcc6c9a6649525dfe5b86f7f62b8afafd621a63e1405eb6f242c5ddef",
+  "binary_sha256": "b953d578abf4a546a09e65a3f3354ac01bfafd02e82c3d10e8e04380d371d1e4",
+  "started": "2026-12-01T23:29:47.569948492Z",
+  "health": true,
+  "previous_image": "sha256:6de11917d52d907b7091dd2cab95f5763b361bc81eb458adb728ec5582c91694",
+  "version": "r11",
+  "source_archive": "source2-r11.tar.gz",
+  "source_archive_sha256_verified": "576e7340abebacfc82718da7029831cb2ca060d011d5d7f25f5951667efb68df"
+}

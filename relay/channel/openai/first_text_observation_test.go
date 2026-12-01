@@ -62,6 +62,7 @@ func TestKimiFirstTextStillFlushesBeforeNextUpstreamEvent(t *testing.T) {
 	info.UpstreamModelName = "kimi-k3.1-pro"
 	info.RelayFormat = types.RelayFormatOpenAI
 	info.RelayMode = relayconstant.RelayModeChatCompletions
+	info.ShouldIncludeUsage = false
 	info.StartTime = time.Now().Add(-11 * time.Second)
 
 	reader, writer := io.Pipe()
@@ -123,6 +124,10 @@ func TestKimiChatStreamTerminalUsageAndExtensions(t *testing.T) {
 			require.Nil(t, relayErr)
 			require.Equal(t, 83, usage.TotalTokens)
 			require.Equal(t, 64, usage.PromptTokensDetails.CachedTokens)
+			if includeUsage {
+				assert.Equal(t, "80", recorder.Header().Get("X-Msh-Usage-Prompt-Tokens"))
+				assert.Equal(t, "64", recorder.Header().Get("X-Msh-Usage-Cached-Tokens"))
+			}
 
 			var frames []string
 			for line := range strings.SplitSeq(recorder.Body.String(), "\n") {

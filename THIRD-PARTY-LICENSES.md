@@ -6,6 +6,11 @@ It is an engineering compliance artifact and should be kept with Docker images, 
 Scope: direct dependencies from `go.mod` (including the in-repo `relaykit` and `tokenkit` modules), `web/package.json`, and `electron/package.json`.
 Transitive dependencies should be audited before a final external release.
 
+The embedded Kimi K3 tokenizer vocabulary is distributed under the license in
+`relay/channel/openai/KIMI-K3-LICENSE`. The source mirror is
+`https://github.com/juliancaler0/Kimi-K3`; tokenizer compatibility is covered
+by the fixed token-ID regression tests in that package.
+
 ## Dependency Inventory
 
 | Area     | Scope       | Ecosystem | Dependency                                              | Version                              | License                 |
@@ -15,6 +20,7 @@ Transitive dependencies should be audited before a final external release.
 | backend  | production  | Go        | `github.com/ClickHouse/clickhouse-go/v2`                | `v2.46.0`                            | Apache-2.0              |
 | backend  | production  | Go        | `github.com/HugoSmits86/nativewebp`                     | `v1.3.0`                             | MIT                     |
 | backend  | production  | Go        | `github.com/MoeForge/moego`                             | `v0.1.0-alpha.3`                     | MIT                     |
+| backend  | production  | Go        | `github.com/pkoukk/tiktoken-go`                         | `v0.1.8`                             | MIT                     |
 | backend  | production  | Go        | `github.com/MoeForge/moejs`                             | `v0.1.0`                             | Apache-2.0              |
 | backend  | production  | Go        | `github.com/abema/go-mp4`                               | `v1.4.1`                             | MIT                     |
 | backend  | test        | Go        | `github.com/alicebob/miniredis/v2`                      | `v2.38.0`                            | MIT                     |

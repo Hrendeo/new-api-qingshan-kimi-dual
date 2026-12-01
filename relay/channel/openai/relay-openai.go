@@ -7,6 +7,7 @@ import (
 	"io"
 	"maps"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -168,6 +169,14 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 			choices: make(map[int]struct{}), tools: newKimiToolCallIDs(info),
 			stopSequences: kimiRequestStopSequences(info.Request), stopPending: make(map[int]string), stopMatched: make(map[int]bool),
 		}
+		kimiStream.includeInternalContent, kimiStream.internalThinkingType = kimiInternalContentRequest(info.Request)
+	}
+	var usageBuffer *kimiUsageBufferWriter
+	if immediateChat && info.IsKimiPromptCacheChannel() && info.ShouldIncludeUsage {
+		originalWriter := c.Writer
+		usageBuffer = newKimiUsageBufferWriter(originalWriter)
+		c.Writer = usageBuffer
+		defer func() { c.Writer = originalWriter }()
 	}
 
 	helper.StreamScannerHandler(c, resp, info, func(data string, sr *helper.StreamResult) {
@@ -208,6 +217,9 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 			}
 		}
 	})
+	if usageBuffer != nil && usageBuffer.err != nil {
+		return nil, types.NewOpenAIError(usageBuffer.err, types.ErrorCodeBadResponse, http.StatusBadGateway)
+	}
 
 	info.StreamStatus.RequireTerminal()
 	if observeKimiFirstText && slowKimiFirstText(info.StartTime, firstVisibleTextAt, time.Now()) {
@@ -281,23 +293,36 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 		}
 	}
 	HandleFinalResponse(c, info, lastStreamData, responseId, createAt, model, systemFingerprint, usage, containStreamUsage || kimiStream != nil)
+	if usageBuffer != nil {
+		if err := c.Request.Context().Err(); err != nil {
+			return usage, types.NewOpenAIError(err, types.ErrorCodeBadResponse, http.StatusBadGateway)
+		}
+		usageBuffer.Header().Set("X-Msh-Usage-Prompt-Tokens", strconv.Itoa(usage.PromptTokens))
+		usageBuffer.Header().Set("X-Msh-Usage-Cached-Tokens", strconv.Itoa(usage.PromptTokensDetails.CachedTokens))
+		if err := usageBuffer.FlushToClient(); err != nil {
+			return usage, types.NewOpenAIError(err, types.ErrorCodeBadResponse, http.StatusBadGateway)
+		}
+	}
 
 	return usage, nil
 }
 
-// Kimi exposes usage on each completed candidate. Content is flushed immediately,
-// while terminal frames wait for the provider's final usage snapshot.
+// Kimi exposes usage on each completed candidate. Content is forwarded as it
+// arrives unless the client requests usage headers, which require terminal usage.
 type kimiChatStream struct {
-	choices       map[int]struct{}
-	terminal      []map[string]json.RawMessage
-	summary       map[string]json.RawMessage
-	tools         *kimiToolCallIDs
-	metadata      map[string]json.RawMessage
-	toolChoices   map[int]bool
-	reasoning     map[int]bool
-	stopSequences []string
-	stopPending   map[int]string
-	stopMatched   map[int]bool
+	choices                map[int]struct{}
+	terminal               []map[string]json.RawMessage
+	summary                map[string]json.RawMessage
+	tools                  *kimiToolCallIDs
+	metadata               map[string]json.RawMessage
+	toolChoices            map[int]bool
+	reasoning              map[int]bool
+	stopSequences          []string
+	stopPending            map[int]string
+	stopMatched            map[int]bool
+	includeInternalContent bool
+	internalThinkingType   string
+	internalPrefixSent     map[int]bool
 }
 
 func kimiRequestStopSequences(request dto.Request) []string {
@@ -507,6 +532,9 @@ func (s *kimiChatStream) forward(c *gin.Context, info *relaycommon.RelayInfo, da
 				return err
 			}
 		}
+		if err := s.addInternalContent(choice, delta, index); err != nil {
+			return err
+		}
 		if seen && len(delta) == 0 && (reason == nil || *reason == "") && len(choice["internal_content"]) == 0 {
 			continue
 		}
@@ -552,6 +580,94 @@ func (s *kimiChatStream) forward(c *gin.Context, info *relaycommon.RelayInfo, da
 		return err
 	}
 	return sendChatStreamChunk(c, info, string(encoded), nil)
+}
+
+func kimiInternalContentRequest(request dto.Request) (bool, string) {
+	chatRequest, ok := request.(*dto.GeneralOpenAIRequest)
+	if !ok || chatRequest.StreamOptions == nil || chatRequest.StreamOptions.IncludeInternalContent == nil || !*chatRequest.StreamOptions.IncludeInternalContent {
+		return false, ""
+	}
+	var thinking struct {
+		Type string `json:"type"`
+	}
+	_ = common.Unmarshal(chatRequest.THINKING, &thinking)
+	if thinking.Type == "disabled" {
+		return true, "disabled"
+	}
+	return true, "enabled"
+}
+
+func (s *kimiChatStream) addInternalContent(choice, delta map[string]json.RawMessage, index int) error {
+	if !s.includeInternalContent {
+		return nil
+	}
+	if existing := strings.TrimSpace(string(choice["internal_content"])); existing != "" && existing != "null" && existing != "[]" {
+		return nil
+	}
+	var tokenIDs []int
+	if s.internalPrefixSent == nil {
+		s.internalPrefixSent = make(map[int]bool)
+	}
+	if !s.internalPrefixSent[index] {
+		prefix, err := kimiInternalPrefix(s.internalThinkingType)
+		if err != nil {
+			return err
+		}
+		tokenIDs = append(tokenIDs, prefix...)
+		s.internalPrefixSent[index] = true
+	}
+	for _, key := range []string{"reasoning_content", "content"} {
+		var text string
+		if raw := delta[key]; len(raw) > 0 && string(raw) != "null" {
+			if err := common.Unmarshal(raw, &text); err != nil {
+				return err
+			}
+		}
+		if text == "" {
+			continue
+		}
+		ids, err := encodeKimiK3Text(text)
+		if err != nil {
+			return err
+		}
+		tokenIDs = append(tokenIDs, ids...)
+	}
+	if len(delta["tool_calls"]) > 0 {
+		var calls []struct {
+			Function struct {
+				Name      string `json:"name"`
+				Arguments string `json:"arguments"`
+			} `json:"function"`
+		}
+		if err := common.Unmarshal(delta["tool_calls"], &calls); err != nil {
+			return err
+		}
+		for _, call := range calls {
+			for _, text := range []string{call.Function.Name, call.Function.Arguments} {
+				if text == "" {
+					continue
+				}
+				ids, err := encodeKimiK3Text(text)
+				if err != nil {
+					return err
+				}
+				tokenIDs = append(tokenIDs, ids...)
+			}
+		}
+	}
+	if len(tokenIDs) == 0 {
+		return nil
+	}
+	logprobs := make([]float64, len(tokenIDs))
+	for i := range logprobs {
+		logprobs[i] = -9999
+	}
+	encoded, err := common.Marshal([]map[string]any{{"token_ids": tokenIDs, "logprobs": logprobs, "token_ids_source": "reencoded_text"}})
+	if err != nil {
+		return err
+	}
+	choice["internal_content"] = encoded
+	return nil
 }
 
 func (s *kimiChatStream) finish(c *gin.Context, info *relaycommon.RelayInfo) error {
