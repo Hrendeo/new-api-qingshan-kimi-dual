@@ -3,6 +3,7 @@ package openai
 import (
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/QuantumNous/new-api/common"
@@ -352,21 +353,30 @@ func kimiCacheResponseHeaders(resp *http.Response, usage *dto.Usage, requestedTT
 	}
 }
 
-// Some Chat clients read cache hits from usage.cached_tokens. Copy only a
-// numeric value explicitly present in the upstream response.
+// Chat clients use both nested and top-level cache counters. Publish aliases
+// only when every reported counter agrees; absence is not a measured zero.
 func kimiChatCacheAliases(body []byte) []byte {
-	cached := ojson.GetBytes(body, "usage.prompt_tokens_details.cached_tokens")
-	_, cachedErr := strconv.ParseUint(cached.Raw, 10, 31)
-	if cachedErr == nil && !ojson.GetBytes(body, "usage.cached_tokens").Exists() {
-		if updated, err := ojson.SetRawBytes(body, "usage.cached_tokens", []byte(cached.Raw)); err == nil {
-			body = updated
+	details := ojson.GetBytes(body, "usage.prompt_tokens_details")
+	read, readKnown := kimiCacheReadTotal(body)
+	written, writeKnown := kimiCacheWriteTotal(body)
+	for _, counter := range []struct {
+		value int
+		known bool
+		paths []string
+	}{
+		{read, readKnown, []string{"usage.cached_tokens", "usage.prompt_tokens_details.cached_tokens"}},
+		{written, writeKnown, []string{"usage.prompt_tokens_details.cache_write_tokens"}},
+	} {
+		if !counter.known {
+			continue
 		}
-	}
-	written := ojson.GetBytes(body, "usage.cache_creation_input_tokens")
-	_, writtenErr := strconv.ParseUint(written.Raw, 10, 31)
-	if writtenErr == nil && !ojson.GetBytes(body, "usage.prompt_tokens_details.cache_write_tokens").Exists() {
-		if updated, err := ojson.SetRawBytes(body, "usage.prompt_tokens_details.cache_write_tokens", []byte(written.Raw)); err == nil {
-			body = updated
+		for _, path := range counter.paths {
+			if ojson.GetBytes(body, path).Exists() || strings.Contains(path, ".prompt_tokens_details.") && details.Exists() && !details.IsObject() {
+				continue
+			}
+			if updated, err := ojson.SetBytes(body, path, counter.value); err == nil {
+				body = updated
+			}
 		}
 	}
 	return body
@@ -375,6 +385,11 @@ func kimiChatCacheAliases(body []byte) []byte {
 func applyUsagePostProcessing(info *relaycommon.RelayInfo, usage *dto.Usage, responseBody []byte) {
 	if info == nil || usage == nil {
 		return
+	}
+	if info.IsKimiPromptCacheChannel() {
+		if cached, measured := kimiCacheReadTotal(responseBody); measured {
+			usage.PromptTokensDetails.CachedTokens = cached
+		}
 	}
 
 	switch info.ChannelType {

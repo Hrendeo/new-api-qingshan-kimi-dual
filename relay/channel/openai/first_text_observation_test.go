@@ -111,7 +111,7 @@ func TestKimiChatStreamTerminalUsageAndExtensions(t *testing.T) {
 			body := strings.Join([]string{
 				`data: {"id":"kimi-1","vendor":{"large":9007199254740993},"choices":[{"index":0,"delta":{"role":"assistant","content":""},"vendor_choice":"kept"}]}`,
 				`data: {"id":"kimi-1","choices":[{"index":0,"delta":{"content":"ok"},"finish_reason":"stop","internal_content":[{"token_ids":[23],"logprobs":[-9999]}],"vendor_choice":"terminal"}]}`,
-				`data: {"id":"kimi-1","choices":[],"usage":{"prompt_tokens":80,"completion_tokens":3,"total_tokens":83,"completion_tokens_details":{"reasoning_tokens":2},"prompt_tokens_details":{"cached_tokens":64},"vendor_usage":"kept"}}`,
+				`data: {"id":"kimi-1","choices":[],"usage":{"prompt_tokens":80,"completion_tokens":3,"total_tokens":83,"completion_tokens_details":{"reasoning_tokens":2},"cached_tokens":64,"vendor_usage":"kept"}}`,
 				`data: [DONE]`, "",
 			}, "\n\n")
 			c, recorder, response, info := newResponsesChatTestContext(t, body, true)
@@ -149,6 +149,7 @@ func TestKimiChatStreamTerminalUsageAndExtensions(t *testing.T) {
 				assert.Equal(t, want, ojson.Get(frames[2], "choices.0.usage."+name).Int())
 			}
 			assert.Equal(t, "kept", ojson.Get(frames[2], "choices.0.usage.vendor_usage").String())
+			assert.Equal(t, "64", ojson.Get(frames[2], "choices.0.usage.prompt_tokens_details.cached_tokens").Raw)
 			assert.False(t, ojson.Get(frames[2], "usage").Exists())
 			if includeUsage {
 				assert.Equal(t, `[]`, ojson.Get(frames[3], "choices").Raw)

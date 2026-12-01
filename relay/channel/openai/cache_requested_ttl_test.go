@@ -55,6 +55,7 @@ func TestKimiCacheMeasurementsInResponses(t *testing.T) {
 		{"header only", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"prompt_tokens_details":{"cached_tokens":10,"cache_write_tokens":50}}`, "50", 50, true, true},
 		{"body only", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"prompt_tokens_details":{"cached_tokens":10,"cache_write_tokens":50},"cache_creation":{"ephemeral_1h_input_tokens":50}}`, "", 50, true, true},
 		{"body has priority", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"prompt_tokens_details":{"cache_write_tokens":50},"cache_creation":{"ephemeral_1h_input_tokens":30}}`, "50", 30, true, false},
+		{"top level cache read", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"cached_tokens":10}`, "", 0, false, true},
 		{"nested legacy measurement", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"prompt_tokens_details":{"cache_write_tokens":50},"billing_usage":{"openai_usage":{"claude_cache_creation_1_h_tokens":50}}}`, "", 50, true, false},
 		{"write TTL measurement", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"prompt_tokens_details":{"cache_write_tokens":50,"cache_write_tokens_details":{"ttl_1h_tokens":50}}}`, "", 50, true, false},
 		{"invalid negative header", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"prompt_tokens_details":{"cache_write_tokens":50}}`, "-5", 0, false, false},
@@ -101,6 +102,9 @@ func TestKimiCacheMeasurementsInResponses(t *testing.T) {
 				if stream {
 					usage, err := OaiStreamHandler(c, info, response)
 					require.Nil(t, err)
+					if tc.name == "top level cache read" {
+						require.Equal(t, 10, usage.PromptTokensDetails.CachedTokens)
+					}
 					split, ok := usage.ReportedCacheCreation()
 					returned1h, reported = split.Ephemeral1hInputTokens, ok
 					require.Contains(t, recorder.Body.String(), "[DONE]")
@@ -111,6 +115,10 @@ func TestKimiCacheMeasurementsInResponses(t *testing.T) {
 					response.Header.Set("Content-Type", "application/json")
 					usage, err := OpenaiHandler(c, info, response)
 					require.Nil(t, err)
+					if tc.name == "top level cache read" {
+						require.Equal(t, 10, usage.PromptTokensDetails.CachedTokens)
+						require.Equal(t, "10", ojson.GetBytes(recorder.Body.Bytes(), "usage.prompt_tokens_details.cached_tokens").Raw)
+					}
 					split, ok := usage.ReportedCacheCreation()
 					returned1h, reported = split.Ephemeral1hInputTokens, ok
 					require.Equal(t, tc.wantMarker, ojson.GetBytes(recorder.Body.Bytes(), "usage.cache_creation").Exists())
@@ -424,6 +432,34 @@ func TestKimiUsageHeadersUseProviderCounters(t *testing.T) {
 			kimiCacheResponseHeaders(resp, &dto.Usage{PromptTokens: 999}, "", false, []byte(tc.body))
 			require.Equal(t, tc.prompt, resp.Header.Get("X-Msh-Usage-Prompt-Tokens"))
 			require.Equal(t, tc.cached, resp.Header.Get("X-Msh-Usage-Cached-Tokens"))
+		})
+	}
+}
+
+func TestKimiChatCacheAliasesPreserveMeasurements(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		body    string
+		cached  string
+		written string
+	}{
+		{"top level read", `{"usage":{"cached_tokens":64}}`, "64", ""},
+		{"reported zero", `{"usage":{"prompt_cache_hit_tokens":0}}`, "0", ""},
+		{"input details", `{"usage":{"input_tokens_details":{"cached_tokens":64,"cache_write_tokens":32}}}`, "64", "32"},
+		{"read and write aliases", `{"usage":{"cache_read_input_tokens":64,"cached_creation_tokens":32}}`, "64", "32"},
+		{"unknown", `{"usage":{"prompt_tokens":80}}`, "", ""},
+		{"conflicting read", `{"usage":{"cached_tokens":64,"cache_read_input_tokens":32}}`, "", ""},
+		{"negative read", `{"usage":{"cached_tokens":-1}}`, "", ""},
+		{"conflicting write", `{"usage":{"cache_creation_input_tokens":64,"cache_write_tokens":32}}`, "", ""},
+		{"malformed details", `{"usage":{"cached_tokens":64,"prompt_tokens_details":"original"}}`, "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body := kimiChatCacheAliases([]byte(tc.body))
+			require.Equal(t, tc.cached, ojson.GetBytes(body, "usage.prompt_tokens_details.cached_tokens").Raw)
+			require.Equal(t, tc.written, ojson.GetBytes(body, "usage.prompt_tokens_details.cache_write_tokens").Raw)
+			if tc.cached == "" && tc.written == "" {
+				require.JSONEq(t, tc.body, string(body))
+			}
 		})
 	}
 }
