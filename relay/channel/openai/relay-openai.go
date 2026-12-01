@@ -453,6 +453,7 @@ func (s *kimiChatStream) forward(c *gin.Context, info *relaycommon.RelayInfo, da
 			if stopMatched {
 				stopReason := "stop"
 				reason = &stopReason
+				choice["finish_reason"], _ = common.Marshal(stopReason)
 			}
 		}
 		if s.tools == nil {
