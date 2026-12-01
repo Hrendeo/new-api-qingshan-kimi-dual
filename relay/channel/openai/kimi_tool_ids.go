@@ -261,3 +261,52 @@ func (call *kimiStreamToolCall) flush() (map[string]json.RawMessage, error) {
 	call.function = nil
 	return ready, nil
 }
+
+// Announce each complete tool name before its first actual argument delta.
+func kimiToolOpenings(delta map[string]json.RawMessage) ([]map[string]json.RawMessage, error) {
+	if len(delta["tool_calls"]) == 0 {
+		return nil, nil
+	}
+	var calls []map[string]json.RawMessage
+	if err := common.Unmarshal(delta["tool_calls"], &calls); err != nil {
+		return nil, err
+	}
+	var openings, continuation []map[string]json.RawMessage
+	for _, call := range calls {
+		if len(call["id"]) == 0 {
+			continuation = append(continuation, call)
+			continue
+		}
+		var function map[string]json.RawMessage
+		if err := common.Unmarshal(call["function"], &function); err != nil {
+			return nil, err
+		}
+		arguments := function["arguments"]
+		opening := maps.Clone(call)
+		function = maps.Clone(function)
+		function["arguments"] = json.RawMessage(`""`)
+		encoded, err := common.Marshal(function)
+		if err != nil {
+			return nil, err
+		}
+		opening["function"] = encoded
+		openings = append(openings, opening)
+		if len(arguments) > 0 && string(arguments) != `""` {
+			encoded, err = common.Marshal(map[string]json.RawMessage{"arguments": arguments})
+			if err != nil {
+				return nil, err
+			}
+			continuation = append(continuation, map[string]json.RawMessage{"index": call["index"], "function": encoded})
+		}
+	}
+	if len(continuation) == 0 {
+		delete(delta, "tool_calls")
+	} else {
+		encoded, err := common.Marshal(continuation)
+		if err != nil {
+			return nil, err
+		}
+		delta["tool_calls"] = encoded
+	}
+	return openings, nil
+}

@@ -291,6 +291,21 @@ type kimiChatStream struct {
 	tools       *kimiToolCallIDs
 	metadata    map[string]json.RawMessage
 	toolChoices map[int]bool
+	reasoning   map[int]bool
+}
+
+func sendKimiBoundary(c *gin.Context, info *relaycommon.RelayInfo, frame map[string]json.RawMessage, index int, delta any) error {
+	boundary := maps.Clone(frame)
+	choices, err := common.Marshal([]any{map[string]any{"index": index, "delta": delta, "finish_reason": nil}})
+	if err != nil {
+		return err
+	}
+	boundary["choices"] = choices
+	encoded, err := common.Marshal(boundary)
+	if err != nil {
+		return err
+	}
+	return sendChatStreamChunk(c, info, string(encoded), nil)
 }
 
 func (s *kimiChatStream) forward(c *gin.Context, info *relaycommon.RelayInfo, data string, chunk *dto.ChatCompletionsStreamResponse) error {
@@ -381,6 +396,32 @@ func (s *kimiChatStream) forward(c *gin.Context, info *relaycommon.RelayInfo, da
 		if len(delta["reasoning_content"]) > 0 || s.toolChoices[index] {
 			if string(delta["content"]) == `""` || string(delta["content"]) == "null" {
 				delete(delta, "content")
+			}
+		}
+		if s.reasoning == nil {
+			s.reasoning = make(map[int]bool)
+		}
+		var reasoning, content string
+		_ = common.Unmarshal(delta["reasoning_content"], &reasoning)
+		_ = common.Unmarshal(delta["content"], &content)
+		if reasoning != "" {
+			s.reasoning[index] = true
+		} else if s.reasoning[index] && (content != "" || len(delta["tool_calls"]) > 0 || (reason != nil && *reason != "")) {
+			if err := sendKimiBoundary(c, info, frame, index, map[string]string{"reasoning_content": ""}); err != nil {
+				return err
+			}
+			delete(delta, "reasoning_content")
+			s.reasoning[index] = false
+		} else if string(delta["reasoning_content"]) == `""` {
+			s.reasoning[index] = false
+		}
+		openings, err := kimiToolOpenings(delta)
+		if err != nil {
+			return err
+		}
+		if len(openings) > 0 {
+			if err := sendKimiBoundary(c, info, frame, index, map[string]any{"tool_calls": openings}); err != nil {
+				return err
 			}
 		}
 		if seen && len(delta) == 0 && (reason == nil || *reason == "") && len(choice["internal_content"]) == 0 {

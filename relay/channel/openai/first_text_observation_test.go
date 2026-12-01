@@ -280,6 +280,7 @@ func TestKimiStreamToolIDsAssembleNamesKeepIndexesAndArguments(t *testing.T) {
 				key := [2]int{choiceIndex, int(call.Get("index").Int())}
 				if counts[key] == 0 {
 					assert.Equal(t, ids[key], call.Get("id").String())
+					assert.Equal(t, "", call.Get("function.arguments").String())
 				} else {
 					assert.False(t, call.Get("id").Exists())
 					assert.False(t, call.Get("type").Exists())
@@ -293,7 +294,7 @@ func TestKimiStreamToolIDsAssembleNamesKeepIndexesAndArguments(t *testing.T) {
 	}
 	assert.Equal(t, map[[2]int]string{{0, 0}: `{"city":"BJ"}`, {0, 1}: `{}`, {1, 0}: ""}, arguments)
 	assert.Equal(t, map[[2]int]string{{0, 0}: "get_weather", {0, 1}: "get_time", {1, 0}: "ping"}, names)
-	assert.Equal(t, map[[2]int]int{{0, 0}: 2, {0, 1}: 1, {1, 0}: 1}, counts)
+	assert.Equal(t, map[[2]int]int{{0, 0}: 3, {0, 1}: 2, {1, 0}: 1}, counts)
 	assert.Contains(t, recorder.Body.String(), `9007199254740993`)
 }
 
@@ -329,7 +330,7 @@ func TestKimiStreamKeepsMetadataAndRemovesEmptyToolContent(t *testing.T) {
 			emitted = append(emitted, ojson.Parse(data))
 		}
 	}
-	require.Len(t, emitted, 5)
+	require.Len(t, emitted, 7)
 	id := emitted[0].Get("id").String()
 	require.Regexp(t, `^chatcmpl-[0-9a-f]{24}$`, id)
 	for _, frame := range emitted {
@@ -340,4 +341,8 @@ func TestKimiStreamKeepsMetadataAndRemovesEmptyToolContent(t *testing.T) {
 	require.False(t, emitted[1].Get("choices.0.delta.content").Exists())
 	require.False(t, emitted[1].Get("choices.0.delta.role").Exists())
 	require.False(t, emitted[2].Get("choices.0.delta.content").Exists())
+	require.Equal(t, "", emitted[2].Get("choices.0.delta.reasoning_content").String())
+	require.True(t, emitted[2].Get("choices.0.delta.reasoning_content").Exists())
+	require.Equal(t, "", emitted[3].Get("choices.0.delta.tool_calls.0.function.arguments").String())
+	require.Equal(t, "{}", emitted[4].Get("choices.0.delta.tool_calls.0.function.arguments").String())
 }
