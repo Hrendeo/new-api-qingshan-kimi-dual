@@ -9,6 +9,7 @@ import (
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	relayconstant "github.com/QuantumNous/new-api/relay/constant"
 	"github.com/QuantumNous/new-api/relaykit/dto"
+	kitreasoning "github.com/QuantumNous/new-api/relaykit/relayconvert/reasoning"
 	"github.com/QuantumNous/new-api/relaykit/types"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
@@ -98,4 +99,30 @@ func TestKimiRejectsMalformedFormatAndToolHistory(t *testing.T) {
 		info := &relaycommon.RelayInfo{ChannelMeta: &relaycommon.ChannelMeta{ChannelType: constant.ChannelTypeOpenAI, UpstreamModelName: "kimi-k3.1-pro"}, RelayFormat: types.RelayFormatOpenAI}
 		require.ErrorContains(t, NormalizeKimiRequest(info, &request), tc.want)
 	}
+}
+
+func TestKimiRejectsUnsupportedMultipleChoices(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		n    int
+	}{
+		{name: "two choices", n: 2},
+		{name: "many choices", n: 5},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			request := &dto.GeneralOpenAIRequest{Model: "kimi-k3.1-pro", N: &tc.n}
+			info := &relaycommon.RelayInfo{ChannelMeta: &relaycommon.ChannelMeta{
+				ChannelType: constant.ChannelTypeOpenAI, UpstreamModelName: request.Model,
+			}}
+			err := NormalizeKimiRequest(info, request)
+			require.ErrorContains(t, err, "supports n=1 only")
+			assert.True(t, kitreasoning.IsClientError(err))
+		})
+	}
+
+	request := &dto.GeneralOpenAIRequest{Model: "kimi-k3.1-pro", N: common.GetPointer(1)}
+	info := &relaycommon.RelayInfo{ChannelMeta: &relaycommon.ChannelMeta{
+		ChannelType: constant.ChannelTypeOpenAI, UpstreamModelName: request.Model,
+	}}
+	require.NoError(t, NormalizeKimiRequest(info, request))
 }

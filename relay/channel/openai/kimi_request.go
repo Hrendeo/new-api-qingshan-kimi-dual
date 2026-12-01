@@ -15,6 +15,9 @@ func NormalizeKimiRequest(info *relaycommon.RelayInfo, request *dto.GeneralOpenA
 	if !info.IsKimiPromptCacheChannel() {
 		return nil
 	}
+	if request.N != nil && *request.N > 1 {
+		return kitreasoning.AsClientError(fmt.Errorf("this Kimi upstream supports n=1 only; n>1 is not supported"))
+	}
 	if request.ResponseFormat != nil {
 		switch request.ResponseFormat.Type {
 		case "text", "json_object", "json_schema":
