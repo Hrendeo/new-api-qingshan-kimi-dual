@@ -199,3 +199,145 @@ func TestKimiChatStreamDoesNotInventPerChoiceUsage(t *testing.T) {
 		})
 	}
 }
+
+func TestKimiToolIDsContinueHistoryWithoutChangingRequests(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		history string
+		want    []string
+	}{
+		{"new conversation", `[]`, []string{"weather_0", "time_1"}},
+		{"compacted cross function history", `[{"role":"assistant","tool_calls":[{"id":"weather_2","type":"function","function":{"name":"weather","arguments":"{}"}},{"id":"weather_1","type":"function","function":{"name":"weather","arguments":"{}"}}]},{"role":"tool","tool_call_id":"weather_2","content":"ok"}]`, []string{"weather_3", "time_4"}},
+		{"tool result and malformed suffixes", `[{"role":"tool","tool_call_id":"another_8","content":"ok"},{"role":"tool","tool_call_id":"wrong_-10","content":"ok"},{"role":"tool","tool_call_id":"wrong_12x","content":"ok"}]`, []string{"weather_9", "time_10"}},
+		{"large suffix does not overflow", `[{"role":"tool","tool_call_id":"another_18446744073709551615","content":"ok"}]`, []string{"weather_18446744073709551616", "time_18446744073709551617"}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			body := `{"id":"kimi-tool","model":"kimi-k3.1-pro","vendor":{"large":9007199254740993},"choices":[{"index":0,"message":{"role":"assistant","content":null,"tool_calls":[{"id":"call-a","type":"function","function":{"name":"weather","arguments":"{\"city\":\"BJ\"}"},"vendor":"kept"},{"id":"call-b","type":"function","function":{"name":"time","arguments":"{}"}}]},"finish_reason":"tool_calls"}],"usage":{"prompt_tokens":12,"completion_tokens":4,"total_tokens":16}}`
+			c, recorder, response, info := newResponsesChatTestContext(t, body, false)
+			info.ChannelType = constant.ChannelTypeOpenAI
+			info.UpstreamModelName = "kimi-k3.1-pro"
+			info.RelayMode = relayconstant.RelayModeChatCompletions
+			request := &dto.GeneralOpenAIRequest{}
+			require.NoError(t, common.UnmarshalJsonStr(`{"messages":`+test.history+`}`, request))
+			info.Request = request
+			before, err := common.Marshal(request)
+			require.NoError(t, err)
+			usage, relayErr := OpenaiHandler(c, info, response)
+			require.Nil(t, relayErr)
+			assert.Equal(t, 16, usage.TotalTokens)
+			result := recorder.Body.String()
+			for i, want := range test.want {
+				assert.Equal(t, want, ojson.Get(result, fmt.Sprintf("choices.0.message.tool_calls.%d.id", i)).String())
+			}
+			assert.Contains(t, result, `9007199254740993`)
+			assert.Equal(t, "kept", ojson.Get(result, "choices.0.message.tool_calls.0.vendor").String())
+			assert.Equal(t, `{"city":"BJ"}`, ojson.Get(result, "choices.0.message.tool_calls.0.function.arguments").String())
+			after, err := common.Marshal(request)
+			require.NoError(t, err)
+			assert.Equal(t, before, after)
+		})
+	}
+}
+
+func TestKimiStreamToolIDsAssembleNamesKeepIndexesAndArguments(t *testing.T) {
+	frames := []string{
+		`{"choices":[{"index":0,"delta":{"role":"assistant","content":"ready","tool_calls":[{"index":0,"id":"call-a","type":"function","function":{"name":"get_","arguments":""},"vendor":{"large":9007199254740993}}]}}]}`,
+		`{"choices":[{"index":0,"delta":{"tool_calls":[{"index":1,"id":"call-b","type":"function","function":{"name":"get_time","arguments":""}}]}}]}`,
+		`{"choices":[{"index":0,"delta":{"tool_calls":[{"index":1,"function":{"arguments":"{}"}}]}}]}`,
+		`{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"name":"weather","arguments":"{\"city\":"}}]}}]}`,
+		`{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call-a","function":{"arguments":"\"BJ\"}"}}]}}]}`,
+		`{"choices":[{"index":1,"delta":{"tool_calls":[{"index":0,"id":"call-c","type":"function","function":{"name":"ping","arguments":""}}]}}]}`,
+		`{"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"},{"index":1,"delta":{},"finish_reason":"tool_calls"}]}`,
+	}
+	c, recorder, _, info := newResponsesChatTestContext(t, "", true)
+	info.ShouldIncludeUsage = false
+	request := &dto.GeneralOpenAIRequest{}
+	require.NoError(t, common.UnmarshalJsonStr(`{"messages":[{"role":"tool","tool_call_id":"old_2","content":"ok"}]}`, request))
+	info.Request = request
+	state := &kimiChatStream{choices: make(map[int]struct{})}
+	for i, frame := range frames {
+		var chunk dto.ChatCompletionsStreamResponse
+		require.NoError(t, common.UnmarshalJsonStr(frame, &chunk))
+		require.NoError(t, state.forward(c, info, frame, &chunk))
+		if i == 0 {
+			assert.Contains(t, recorder.Body.String(), `"content":"ready"`)
+			assert.NotContains(t, recorder.Body.String(), `"tool_calls"`)
+		}
+	}
+	require.NoError(t, state.finish(c, info))
+	ids := map[[2]int]string{{0, 0}: "get_weather_3", {0, 1}: "get_time_4", {1, 0}: "ping_5"}
+	arguments := make(map[[2]int]string)
+	names := make(map[[2]int]string)
+	counts := make(map[[2]int]int)
+	for line := range strings.SplitSeq(recorder.Body.String(), "\n") {
+		frame, ok := strings.CutPrefix(line, "data: ")
+		if !ok {
+			continue
+		}
+		for _, choice := range ojson.Get(frame, "choices").Array() {
+			choiceIndex := int(choice.Get("index").Int())
+			for _, call := range choice.Get("delta.tool_calls").Array() {
+				key := [2]int{choiceIndex, int(call.Get("index").Int())}
+				if counts[key] == 0 {
+					assert.Equal(t, ids[key], call.Get("id").String())
+				} else {
+					assert.False(t, call.Get("id").Exists())
+					assert.False(t, call.Get("type").Exists())
+					assert.False(t, call.Get("function.name").Exists())
+				}
+				arguments[key] += call.Get("function.arguments").String()
+				names[key] += call.Get("function.name").String()
+				counts[key]++
+			}
+		}
+	}
+	assert.Equal(t, map[[2]int]string{{0, 0}: `{"city":"BJ"}`, {0, 1}: `{}`, {1, 0}: ""}, arguments)
+	assert.Equal(t, map[[2]int]string{{0, 0}: "get_weather", {0, 1}: "get_time", {1, 0}: "ping"}, names)
+	assert.Equal(t, map[[2]int]int{{0, 0}: 2, {0, 1}: 1, {1, 0}: 1}, counts)
+	assert.Contains(t, recorder.Body.String(), `9007199254740993`)
+}
+
+func TestNonKimiToolIDsStayUpstreamIDs(t *testing.T) {
+	body := `{"id":"tool","model":"gpt-test","choices":[{"index":0,"message":{"role":"assistant","tool_calls":[{"id":"call-original","type":"function","function":{"name":"weather","arguments":"{}"}}]},"finish_reason":"tool_calls"}],"usage":{"prompt_tokens":12,"completion_tokens":4,"total_tokens":16}}`
+	c, recorder, response, info := newResponsesChatTestContext(t, body, false)
+	_, relayErr := OpenaiHandler(c, info, response)
+	require.Nil(t, relayErr)
+	assert.Equal(t, "call-original", ojson.Get(recorder.Body.String(), "choices.0.message.tool_calls.0.id").String())
+}
+
+func TestKimiStreamKeepsMetadataAndRemovesEmptyToolContent(t *testing.T) {
+	frames := []string{
+		`{"id":"chatcmpl-upstream","object":"chat.completion.chunk","created":123,"model":"kimi-k3.1-pro","choices":[{"index":0,"delta":{"role":"assistant","content":""}}]}`,
+		`{"id":"chatcmpl-upstream","created":124,"choices":[{"index":0,"delta":{"content":"","reasoning_content":"think"}}]}`,
+		`{"id":"chatcmpl-upstream","created":125,"choices":[{"index":0,"delta":{"content":"","tool_calls":[{"index":0,"id":"call-a","type":"function","function":{"name":"weather","arguments":"{}"}}]}}]}`,
+		`{"id":"chatcmpl-upstream","created":126,"choices":[{"index":0,"delta":{"role":"assistant","content":"","function_call":null}}]}`,
+		`{"id":"chatcmpl-upstream","created":127,"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}`,
+		`{"id":"chatcmpl-upstream","created":128,"choices":[],"usage":{"prompt_tokens":10,"completion_tokens":2,"total_tokens":12}}`,
+	}
+	c, recorder, _, info := newResponsesChatTestContext(t, "", true)
+	info.ShouldIncludeUsage = true
+	state := &kimiChatStream{choices: make(map[int]struct{})}
+	for _, frame := range frames {
+		var chunk dto.ChatCompletionsStreamResponse
+		require.NoError(t, common.UnmarshalJsonStr(frame, &chunk))
+		require.NoError(t, state.forward(c, info, frame, &chunk))
+	}
+	require.NoError(t, state.finish(c, info))
+	var emitted []ojson.Result
+	for line := range strings.SplitSeq(recorder.Body.String(), "\n") {
+		if data, ok := strings.CutPrefix(line, "data: "); ok {
+			emitted = append(emitted, ojson.Parse(data))
+		}
+	}
+	require.Len(t, emitted, 5)
+	id := emitted[0].Get("id").String()
+	require.Regexp(t, `^chatcmpl-[0-9a-f]{24}$`, id)
+	for _, frame := range emitted {
+		require.Equal(t, id, frame.Get("id").String())
+		require.Equal(t, int64(123), frame.Get("created").Int())
+		require.Equal(t, "kimi-k3.1-pro", frame.Get("model").String())
+	}
+	require.False(t, emitted[1].Get("choices.0.delta.content").Exists())
+	require.False(t, emitted[1].Get("choices.0.delta.role").Exists())
+	require.False(t, emitted[2].Get("choices.0.delta.content").Exists())
+}

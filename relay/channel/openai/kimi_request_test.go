@@ -86,3 +86,16 @@ func TestNormalizeKimiRequestProxyChannelCoverage(t *testing.T) {
 	require.NoError(t, NormalizeKimiRequest(info, request))
 	assert.Empty(t, request.THINKING)
 }
+
+func TestKimiRejectsMalformedFormatAndToolHistory(t *testing.T) {
+	for _, tc := range []struct{ body, want string }{
+		{`{"response_format":{"type":"bogus"}}`, "response_format.type"},
+		{`{"messages":[{"role":"tool","content":"result"}]}`, "messages[0].tool_call_id"},
+		{`{"messages":[{"role":"system","tools":[{"type":"function","function":{"name":"lookup"}}]},{"role":"system","tools":[{"type":"function","function":{"name":"lookup"}}]}]}`, "duplicate dynamic tool name"},
+	} {
+		var request dto.GeneralOpenAIRequest
+		require.NoError(t, common.Unmarshal([]byte(tc.body), &request))
+		info := &relaycommon.RelayInfo{ChannelMeta: &relaycommon.ChannelMeta{ChannelType: constant.ChannelTypeOpenAI, UpstreamModelName: "kimi-k3.1-pro"}, RelayFormat: types.RelayFormatOpenAI}
+		require.ErrorContains(t, NormalizeKimiRequest(info, &request), tc.want)
+	}
+}

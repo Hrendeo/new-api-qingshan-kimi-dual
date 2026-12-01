@@ -73,3 +73,41 @@ func TestKimiResponsesCacheOptionsPreserved(t *testing.T) {
 		})
 	}
 }
+
+func TestKimiTextHelperPreservesInternalContentOption(t *testing.T) {
+	previous := constant.ForceStreamOption
+	constant.ForceStreamOption = true
+	t.Cleanup(func() { constant.ForceStreamOption = previous })
+	for _, requested := range []bool{false, true} {
+		t.Run(fmt.Sprint(requested), func(t *testing.T) {
+			var outbound dto.GeneralOpenAIRequest
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				defer r.Body.Close()
+				body, err := io.ReadAll(r.Body)
+				require.NoError(t, err)
+				require.NoError(t, common.Unmarshal(body, &outbound))
+				w.WriteHeader(http.StatusBadRequest)
+				_, _ = io.WriteString(w, `{"error":{"type":"invalid_request_error","message":"fixture stops before billing"}}`)
+			}))
+			defer server.Close()
+			c, _ := gin.CreateTestContext(httptest.NewRecorder())
+			c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+			c.Request.Header.Set("Content-Type", "application/json")
+			common.SetContextKey(c, constant.ContextKeyChannelType, constant.ChannelTypeSub2API)
+			common.SetContextKey(c, constant.ContextKeyChannelBaseUrl, server.URL)
+			common.SetContextKey(c, constant.ContextKeyOriginalModel, "kimi-k3.1-pro")
+			stream := true
+			request := &dto.GeneralOpenAIRequest{Model: "kimi-k3.1-pro", Stream: &stream,
+				StreamOptions: &dto.StreamOptions{IncludeInternalContent: &requested}}
+			info := &relaycommon.RelayInfo{Request: request, OriginModelName: request.Model,
+				RelayFormat: types.RelayFormatOpenAI, RelayMode: relayconstant.RelayModeChatCompletions,
+				IsStream: true, RequestURLPath: "/v1/chat/completions"}
+			require.NotNil(t, TextHelper(c, info))
+			require.NotNil(t, outbound.StreamOptions)
+			require.NotNil(t, outbound.StreamOptions.IncludeInternalContent)
+			require.Equal(t, requested, *outbound.StreamOptions.IncludeInternalContent)
+			require.True(t, outbound.StreamOptions.IncludeUsage)
+			require.False(t, info.ShouldIncludeUsage)
+		})
+	}
+}

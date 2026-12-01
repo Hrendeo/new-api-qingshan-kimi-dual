@@ -1,10 +1,14 @@
 package newapi
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/http"
+	"time"
 
+	"github.com/MoeForge/moego/ojson"
+	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/relay/channel"
 	"github.com/QuantumNous/new-api/relay/channel/claude"
 	"github.com/QuantumNous/new-api/relay/channel/gemini"
@@ -18,12 +22,14 @@ import (
 )
 
 type Adaptor struct {
-	openaiAdaptor openai.Adaptor
-	claudeAdaptor claude.Adaptor
-	geminiAdaptor gemini.Adaptor
+	openaiAdaptor         openai.Adaptor
+	claudeAdaptor         claude.Adaptor
+	geminiAdaptor         gemini.Adaptor
+	collectCustomResponse bool
 }
 
 func (a *Adaptor) Init(info *relaycommon.RelayInfo) {
+	a.collectCustomResponse = false
 	a.openaiAdaptor.Init(info)
 	a.claudeAdaptor.Init(info)
 	a.geminiAdaptor.Init(info)
@@ -38,6 +44,9 @@ func (a *Adaptor) GetRequestURL(info *relaycommon.RelayInfo) (string, error) {
 
 func (a *Adaptor) SetupRequestHeader(c *gin.Context, req *http.Header, info *relaycommon.RelayInfo) error {
 	channel.SetupApiRequestHeader(info, c, req)
+	if a.collectCustomResponse {
+		req.Set("Accept", "text/event-stream")
+	}
 	req.Set("Authorization", "Bearer "+info.ApiKey)
 
 	switch info.RelayFormat {
@@ -67,6 +76,18 @@ func (a *Adaptor) ConvertOpenAIRequest(c *gin.Context, info *relaycommon.RelayIn
 }
 
 func (a *Adaptor) ConvertOpenAIResponsesRequest(c *gin.Context, info *relaycommon.RelayInfo, request dto.OpenAIResponsesRequest) (any, error) {
+	// Kimi proxy backends can serve custom tools through SSE while rejecting
+	// the synchronous transport. Keep the caller's synchronous response shape.
+	if info.IsKimiPromptCacheChannel() && !info.IsStream {
+		for _, tool := range ojson.ParseBytes(request.Tools).Array() {
+			if tool.Get("type").String() == "custom" {
+				a.collectCustomResponse = true
+				stream := true
+				request.Stream = &stream
+				break
+			}
+		}
+	}
 	return request, nil
 }
 
@@ -101,10 +122,30 @@ func (a *Adaptor) ConvertAudioRequest(c *gin.Context, info *relaycommon.RelayInf
 }
 
 func (a *Adaptor) DoRequest(c *gin.Context, info *relaycommon.RelayInfo, requestBody io.Reader) (any, error) {
+	if a.collectCustomResponse {
+		budget := time.Duration(constant.StreamingTimeout) * time.Second
+		if budget <= 0 {
+			budget = 300 * time.Second
+		}
+		ctx, cancel := context.WithTimeout(c.Request.Context(), budget)
+		original := c.Request
+		c.Request = original.WithContext(ctx)
+		defer func() { c.Request = original }()
+		response, err := channel.DoApiRequest(a, c, info, requestBody)
+		if err != nil || response == nil || response.Body == nil {
+			cancel()
+		} else {
+			response.Body = &kimiResponseBody{ReadCloser: response.Body, cancel: cancel}
+		}
+		return response, err
+	}
 	return channel.DoApiRequest(a, c, info, requestBody)
 }
 
 func (a *Adaptor) DoResponse(c *gin.Context, resp *http.Response, info *relaycommon.RelayInfo) (usage any, err *types.NewAPIError) {
+	if a.collectCustomResponse {
+		return collectKimiCustomResponse(c, resp, info)
+	}
 	switch info.RelayFormat {
 	case types.RelayFormatClaude:
 		return a.claudeAdaptor.DoResponse(c, resp, info)

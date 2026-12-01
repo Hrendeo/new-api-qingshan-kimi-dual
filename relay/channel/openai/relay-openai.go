@@ -1,6 +1,7 @@
 package openai
 
 import (
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -163,7 +164,7 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 	var streamFunctionCallNames []string
 	var kimiStream *kimiChatStream
 	if immediateChat && info.IsKimiPromptCacheChannel() {
-		kimiStream = &kimiChatStream{choices: make(map[int]struct{})}
+		kimiStream = &kimiChatStream{choices: make(map[int]struct{}), tools: newKimiToolCallIDs(info)}
 	}
 
 	helper.StreamScannerHandler(c, resp, info, func(data string, sr *helper.StreamResult) {
@@ -284,9 +285,12 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 // Kimi exposes usage on each completed candidate. Content is flushed immediately,
 // while terminal frames wait for the provider's final usage snapshot.
 type kimiChatStream struct {
-	choices  map[int]struct{}
-	terminal []map[string]json.RawMessage
-	summary  map[string]json.RawMessage
+	choices     map[int]struct{}
+	terminal    []map[string]json.RawMessage
+	summary     map[string]json.RawMessage
+	tools       *kimiToolCallIDs
+	metadata    map[string]json.RawMessage
+	toolChoices map[int]bool
 }
 
 func (s *kimiChatStream) forward(c *gin.Context, info *relaycommon.RelayInfo, data string, chunk *dto.ChatCompletionsStreamResponse) error {
@@ -294,6 +298,26 @@ func (s *kimiChatStream) forward(c *gin.Context, info *relaycommon.RelayInfo, da
 	if err := common.UnmarshalJsonStr(data, &frame); err != nil {
 		return err
 	}
+	if s.metadata == nil {
+		s.metadata = make(map[string]json.RawMessage)
+		for _, key := range []string{"id", "object", "created", "model", "system_fingerprint"} {
+			if raw, ok := frame[key]; ok {
+				s.metadata[key] = raw
+			}
+		}
+		if raw, ok := s.metadata["id"]; ok {
+			var id string
+			if err := common.Unmarshal(raw, &id); err != nil {
+				return err
+			}
+			suffix, validPrefix := strings.CutPrefix(id, "chatcmpl-")
+			if _, err := hex.DecodeString(suffix); !validPrefix || len(suffix) != 24 || err != nil {
+				id = fmt.Sprintf("chatcmpl-%08x%s", uint32(time.Now().Unix()), common.GetUUID()[:16])
+				s.metadata["id"], _ = common.Marshal(id)
+			}
+		}
+	}
+	maps.Copy(frame, s.metadata)
 	var choices []map[string]json.RawMessage
 	if raw, ok := frame["choices"]; ok {
 		if err := common.Unmarshal(raw, &choices); err != nil {
@@ -317,6 +341,7 @@ func (s *kimiChatStream) forward(c *gin.Context, info *relaycommon.RelayInfo, da
 				return err
 			}
 		}
+		_, seen := s.choices[index]
 		s.choices[index] = struct{}{}
 		var reason *string
 		if raw, ok := choice["finish_reason"]; ok {
@@ -324,6 +349,48 @@ func (s *kimiChatStream) forward(c *gin.Context, info *relaycommon.RelayInfo, da
 				return err
 			}
 		}
+		var delta map[string]json.RawMessage
+		if raw := choice["delta"]; len(raw) > 0 && string(raw) != "null" {
+			if err := common.Unmarshal(raw, &delta); err != nil {
+				return err
+			}
+		}
+		if delta == nil {
+			delta = make(map[string]json.RawMessage)
+		}
+		if s.tools == nil {
+			s.tools = newKimiToolCallIDs(info)
+		}
+		if err := s.tools.stream(index, delta, reason != nil && *reason != ""); err != nil {
+			return err
+		}
+		if seen {
+			delete(delta, "role")
+		}
+		for _, key := range []string{"function_call", "tool_calls"} {
+			if string(delta[key]) == "null" {
+				delete(delta, key)
+			}
+		}
+		if s.toolChoices == nil {
+			s.toolChoices = make(map[int]bool)
+		}
+		if len(delta["tool_calls"]) > 0 {
+			s.toolChoices[index] = true
+		}
+		if len(delta["reasoning_content"]) > 0 || s.toolChoices[index] {
+			if string(delta["content"]) == `""` || string(delta["content"]) == "null" {
+				delete(delta, "content")
+			}
+		}
+		if seen && len(delta) == 0 && (reason == nil || *reason == "") && len(choice["internal_content"]) == 0 {
+			continue
+		}
+		encodedDelta, err := common.Marshal(delta)
+		if err != nil {
+			return err
+		}
+		choice["delta"] = encodedDelta
 		if reason == nil || *reason == "" {
 			choice["finish_reason"] = json.RawMessage(`null`)
 			live = append(live, choice)
@@ -332,12 +399,6 @@ func (s *kimiChatStream) forward(c *gin.Context, info *relaycommon.RelayInfo, da
 		terminal := maps.Clone(choice)
 		terminal["delta"] = json.RawMessage(`{}`)
 		finished = append(finished, terminal)
-		var delta map[string]json.RawMessage
-		if raw, ok := choice["delta"]; ok {
-			if err := common.Unmarshal(raw, &delta); err != nil {
-				return err
-			}
-		}
 		if len(delta) > 0 {
 			choice["finish_reason"] = json.RawMessage(`null`)
 			delete(choice, "usage")
@@ -645,6 +706,10 @@ func OpenaiHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Respo
 	}
 	if info.IsKimiPromptCacheChannel() && info.RelayFormat == types.RelayFormatOpenAI {
 		responseBody = kimiChatCacheAliases(responseBody)
+		responseBody, err = newKimiToolCallIDs(info).response(responseBody)
+		if err != nil {
+			return nil, types.NewError(err, types.ErrorCodeBadResponseBody)
+		}
 	}
 	service.IOCopyBytesGracefully(c, resp, responseBody)
 

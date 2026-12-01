@@ -455,7 +455,8 @@ func (f *FunctionRequest) UnmarshalJSON(data []byte) error {
 }
 
 type StreamOptions struct {
-	IncludeUsage bool `json:"include_usage,omitempty"`
+	IncludeUsage           bool  `json:"include_usage,omitempty"`
+	IncludeInternalContent *bool `json:"include_internal_content,omitempty"`
 	// IncludeObfuscation is only for /v1/responses stream payload.
 	// This field is filtered by default and can be enabled via channel setting allow_include_obfuscation.
 	IncludeObfuscation bool `json:"include_obfuscation,omitempty"`

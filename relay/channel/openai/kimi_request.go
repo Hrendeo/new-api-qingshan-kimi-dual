@@ -15,6 +15,33 @@ func NormalizeKimiRequest(info *relaycommon.RelayInfo, request *dto.GeneralOpenA
 	if !info.IsKimiPromptCacheChannel() {
 		return nil
 	}
+	if request.ResponseFormat != nil {
+		switch request.ResponseFormat.Type {
+		case "text", "json_object", "json_schema":
+		default:
+			return kitreasoning.AsClientError(fmt.Errorf("response_format.type must be text, json_object, or json_schema"))
+		}
+	}
+	declared := make(map[string]struct{})
+	for i, message := range request.Messages {
+		if message.Role == "tool" && message.ToolCallId == "" {
+			return kitreasoning.AsClientError(fmt.Errorf("messages[%d].tool_call_id is required for a tool message", i))
+		}
+		if len(message.Tools) == 0 {
+			continue
+		}
+		var tools []dto.ToolCallRequest
+		if err := common.Unmarshal(message.Tools, &tools); err != nil {
+			return kitreasoning.AsClientError(fmt.Errorf("messages[%d].tools must be an array of tool definitions", i))
+		}
+		for _, tool := range tools {
+			name := tool.Function.Name
+			if _, exists := declared[name]; name != "" && exists {
+				return kitreasoning.AsClientError(fmt.Errorf("messages[%d].tools contains duplicate dynamic tool name %q", i, name))
+			}
+			declared[name] = struct{}{}
+		}
+	}
 	return kitreasoning.AsClientError(normalizeKimiThinking(info, request))
 }
 
