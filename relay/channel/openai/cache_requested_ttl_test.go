@@ -1,0 +1,429 @@
+package openai
+
+import (
+	"encoding/json"
+	"fmt"
+	"github.com/QuantumNous/new-api/relaykit/dto"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/MoeForge/moego/ojson"
+	"github.com/QuantumNous/new-api/constant"
+	relaycommon "github.com/QuantumNous/new-api/relay/common"
+	relayconstant "github.com/QuantumNous/new-api/relay/constant"
+	"github.com/QuantumNous/new-api/relaykit/types"
+	"github.com/stretchr/testify/require"
+)
+
+func TestCacheRequestedTTLInSyncResponse(t *testing.T) {
+	const body = `{"id":"chat-1","model":"kimi-k3","object":"chat.completion","choices":[{"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"extra":"passthrough","usage":{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"cache_creation_input_tokens":50}}`
+	for _, format := range []types.RelayFormat{types.RelayFormatOpenAI, types.RelayFormatClaude} {
+		for _, ttl := range []string{"", "1h"} {
+			t.Run(string(format)+"/"+ttl, func(t *testing.T) {
+				c, recorder, response, info := newResponsesChatTestContext(t, body, false)
+				info.RelayFormat = format
+				info.PromptCacheRequestedTTL = ttl
+				response.Header.Set("Content-Type", "application/json")
+				_, relayErr := OpenaiHandler(c, info, response)
+				require.Nil(t, relayErr)
+				payload := recorder.Body.Bytes()
+				marker := ojson.GetBytes(payload, "usage.prompt_cache_requested_ttl")
+				require.Equal(t, ttl != "", marker.Exists())
+				require.Equal(t, ttl, marker.String())
+				require.Zero(t, ojson.GetBytes(payload, "usage.cache_creation.ephemeral_1h_input_tokens").Int())
+				if format == types.RelayFormatOpenAI {
+					require.Equal(t, "passthrough", ojson.GetBytes(payload, "extra").String())
+				}
+			})
+		}
+	}
+}
+
+func TestKimiCacheMeasurementsInResponses(t *testing.T) {
+	oldTimeout := constant.StreamingTimeout
+	constant.StreamingTimeout = 30
+	t.Cleanup(func() { constant.StreamingTimeout = oldTimeout })
+	for _, tc := range []struct {
+		name       string
+		usage      string
+		header     string
+		want1h     int64
+		wantMarker bool
+		wantCached bool
+	}{
+		{"header only", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"prompt_tokens_details":{"cached_tokens":10,"cache_write_tokens":50}}`, "50", 50, true, true},
+		{"body only", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"prompt_tokens_details":{"cached_tokens":10,"cache_write_tokens":50},"cache_creation":{"ephemeral_1h_input_tokens":50}}`, "", 50, true, true},
+		{"body has priority", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"prompt_tokens_details":{"cache_write_tokens":50},"cache_creation":{"ephemeral_1h_input_tokens":30}}`, "50", 30, true, false},
+		{"nested legacy measurement", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"prompt_tokens_details":{"cache_write_tokens":50},"billing_usage":{"openai_usage":{"claude_cache_creation_1_h_tokens":50}}}`, "", 50, true, false},
+		{"write TTL measurement", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"prompt_tokens_details":{"cache_write_tokens":50,"cache_write_tokens_details":{"ttl_1h_tokens":50}}}`, "", 50, true, false},
+		{"invalid negative header", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"prompt_tokens_details":{"cache_write_tokens":50}}`, "-5", 0, false, false},
+		{"invalid fractional header", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"prompt_tokens_details":{"cache_write_tokens":50}}`, "2.5", 0, false, false},
+		{"inconsistent header", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"prompt_tokens_details":{"cache_write_tokens":50}}`, "60", 0, false, false},
+		{"aggregate only", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"cache_creation_input_tokens":50}`, "", 50, true, false},
+		{"aggregate only explicit five minute request", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"cache_creation_input_tokens":50}`, "", 0, true, false},
+		{"aggregate zero", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"cache_creation_input_tokens":0}`, "", 0, false, false},
+		{"aggregate zero and zero header", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"cache_creation_input_tokens":0}`, "0", 0, false, false},
+		{"nested aggregate zero", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"prompt_tokens_details":{"cache_write_tokens":0}}`, "", 0, false, false},
+		{"hit zero write", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"prompt_tokens_details":{"cached_tokens":10,"cache_write_tokens":0}}`, "", 0, true, true},
+		{"hit explicit zero split", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"prompt_tokens_details":{"cached_tokens":10,"cache_write_tokens":0},"cache_creation":{"ephemeral_1h_input_tokens":0}}`, "", 0, true, true},
+		{"hit contradictory body", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"prompt_tokens_details":{"cached_tokens":10,"cache_write_tokens":0},"cache_creation":{"ephemeral_1h_input_tokens":5}}`, "", 0, false, true},
+		{"hit contradictory header", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"prompt_tokens_details":{"cached_tokens":10,"cache_write_tokens":0},"cache_creation":{"ephemeral_1h_input_tokens":0}}`, "5", 0, false, true},
+		{"default cold", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"prompt_tokens_details":{"cached_tokens":0,"cache_write_tokens":50}}`, "", 0, true, false},
+		{"default omitted read", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"prompt_tokens_details":{"cache_write_tokens":50}}`, "", 0, true, false},
+		{"default partial hit", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"prompt_tokens_details":{"cached_tokens":10,"cache_write_tokens":50}}`, "", 0, false, true},
+		{"hit and partial write", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"prompt_tokens_details":{"cached_tokens":10,"cache_write_tokens":50}}`, "", 0, false, true},
+		{"missing aggregate", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81}`, "", 0, false, false},
+		{"conflicting aggregate", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"cache_creation_input_tokens":0,"prompt_tokens_details":{"cache_write_tokens":50}}`, "", 0, false, false},
+	} {
+		for _, stream := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/stream=%v", tc.name, stream), func(t *testing.T) {
+				body := `{"id":"chat-1","model":"kimi-k3","object":"chat.completion","choices":[{"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":` + tc.usage + "}"
+				if stream {
+					body = "data: " + `{"id":"chat-1","choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}],"usage":` + tc.usage + "}\n\ndata: [DONE]\n\n"
+				}
+				c, recorder, response, info := newResponsesChatTestContext(t, body, stream)
+				info.ChannelType = constant.ChannelTypeOpenAI
+				info.UpstreamModelName = "kimi-k3"
+				info.RelayMode = relayconstant.RelayModeChatCompletions
+				info.PromptCacheRequestedTTL = "1h"
+				if strings.HasPrefix(tc.name, "default ") {
+					info.ReadKimiPromptCacheBody([]byte(`{"model":"kimi-k3"}`))
+				}
+				if tc.name == "aggregate only explicit five minute request" {
+					info.PromptCacheRequestedTTL = "5m"
+				}
+				if tc.header != "" {
+					response.Header.Set(mshCacheWrite1h, tc.header)
+				}
+				var returned1h int
+				var reported bool
+				if stream {
+					usage, err := OaiStreamHandler(c, info, response)
+					require.Nil(t, err)
+					split, ok := usage.ReportedCacheCreation()
+					returned1h, reported = split.Ephemeral1hInputTokens, ok
+					require.Contains(t, recorder.Body.String(), "[DONE]")
+					if tc.wantMarker {
+						require.Contains(t, recorder.Body.String(), fmt.Sprintf(`"ephemeral_1h_input_tokens":%d`, tc.want1h))
+					}
+				} else {
+					response.Header.Set("Content-Type", "application/json")
+					usage, err := OpenaiHandler(c, info, response)
+					require.Nil(t, err)
+					split, ok := usage.ReportedCacheCreation()
+					returned1h, reported = split.Ephemeral1hInputTokens, ok
+					require.Equal(t, tc.wantMarker, ojson.GetBytes(recorder.Body.Bytes(), "usage.cache_creation").Exists())
+					if tc.wantMarker {
+						require.Equal(t, fmt.Sprint(tc.want1h), recorder.Header().Get(mshCacheWrite1h))
+					}
+				}
+				require.Equal(t, http.StatusOK, recorder.Code)
+				require.Equal(t, int(tc.want1h), returned1h)
+				require.Equal(t, tc.wantMarker, reported)
+				if tc.want1h == 0 && !tc.wantMarker {
+					require.NotContains(t, recorder.Body.String(), `"ephemeral_1h_input_tokens":0`)
+					require.NotContains(t, recorder.Header().Get(mshCacheWrite1h), "0")
+				}
+				if tc.name == "default cold" || tc.name == "default omitted read" {
+					require.Contains(t, recorder.Body.String(), `"source":"provider_default"`)
+					require.Contains(t, recorder.Body.String(), `"ephemeral_5m_input_tokens":50`)
+				}
+				if tc.name == "default omitted read" {
+					require.NotContains(t, recorder.Body.String(), `"cached_tokens"`)
+				}
+				if tc.name == "hit zero write" {
+					require.Contains(t, recorder.Body.String(), `"ephemeral_5m_input_tokens":0`)
+					require.Contains(t, recorder.Body.String(), `"source":"upstream_zero_total"`)
+				}
+				if tc.wantCached {
+					require.Contains(t, recorder.Body.String(), `"cached_tokens":10`)
+					if !stream {
+						require.Equal(t, int64(10), ojson.GetBytes(recorder.Body.Bytes(), "usage.cached_tokens").Int())
+					}
+				}
+				if !stream && tc.name == "aggregate only" {
+					require.Equal(t, int64(50), ojson.GetBytes(recorder.Body.Bytes(), "usage.prompt_tokens_details.cache_write_tokens").Int())
+				}
+			})
+		}
+	}
+}
+
+func TestExplicitZeroCacheWrites(t *testing.T) {
+	for _, raw := range []string{"null", `"0"`, "0.0", "-1", "1", "false"} {
+		t.Run(raw, func(t *testing.T) {
+			body := []byte(`{"usage":{"cache_creation_input_tokens":` + raw + `}}`)
+			require.False(t, hasExplicitZeroCacheWrites(body))
+		})
+	}
+	require.True(t, hasExplicitZeroCacheWrites([]byte(`{"usage":{"cache_creation_input_tokens":0}}`)))
+	require.False(t, hasExplicitZeroCacheWrites([]byte(`{"usage":{}}`)))
+}
+
+func TestKimiCacheHeaderSplitValidation(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		headers  http.Header
+		want5m   int
+		want1h   int
+		reported bool
+	}{
+		{"both durations", http.Header{http.CanonicalHeaderKey(mshCacheWrite5m): {"20"}, http.CanonicalHeaderKey(mshCacheWrite1h): {"30"}}, 20, 30, true},
+		{"explicit zero", http.Header{http.CanonicalHeaderKey(mshCacheWrite1h): {"0"}}, 0, 0, true},
+		{"missing", nil, 0, 0, false},
+		{"overflow", http.Header{http.CanonicalHeaderKey(mshCacheWrite1h): {"99999999999999999999999"}}, 0, 0, false},
+		{"duplicate", http.Header{http.CanonicalHeaderKey(mshCacheWrite1h): {"20", "30"}}, 0, 0, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			const body = `{"model":"kimi-k3","choices":[{"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":100,"completion_tokens":1,"total_tokens":101,"prompt_tokens_details":{"cache_write_tokens":50}}}`
+			c, recorder, response, info := newResponsesChatTestContext(t, body, false)
+			info.ChannelType = constant.ChannelTypeOpenAI
+			info.UpstreamModelName = "kimi-k3"
+			response.Header = tc.headers
+			usage, err := OpenaiHandler(c, info, response)
+			require.Nil(t, err)
+			split, reported := usage.ReportedCacheCreation()
+			require.Equal(t, tc.reported, reported)
+			require.Equal(t, tc.want5m, split.Ephemeral5mInputTokens)
+			require.Equal(t, tc.want1h, split.Ephemeral1hInputTokens)
+			require.Equal(t, tc.reported, ojson.GetBytes(recorder.Body.Bytes(), "usage.cache_creation").Exists())
+		})
+	}
+}
+
+func TestKimiCacheMeasurementsConvertedToMessages(t *testing.T) {
+	const body = `{"model":"kimi-k3.1-pro","choices":[{"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":100,"completion_tokens":1,"total_tokens":101,"prompt_tokens_details":{"cache_write_tokens":50}}}`
+	c, recorder, response, info := newResponsesChatTestContext(t, body, false)
+	info.RelayFormat = types.RelayFormatClaude
+	info.ChannelType = constant.ChannelTypeOpenAI
+	info.UpstreamModelName = "kimi-k3.1-pro"
+	response.Header.Set(mshCacheWrite5m, "20")
+	response.Header.Set(mshCacheWrite1h, "30")
+	usage, err := OpenaiHandler(c, info, response)
+	require.Nil(t, err)
+	split, ok := usage.ReportedCacheCreation()
+	require.True(t, ok)
+	require.Equal(t, 30, split.Ephemeral1hInputTokens)
+	require.Equal(t, int64(30), ojson.GetBytes(recorder.Body.Bytes(), "usage.cache_creation.ephemeral_1h_input_tokens").Int())
+	require.Equal(t, int64(20), ojson.GetBytes(recorder.Body.Bytes(), "usage.cache_creation.ephemeral_5m_input_tokens").Int())
+	require.Equal(t, int64(50), ojson.GetBytes(recorder.Body.Bytes(), "usage.cache_creation_input_tokens").Int())
+}
+
+// Exercise actual response handlers and their client wire output together with
+// the returned accounting facts for both upstream protocols and all clients.
+func TestKimiCacheProtocolMatrix(t *testing.T) {
+	oldTimeout := constant.StreamingTimeout
+	constant.StreamingTimeout = 30
+	t.Cleanup(func() { constant.StreamingTimeout = oldTimeout })
+	for _, tc := range []struct {
+		name   string
+		total  int
+		split  string
+		header string
+		want5m string
+		want1h string
+	}{
+		{"nested wins legacy zero", 256, `,"cache_creation":{"ephemeral_1h_input_tokens":256},"claude_cache_creation_1_h_tokens":0`, "", "0", "256"},
+		{"header one hour", 256, "", "256", "0", "256"},
+		{"aggregate only", 256, "", "", "0", "256"},
+		{"top aggregate only", 256, `,"cache_creation_input_tokens":256`, "", "0", "256"},
+		{"explicit five minute", 256, `,"cache_creation":{"ephemeral_5m_input_tokens":256}`, "", "256", "0"},
+		{"aggregate zero", 0, "", "", "", ""},
+		{"partial one hour", 256, `,"cache_creation":{"ephemeral_1h_input_tokens":100}`, "", "", "100"},
+		{"explicit zero", 256, `,"cache_creation":{"ephemeral_1h_input_tokens":0}`, "", "", "0"},
+		{"explicit pair", 256, `,"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":256}`, "", "0", "256"},
+	} {
+		for _, upstreamResponses := range []bool{false, true} {
+			for _, format := range []types.RelayFormat{types.RelayFormatOpenAI, types.RelayFormatClaude, types.RelayFormatOpenAIResponses} {
+				for _, stream := range []bool{false, true} {
+					name := fmt.Sprintf("%s/upstreamResponses=%v/%s/stream=%v", tc.name, upstreamResponses, format, stream)
+					t.Run(name, func(t *testing.T) {
+						details, input, output := "prompt_tokens_details", "prompt_tokens", "completion_tokens"
+						if upstreamResponses {
+							details, input, output = "input_tokens_details", "input_tokens", "output_tokens"
+						}
+						rawUsage := fmt.Sprintf(`{"%s":538,"%s":256,"total_tokens":794,"%s":{"cached_tokens":0,"cache_write_tokens":%d}%s}`, input, output, details, tc.total, tc.split)
+						if tc.name == "top aggregate only" {
+							rawUsage = fmt.Sprintf(`{"%s":538,"%s":256,"total_tokens":794,"cache_creation_input_tokens":256}`, input, output)
+						}
+						body := `{"id":"cache-matrix","model":"kimi-k3","choices":[{"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":` + rawUsage + `}`
+						if upstreamResponses {
+							body = `{"id":"cache-matrix","model":"kimi-k3","status":"completed","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"ok"}]}],"usage":` + rawUsage + `}`
+						}
+						if stream {
+							if upstreamResponses {
+								body = "data: " + `{"type":"response.output_text.delta","delta":"ok"}` + "\n\ndata: " + `{"type":"response.completed","response":` + body + `}` + "\n\ndata: [DONE]\n\n"
+							} else {
+								body = "data: " + `{"id":"cache-matrix","model":"kimi-k3","choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}],"usage":` + rawUsage + "}\n\ndata: [DONE]\n\n"
+							}
+						}
+						c, w, resp, info := newResponsesChatTestContext(t, body, stream)
+						info.ChannelType, info.UpstreamModelName = constant.ChannelTypeOpenAI, "kimi-k3"
+						info.RelayFormat = format
+						info.ClaudeConvertInfo = &relaycommon.ClaudeConvertInfo{LastMessagesType: relaycommon.LastMessageTypeNone}
+						info.RelayMode = relayconstant.RelayModeChatCompletions
+						info.PromptCacheRequestedTTL = "1h"
+						if tc.header != "" {
+							resp.Header.Set(mshCacheWrite1h, tc.header)
+						}
+						var usage *dto.Usage
+						var relayErr *types.NewAPIError
+						switch {
+						case upstreamResponses && format == types.RelayFormatOpenAIResponses && stream:
+							usage, relayErr = OaiResponsesStreamHandler(c, info, resp)
+						case upstreamResponses && format == types.RelayFormatOpenAIResponses:
+							usage, relayErr = OaiResponsesHandler(c, info, resp)
+						case upstreamResponses && stream:
+							usage, relayErr = OaiResponsesToChatStreamHandler(c, info, resp)
+						case upstreamResponses:
+							usage, relayErr = OaiResponsesToChatHandler(c, info, resp)
+						case format == types.RelayFormatOpenAIResponses && stream:
+							usage, relayErr = OaiChatToResponsesStreamHandler(c, info, resp)
+						case format == types.RelayFormatOpenAIResponses:
+							usage, relayErr = OaiChatToResponsesHandler(c, info, resp)
+						case stream:
+							usage, relayErr = OaiStreamHandler(c, info, resp)
+						default:
+							usage, relayErr = OpenaiHandler(c, info, resp)
+						}
+						require.Nil(t, relayErr)
+						require.NotNil(t, usage)
+						require.Equal(t, 538, usage.PromptTokens)
+						totalWrites := usage.PromptTokensDetails.CacheCreationTokensTotal()
+						if usage.InputTokensDetails != nil {
+							totalWrites = max(totalWrites, usage.InputTokensDetails.CacheCreationTokensTotal())
+						}
+						require.Equal(t, tc.total, totalWrites)
+						var clientUsage []byte
+						if stream {
+							for line := range strings.SplitSeq(w.Body.String(), "\n") {
+								if !strings.HasPrefix(line, "data:") {
+									continue
+								}
+								payload := []byte(strings.TrimSpace(strings.TrimPrefix(line, "data:")))
+								path := "usage"
+								if format == types.RelayFormatOpenAIResponses {
+									path = "response.usage"
+								}
+								if got := ojson.GetBytes(payload, path); got.Exists() && got.Raw != "null" {
+									clientUsage = []byte(got.Raw)
+								}
+							}
+						} else {
+							clientUsage = []byte(ojson.GetBytes(w.Body.Bytes(), "usage").Raw)
+						}
+						require.NotEmpty(t, clientUsage, w.Body.String())
+						for key, want := range map[string]string{"ephemeral_5m_input_tokens": tc.want5m, "ephemeral_1h_input_tokens": tc.want1h} {
+							value := ojson.GetBytes(clientUsage, "cache_creation."+key)
+							require.Equal(t, want != "", value.Exists(), string(clientUsage))
+							if want != "" {
+								require.Equal(t, want, value.Raw, string(clientUsage))
+							}
+						}
+						if format == types.RelayFormatOpenAI || format == types.RelayFormatOpenAIResponses {
+							writeDetails := "prompt_tokens_details.cache_write_tokens_details"
+							if format == types.RelayFormatOpenAIResponses {
+								writeDetails = "input_tokens_details.cache_write_tokens_details"
+							}
+							for key, want := range map[string]string{"ttl_5m_tokens": tc.want5m, "ttl_1h_tokens": tc.want1h} {
+								value := ojson.GetBytes(clientUsage, writeDetails+"."+key)
+								wantPositive := want != "" && want != "0"
+								require.Equal(t, wantPositive, value.Exists(), string(clientUsage))
+								if wantPositive {
+									require.Equal(t, want, value.Raw, string(clientUsage))
+								}
+							}
+						} else {
+							require.False(t, ojson.GetBytes(clientUsage, "prompt_tokens_details.cache_write_tokens_details").Exists(), string(clientUsage))
+							require.False(t, ojson.GetBytes(clientUsage, "input_tokens_details.cache_write_tokens_details").Exists(), string(clientUsage))
+						}
+						if format == types.RelayFormatClaude {
+							require.Equal(t, int64(538-tc.total), ojson.GetBytes(clientUsage, "input_tokens").Int())
+							require.Equal(t, int64(tc.total), ojson.GetBytes(clientUsage, "cache_creation_input_tokens").Int())
+							require.Equal(t, int64(256), ojson.GetBytes(clientUsage, "output_tokens").Int())
+							require.True(t, ojson.GetBytes(clientUsage, "billing_usage.openai_usage").Exists())
+						} else {
+							require.Equal(t, int64(538), ojson.GetBytes(clientUsage, inputForFormat(format)).Int())
+						}
+					})
+				}
+			}
+		}
+	}
+}
+
+func TestKimiOpenAIWriteBreakdownPreservesConflicts(t *testing.T) {
+	var upstream dto.Usage
+	require.NoError(t, json.Unmarshal([]byte(`{"prompt_tokens_details":{"cache_write_tokens":50,"cache_write_tokens_details":{"ttl_5m_tokens":20,"ttl_1h_tokens":30}}}`), &upstream))
+	reported, ok := upstream.ReportedCacheCreation()
+	require.True(t, ok)
+	require.Equal(t, 20, reported.Ephemeral5mInputTokens)
+	require.Equal(t, 30, reported.Ephemeral1hInputTokens)
+	split := dto.ClaudeCacheCreationUsage{Ephemeral5mInputTokens: 20, Ephemeral1hInputTokens: 30}
+	for _, tc := range []struct {
+		name string
+		body string
+		want string
+	}{
+		{"adds positive TTL writes", `{"usage":{"prompt_tokens_details":{"cache_write_tokens":50}}}`, `{"usage":{"prompt_tokens_details":{"cache_write_tokens":50,"cache_write_tokens_details":{"ttl_5m_tokens":20,"ttl_1h_tokens":30}}}}`},
+		{"preserves matching upstream TTL", `{"usage":{"prompt_tokens_details":{"cache_write_tokens":50,"cache_write_tokens_details":{"ttl_1h_tokens":30}}}}`, `{"usage":{"prompt_tokens_details":{"cache_write_tokens":50,"cache_write_tokens_details":{"ttl_5m_tokens":20,"ttl_1h_tokens":30}}}}`},
+		{"preserves conflicting upstream TTL", `{"usage":{"prompt_tokens_details":{"cache_write_tokens":50,"cache_write_tokens_details":{"ttl_1h_tokens":25}}}}`, `{"usage":{"prompt_tokens_details":{"cache_write_tokens":50,"cache_write_tokens_details":{"ttl_1h_tokens":25}}}}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := addKimiOpenAIWriteBreakdown([]byte(tc.body), "usage", &dto.Usage{}, &split)
+			require.JSONEq(t, tc.want, string(got))
+		})
+	}
+	zero := addKimiOpenAIWriteBreakdown([]byte(`{"usage":{"prompt_tokens_details":{"cache_write_tokens":50}}}`), "usage", &dto.Usage{}, &dto.ClaudeCacheCreationUsage{})
+	require.NotContains(t, string(zero), "ttl_1h_tokens")
+	if total, measured := kimiCacheWriteTotal([]byte(`{"usage":{"cache_write_tokens":50,"prompt_tokens_details":{"cache_write_tokens":0}}}`)); measured || total >= 0 {
+		t.Fatalf("conflicting aggregate aliases must stay unknown, got total=%d measured=%v", total, measured)
+	}
+}
+
+func TestKimiMultiChannelChatCacheColdWrite(t *testing.T) {
+	const body = `{"model":"kimi-k3.1-pro","choices":[{"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":300,"completion_tokens":3,"total_tokens":303,"prompt_tokens_details":{"cache_write_tokens":128}}}`
+	for _, channel := range []int{constant.ChannelTypeSub2API, constant.ChannelTypeMoonshot} {
+		t.Run(fmt.Sprintf("channel=%d", channel), func(t *testing.T) {
+			c, w, resp, info := newResponsesChatTestContext(t, body, false)
+			info.ChannelType, info.UpstreamModelName = channel, "kimi-k3.1-pro"
+			info.RelayFormat, info.RelayMode = types.RelayFormatOpenAI, relayconstant.RelayModeChatCompletions
+			info.ReadKimiPromptCacheBody([]byte(`{"prompt_cache_options":{"mode":"implicit","ttl":"1h"}}`))
+			_, err := OpenaiHandler(c, info, resp)
+			require.Nil(t, err)
+			require.Equal(t, "128", w.Header().Get(mshCacheWrite1h))
+			require.Equal(t, "requested_ttl", ojson.GetBytes(w.Body.Bytes(), "usage.cache_creation.source").String())
+			require.Equal(t, int64(128), ojson.GetBytes(w.Body.Bytes(), "usage.prompt_tokens_details.cache_write_tokens_details.ttl_1h_tokens").Int())
+		})
+	}
+}
+
+func inputForFormat(format types.RelayFormat) string {
+	if format == types.RelayFormatOpenAIResponses {
+		return "input_tokens"
+	}
+	return "prompt_tokens"
+}
+
+func TestKimiUsageHeadersUseProviderCounters(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		body   string
+		prompt string
+		cached string
+	}{
+		{"chat usage", `{"usage":{"prompt_tokens":120,"prompt_tokens_details":{"cached_tokens":64}}}`, "120", "64"},
+		{"responses usage", `{"usage":{"input_tokens":90,"input_tokens_details":{"cached_tokens":0}}}`, "90", "0"},
+		{"unknown cache", `{"usage":{"prompt_tokens":90}}`, "90", ""},
+		{"estimated usage", `{"usage":{}}`, "", ""},
+		{"conflicting prompt", `{"usage":{"prompt_tokens":90,"input_tokens":91,"cached_tokens":0}}`, "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			resp := &http.Response{Header: make(http.Header)}
+			kimiCacheResponseHeaders(resp, &dto.Usage{PromptTokens: 999}, "", false, []byte(tc.body))
+			require.Equal(t, tc.prompt, resp.Header.Get("X-Msh-Usage-Prompt-Tokens"))
+			require.Equal(t, tc.cached, resp.Header.Get("X-Msh-Usage-Cached-Tokens"))
+		})
+	}
+}

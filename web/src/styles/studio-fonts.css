@@ -1,0 +1,25 @@
+body[data-theme-font='microsoft-yahei'] {
+  --font-ui-sans: 'Microsoft YaHei', '微软雅黑', sans-serif;
+  --font-body: 'Microsoft YaHei', '微软雅黑', sans-serif;
+  font-family: 'Microsoft YaHei', '微软雅黑', sans-serif;
+}
+body[data-theme-font='simsun'] {
+  --font-ui-sans: SimSun, '宋体', serif;
+  --font-body: SimSun, '宋体', serif;
+  font-family: SimSun, '宋体', serif;
+}
+body[data-theme-font='songti'] {
+  --font-ui-sans: 'Songti SC', 'STSong', SimSun, serif;
+  --font-body: 'Songti SC', 'STSong', SimSun, serif;
+  font-family: 'Songti SC', 'STSong', SimSun, serif;
+}
+body[data-theme-font='kaiti'] {
+  --font-ui-sans: KaiTi, '楷体', 'STKaiti', serif;
+  --font-body: KaiTi, '楷体', 'STKaiti', serif;
+  font-family: KaiTi, '楷体', 'STKaiti', serif;
+}
+body[data-theme-font='fangsong'] {
+  --font-ui-sans: FangSong, '仿宋', 'STFangsong', serif;
+  --font-body: FangSong, '仿宋', 'STFangsong', serif;
+  font-family: FangSong, '仿宋', 'STFangsong', serif;
+}

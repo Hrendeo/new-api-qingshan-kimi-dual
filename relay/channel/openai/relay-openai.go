@@ -1,0 +1,652 @@
+package openai
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"maps"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/constant"
+	"github.com/QuantumNous/new-api/logger"
+	"github.com/QuantumNous/new-api/relay/channel/openrouter"
+	relaycommon "github.com/QuantumNous/new-api/relay/common"
+	relayconstant "github.com/QuantumNous/new-api/relay/constant"
+	"github.com/QuantumNous/new-api/relay/helper"
+	"github.com/QuantumNous/new-api/relaykit/dto"
+	"github.com/QuantumNous/new-api/relaykit/types"
+	"github.com/QuantumNous/new-api/service"
+	"github.com/QuantumNous/new-api/tokenkit"
+
+	"github.com/MoeForge/moego/ojson"
+	"github.com/gin-gonic/gin"
+)
+
+func sendStreamData(c *gin.Context, info *relaycommon.RelayInfo, data string, forceFormat bool, thinkToContent bool) error {
+	if data == "" {
+		return nil
+	}
+	if !info.ShouldIncludeUsage && ojson.Get(data, "usage").Exists() {
+		dataWithoutUsage, err := ojson.Delete(data, "usage")
+		if err != nil {
+			return err
+		}
+		data = dataWithoutUsage
+	}
+
+	if !forceFormat && !thinkToContent {
+		return helper.StringData(c, data)
+	}
+
+	var lastStreamResponse dto.ChatCompletionsStreamResponse
+	if err := common.UnmarshalJsonStr(data, &lastStreamResponse); err != nil {
+		return err
+	}
+
+	if !thinkToContent {
+		return helper.ObjectData(c, lastStreamResponse)
+	}
+
+	hasThinkingContent := false
+	hasContent := false
+	var thinkingContent strings.Builder
+	for _, choice := range lastStreamResponse.Choices {
+		if len(choice.Delta.GetReasoningContent()) > 0 {
+			hasThinkingContent = true
+			thinkingContent.WriteString(choice.Delta.GetReasoningContent())
+		}
+		if len(choice.Delta.GetContentString()) > 0 {
+			hasContent = true
+		}
+	}
+
+	// Handle think to content conversion
+	if info.ThinkingContentInfo.IsFirstThinkingContent {
+		if hasThinkingContent {
+			response := lastStreamResponse.Copy()
+			for i := range response.Choices {
+				// send `think` tag with thinking content
+				response.Choices[i].Delta.SetContentString("<think>\n" + thinkingContent.String())
+				response.Choices[i].Delta.ReasoningContent = nil
+				response.Choices[i].Delta.Reasoning = nil
+			}
+			info.ThinkingContentInfo.IsFirstThinkingContent = false
+			info.ThinkingContentInfo.HasSentThinkingContent = true
+			return helper.ObjectData(c, response)
+		}
+	}
+
+	if lastStreamResponse.Choices == nil || len(lastStreamResponse.Choices) == 0 {
+		return helper.ObjectData(c, lastStreamResponse)
+	}
+
+	// Process each choice
+	for i, choice := range lastStreamResponse.Choices {
+		// Handle transition from thinking to content
+		// only send `</think>` tag when previous thinking content has been sent
+		if hasContent && !info.ThinkingContentInfo.SendLastThinkingContent && info.ThinkingContentInfo.HasSentThinkingContent {
+			response := lastStreamResponse.Copy()
+			for j := range response.Choices {
+				response.Choices[j].Delta.SetContentString("\n</think>\n")
+				response.Choices[j].Delta.ReasoningContent = nil
+				response.Choices[j].Delta.Reasoning = nil
+			}
+			info.ThinkingContentInfo.SendLastThinkingContent = true
+			helper.ObjectData(c, response)
+		}
+
+		// Convert reasoning content to regular content if any
+		if len(choice.Delta.GetReasoningContent()) > 0 {
+			lastStreamResponse.Choices[i].Delta.SetContentString(choice.Delta.GetReasoningContent())
+			lastStreamResponse.Choices[i].Delta.ReasoningContent = nil
+			lastStreamResponse.Choices[i].Delta.Reasoning = nil
+		} else if !hasThinkingContent && !hasContent {
+			// flush thinking content
+			lastStreamResponse.Choices[i].Delta.ReasoningContent = nil
+			lastStreamResponse.Choices[i].Delta.Reasoning = nil
+		}
+	}
+
+	return helper.ObjectData(c, lastStreamResponse)
+}
+
+func hasVisibleTextDelta(chunk *dto.ChatCompletionsStreamResponse) bool {
+	if chunk == nil {
+		return false
+	}
+	for _, choice := range chunk.Choices {
+		if choice.Delta.GetContentString() != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// Streams with no visible text are timed until they end. A long generation
+// with a prompt first text should not produce a slow-first-text diagnostic.
+func slowKimiFirstText(start, firstText, ended time.Time) bool {
+	if start.IsZero() {
+		return false
+	}
+	if firstText.IsZero() {
+		firstText = ended
+	}
+	return firstText.Sub(start) >= 10*time.Second
+}
+
+func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Response) (*dto.Usage, *types.NewAPIError) {
+	if resp == nil || resp.Body == nil {
+		logger.LogError(c, common.LogText("invalid response or response body"))
+		return nil, types.NewOpenAIError(fmt.Errorf("invalid response"), types.ErrorCodeBadResponse, http.StatusInternalServerError)
+	}
+
+	defer service.CloseResponseBodyGracefully(resp)
+
+	model := info.UpstreamModelName
+	var responseId string
+	var createAt int64 = 0
+	var systemFingerprint string
+	var containStreamUsage bool
+	var responseTextBuilder strings.Builder
+	var toolCount int
+	var usage = &dto.Usage{}
+	var lastStreamData string
+	var lastRawStreamData string
+	var firstVisibleTextAt time.Time
+	immediateChat := info.RelayFormat == types.RelayFormatOpenAI && info.RelayMode == relayconstant.RelayModeChatCompletions
+	observeKimiFirstText := info.IsKimiPromptCacheChannel() && info.IsStream && immediateChat
+	var secondLastStreamData string // 保留倒数第二个stream data；部分兼容网关把完整usage放在倒数第二个事件
+	seenStreamToolCalls := make(map[string]struct{})
+	var streamFunctionCallNames []string
+	var kimiStream *kimiChatStream
+	if immediateChat && info.IsKimiPromptCacheChannel() {
+		kimiStream = &kimiChatStream{choices: make(map[int]struct{})}
+	}
+
+	helper.StreamScannerHandler(c, resp, info, func(data string, sr *helper.StreamResult) {
+		if !immediateChat && lastStreamData != "" {
+			if err := HandleStreamFormat(c, info, lastStreamData, info.ChannelSetting.ForceFormat, info.ChannelSetting.ThinkingToContent); err != nil {
+				common.SysLog(common.LogText("error handling stream format: %s", err.Error()))
+				sr.Error(err)
+			}
+		}
+		if len(data) > 0 {
+			secondLastStreamData = lastRawStreamData
+			lastRawStreamData = data
+
+			lastStreamData = data
+			chunk := observeStreamChoices(info, data, seenStreamToolCalls, &streamFunctionCallNames)
+			if observeKimiFirstText && firstVisibleTextAt.IsZero() && hasVisibleTextDelta(chunk) {
+				firstVisibleTextAt = time.Now()
+			}
+			if chunk != nil && chunk.Usage != nil && info.IsKimiPromptCacheChannel() {
+				frame := normalizeKimiResponseUsage(info, resp.Header, chunk.Usage, []byte(data), "usage")
+				lastStreamData = string(kimiChatCacheAliases(frame))
+			}
+			if immediateChat {
+				// Keep the original frame for settlement even if usage is hidden on the wire.
+				var err error
+				if kimiStream != nil {
+					err = kimiStream.forward(c, info, lastStreamData, chunk)
+				} else {
+					err = sendChatStreamChunk(c, info, lastStreamData, chunk)
+				}
+				if err != nil {
+					sr.Error(err)
+				}
+			}
+			if err := processTokenData(info, data, &responseTextBuilder, &toolCount); err != nil {
+				logger.LogError(c, common.LogText("error processing stream token data: %s", err.Error()))
+				sr.Error(err)
+			}
+		}
+	})
+
+	info.StreamStatus.RequireTerminal()
+	if observeKimiFirstText && slowKimiFirstText(info.StartTime, firstVisibleTextAt, time.Now()) {
+		firstSSEMs := int64(-1)
+		if info.FirstResponseTime.After(info.StartTime) {
+			firstSSEMs = info.FirstResponseTime.Sub(info.StartTime).Milliseconds()
+		}
+		firstTextMs := int64(-1)
+		if !firstVisibleTextAt.IsZero() {
+			firstTextMs = firstVisibleTextAt.Sub(info.StartTime).Milliseconds()
+		}
+		outcome := info.StreamStatus.OutcomeSnapshot()
+		logger.LogInfo(c, common.LogText("kimi_stream_first_text request_id=%q channel=%d model=%q first_sse_ms=%d first_text_ms=%d stream_end=%s response_status=%s stream_errors=%t",
+			common.GetContextKeyString(c, common.RequestIdKey), info.ChannelId, info.UpstreamModelName,
+			firstSSEMs, firstTextMs, outcome.EndReason, outcome.Response, outcome.HasErrors))
+	}
+
+	// 处理最后的响应
+	shouldSendLastResp := true
+	if err := handleLastResponse(lastRawStreamData, &responseId, &createAt, &systemFingerprint, &model, &usage,
+		&containStreamUsage, info, &shouldSendLastResp); err != nil {
+		logger.LogError(c, common.LogText("error handling last response: %s, lastStreamData: [%s]", err.Error(), lastStreamData))
+	}
+
+	// 部分兼容网关把完整的累计usage附在倒数第二个事件上，随后发送一个空的最后事件。
+	// 仅当最后一个事件没有有效usage时，回退到倒数第二个事件的完整快照。
+	usageFrame := lastRawStreamData
+	if !containStreamUsage && secondLastStreamData != "" {
+		var streamResp struct {
+			Usage *dto.Usage `json:"usage"`
+		}
+		err := common.Unmarshal([]byte(secondLastStreamData), &streamResp)
+		if err == nil && streamResp.Usage != nil &&
+			streamResp.Usage.PromptTokens > 0 &&
+			(streamResp.Usage.CompletionTokens > 0 || streamResp.Usage.TotalTokens > 0) {
+			usage = dto.MergeUsageNonZero(usage, streamResp.Usage)
+			containStreamUsage = true
+			usageFrame = secondLastStreamData
+
+			if common.DebugEnabled {
+				logger.LogDebug(c, "usage extracted from second last SSE: PromptTokens=%d, CompletionTokens=%d, TotalTokens=%d, InputTokens=%d, OutputTokens=%d",
+					usage.PromptTokens, usage.CompletionTokens, usage.TotalTokens,
+					usage.InputTokens, usage.OutputTokens)
+			}
+		}
+	}
+
+	if info.RelayFormat == types.RelayFormatOpenAI {
+		if shouldSendLastResp && !immediateChat {
+			_ = sendStreamData(c, info, lastStreamData, info.ChannelSetting.ForceFormat, info.ChannelSetting.ThinkingToContent)
+		}
+	}
+
+	if !containStreamUsage {
+		usage = service.ResponseText2Usage(c, responseTextBuilder.String(), info.UpstreamModelName, info.GetEstimatePromptTokens())
+		usage.CompletionTokens += toolCount * 7
+	}
+
+	applyUsagePostProcessing(info, usage, common.StringToByteSlice(usageFrame))
+	if info.IsKimiPromptCacheChannel() {
+		normalizeKimiCacheWriteSplit(usage, resp.Header, common.StringToByteSlice(usageFrame), info)
+	}
+
+	for _, name := range streamFunctionCallNames {
+		info.CountBillableToolCall(dto.BuildInCallFunctionCall, name)
+	}
+
+	if kimiStream != nil {
+		if err := kimiStream.finish(c, info); err != nil {
+			return usage, types.NewOpenAIError(err, types.ErrorCodeBadResponseBody, http.StatusBadGateway)
+		}
+	}
+	HandleFinalResponse(c, info, lastStreamData, responseId, createAt, model, systemFingerprint, usage, containStreamUsage || kimiStream != nil)
+
+	return usage, nil
+}
+
+// Kimi exposes usage on each completed candidate. Content is flushed immediately,
+// while terminal frames wait for the provider's final usage snapshot.
+type kimiChatStream struct {
+	choices  map[int]struct{}
+	terminal []map[string]json.RawMessage
+	summary  map[string]json.RawMessage
+}
+
+func (s *kimiChatStream) forward(c *gin.Context, info *relaycommon.RelayInfo, data string, chunk *dto.ChatCompletionsStreamResponse) error {
+	var frame map[string]json.RawMessage
+	if err := common.UnmarshalJsonStr(data, &frame); err != nil {
+		return err
+	}
+	var choices []map[string]json.RawMessage
+	if raw, ok := frame["choices"]; ok {
+		if err := common.Unmarshal(raw, &choices); err != nil {
+			return err
+		}
+	}
+	if chunk != nil && service.ValidUsage(chunk.Usage) {
+		s.summary = maps.Clone(frame)
+		s.summary["choices"] = json.RawMessage(`[]`)
+	}
+	delete(frame, "usage")
+	if len(choices) == 0 {
+		return nil
+	}
+	live := make([]map[string]json.RawMessage, 0, len(choices))
+	finished := make([]map[string]json.RawMessage, 0, len(choices))
+	for _, choice := range choices {
+		var index int
+		if raw, ok := choice["index"]; ok {
+			if err := common.Unmarshal(raw, &index); err != nil {
+				return err
+			}
+		}
+		s.choices[index] = struct{}{}
+		var reason *string
+		if raw, ok := choice["finish_reason"]; ok {
+			if err := common.Unmarshal(raw, &reason); err != nil {
+				return err
+			}
+		}
+		if reason == nil || *reason == "" {
+			choice["finish_reason"] = json.RawMessage(`null`)
+			live = append(live, choice)
+			continue
+		}
+		terminal := maps.Clone(choice)
+		terminal["delta"] = json.RawMessage(`{}`)
+		finished = append(finished, terminal)
+		var delta map[string]json.RawMessage
+		if raw, ok := choice["delta"]; ok {
+			if err := common.Unmarshal(raw, &delta); err != nil {
+				return err
+			}
+		}
+		if len(delta) > 0 {
+			choice["finish_reason"] = json.RawMessage(`null`)
+			delete(choice, "usage")
+			delete(terminal, "internal_content")
+			live = append(live, choice)
+		}
+	}
+	if len(finished) > 0 {
+		terminalFrame := maps.Clone(frame)
+		encoded, err := common.Marshal(finished)
+		if err != nil {
+			return err
+		}
+		terminalFrame["choices"] = encoded
+		s.terminal = append(s.terminal, terminalFrame)
+	}
+	if len(live) == 0 {
+		return nil
+	}
+	encoded, err := common.Marshal(live)
+	if err != nil {
+		return err
+	}
+	frame["choices"] = encoded
+	encoded, err = common.Marshal(frame)
+	if err != nil {
+		return err
+	}
+	return sendChatStreamChunk(c, info, string(encoded), nil)
+}
+
+func (s *kimiChatStream) finish(c *gin.Context, info *relaycommon.RelayInfo) error {
+	for _, frame := range s.terminal {
+		var choices []map[string]json.RawMessage
+		if err := common.Unmarshal(frame["choices"], &choices); err != nil {
+			return err
+		}
+		for _, choice := range choices {
+			usage := choice["usage"]
+			// Aggregate usage cannot establish per-candidate counts for n > 1.
+			if (len(usage) == 0 || string(usage) == "null") && len(s.choices) == 1 && s.summary != nil {
+				usage = s.summary["usage"]
+			}
+			if len(usage) == 0 || string(usage) == "null" {
+				continue
+			}
+			var counters map[string]json.RawMessage
+			if err := common.Unmarshal(usage, &counters); err != nil {
+				return err
+			}
+			var details struct {
+				Reasoning int `json:"reasoning_tokens"`
+				Cached    int `json:"cached_tokens"`
+			}
+			if raw, ok := counters["completion_tokens_details"]; ok {
+				if err := common.Unmarshal(raw, &details); err != nil {
+					return err
+				}
+			}
+			if raw, ok := counters["prompt_tokens_details"]; ok {
+				if err := common.Unmarshal(raw, &details); err != nil {
+					return err
+				}
+			}
+			flattened := map[string]int{"reasoning_tokens": details.Reasoning}
+			if ojson.Get(string(usage), "prompt_tokens_details.cached_tokens").Exists() {
+				flattened["cached_tokens"] = details.Cached
+			}
+			for name, value := range flattened {
+				if _, ok := counters[name]; !ok {
+					encoded, err := common.Marshal(value)
+					if err != nil {
+						return err
+					}
+					counters[name] = encoded
+				}
+			}
+			encoded, err := common.Marshal(counters)
+			if err != nil {
+				return err
+			}
+			choice["usage"] = encoded
+		}
+		encoded, err := common.Marshal(choices)
+		if err != nil {
+			return err
+		}
+		frame["choices"] = encoded
+		encoded, err = common.Marshal(frame)
+		if err != nil {
+			return err
+		}
+		if err := sendChatStreamChunk(c, info, string(encoded), nil); err != nil {
+			return err
+		}
+	}
+	if info.ShouldIncludeUsage && s.summary != nil {
+		encoded, err := common.Marshal(s.summary)
+		if err != nil {
+			return err
+		}
+		return sendChatStreamChunk(c, info, string(encoded), nil)
+	}
+	return nil
+}
+
+// sendChatStreamChunk forwards a native chat completion event as soon as it arrives.
+func sendChatStreamChunk(c *gin.Context, info *relaycommon.RelayInfo, data string, chunk *dto.ChatCompletionsStreamResponse) error {
+	if !info.ShouldIncludeUsage && chunk != nil && chunk.Usage != nil {
+		if len(chunk.Choices) == 0 {
+			return nil
+		}
+		// A provider can place its usage on a content, tool-call, or finish event.
+		// Preserve the choice and any provider extension fields in that event.
+		withoutUsage, err := ojson.Delete(data, "usage")
+		if err != nil {
+			return err
+		}
+		data = withoutUsage
+	}
+	return HandleStreamFormat(c, info, data, info.ChannelSetting.ForceFormat, info.ChannelSetting.ThinkingToContent)
+}
+
+// observeStreamChoices collects billable function call names and records the
+// finish reason facts used by health sampling from one parsed chunk.
+func observeStreamChoices(info *relaycommon.RelayInfo, data string, seen map[string]struct{}, names *[]string) *dto.ChatCompletionsStreamResponse {
+	var streamResponse dto.ChatCompletionsStreamResponse
+	if err := common.UnmarshalJsonStr(data, &streamResponse); err != nil {
+		return nil
+	}
+	for _, choice := range streamResponse.Choices {
+		if choice.FinishReason != nil && *choice.FinishReason != "" {
+			if *choice.FinishReason == constant.FinishReasonContentFilter {
+				info.PerformanceBusinessRejection = true
+			}
+			info.StreamStatus.MarkCompleted()
+		}
+		for i, tc := range choice.Delta.ToolCalls {
+			name := strings.TrimSpace(tc.Function.Name)
+			if name == "" {
+				continue
+			}
+			toolIdx := i
+			if tc.Index != nil {
+				toolIdx = *tc.Index
+			}
+			fallbackKey := fmt.Sprintf("index\x00%d\x00%d\x00%s", choice.Index, toolIdx, name)
+			activeKey := fmt.Sprintf("active\x00%d\x00%d\x00%s", choice.Index, toolIdx, name)
+			callID := strings.TrimSpace(tc.ID)
+			if callID != "" {
+				idKey := fmt.Sprintf("id\x00%d\x00%s", choice.Index, callID)
+				if _, ok := seen[idKey]; ok {
+					continue
+				}
+				seen[idKey] = struct{}{}
+				seen[activeKey] = struct{}{}
+				if _, delayedID := seen[fallbackKey]; delayedID {
+					delete(seen, fallbackKey)
+					continue
+				}
+			} else {
+				if _, ok := seen[fallbackKey]; ok {
+					continue
+				}
+				if _, ok := seen[activeKey]; ok {
+					continue
+				}
+				seen[fallbackKey] = struct{}{}
+				seen[activeKey] = struct{}{}
+			}
+			*names = append(*names, name)
+		}
+	}
+	return &streamResponse
+}
+
+func OpenaiHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Response) (*dto.Usage, *types.NewAPIError) {
+	defer service.CloseResponseBodyGracefully(resp)
+
+	var simpleResponse dto.OpenAITextResponse
+	responseBody, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, types.NewOpenAIError(err, types.ErrorCodeReadResponseBodyFailed, http.StatusInternalServerError)
+	}
+	logger.LogDebug(c, "upstream response body: %s", responseBody)
+	// Unmarshal to simpleResponse
+	if info.ChannelType == constant.ChannelTypeOpenRouter && info.ChannelOtherSettings.IsOpenRouterEnterprise() {
+		// 尝试解析为 openrouter enterprise
+		var enterpriseResponse openrouter.OpenRouterEnterpriseResponse
+		err = common.Unmarshal(responseBody, &enterpriseResponse)
+		if err != nil {
+			return nil, types.NewOpenAIError(err, types.ErrorCodeBadResponseBody, http.StatusInternalServerError)
+		}
+		if enterpriseResponse.Success {
+			responseBody = enterpriseResponse.Data
+		} else {
+			logger.LogError(c, common.LogText("openrouter enterprise response success=false, data: %s", enterpriseResponse.Data))
+			return nil, types.NewOpenAIError(fmt.Errorf("openrouter response success=false"), types.ErrorCodeBadResponseBody, http.StatusInternalServerError)
+		}
+	}
+
+	err = common.Unmarshal(responseBody, &simpleResponse)
+	if err != nil {
+		return nil, types.NewOpenAIError(err, types.ErrorCodeBadResponseBody, http.StatusInternalServerError)
+	}
+
+	if oaiError := simpleResponse.GetOpenAIError(); oaiError != nil && oaiError.Type != "" {
+		return nil, types.WithOpenAIError(*oaiError, resp.StatusCode)
+	}
+
+	info.ObserveResponseModel(simpleResponse.Model)
+	for _, choice := range simpleResponse.Choices {
+		if choice.FinishReason == constant.FinishReasonContentFilter {
+			info.PerformanceBusinessRejection = true
+			common.SetContextKey(c, constant.ContextKeyAdminRejectReason, "openai_finish_reason=content_filter")
+			break
+		}
+	}
+
+	for _, choice := range simpleResponse.Choices {
+		for _, tc := range choice.Message.ParseToolCalls() {
+			info.CountBillableToolCall(dto.BuildInCallFunctionCall, tc.Function.Name)
+		}
+	}
+	info.ApplyVendorToolUsage(responseBody)
+
+	forceFormat := false
+	if info.ChannelSetting.ForceFormat {
+		forceFormat = true
+	}
+
+	usageModified := false
+	if simpleResponse.Usage.PromptTokens == 0 {
+		completionTokens := simpleResponse.Usage.CompletionTokens
+		if completionTokens == 0 {
+			for _, choice := range simpleResponse.Choices {
+				ctkm := tokenkit.Count(info.UpstreamModelName, choice.Message.StringContent()+choice.Message.GetReasoningContent())
+				completionTokens += ctkm
+			}
+		}
+		fallbackUsage := &dto.Usage{
+			PromptTokens:     info.GetEstimatePromptTokens(),
+			CompletionTokens: completionTokens,
+			TotalTokens:      info.GetEstimatePromptTokens() + completionTokens,
+		}
+		simpleResponse.Usage = *fallbackUsage
+		usageModified = true
+	}
+
+	applyUsagePostProcessing(info, &simpleResponse.Usage, responseBody)
+
+	total, measured := kimiCacheWriteTotal(responseBody)
+	if info.IsKimiPromptCacheChannel() {
+		responseBody = normalizeKimiResponseUsage(info, resp.Header, &simpleResponse.Usage, responseBody, "usage")
+		kimiCacheResponseHeaders(resp, &simpleResponse.Usage, info.PromptCacheRequestedTTL, measured && total > 0, responseBody)
+	}
+
+	switch info.RelayFormat {
+	case types.RelayFormatOpenAI:
+		if usageModified {
+			usageJSON, err := common.Marshal(simpleResponse.Usage)
+			if err != nil {
+				return nil, types.NewOpenAIError(err, types.ErrorCodeBadResponseBody, http.StatusInternalServerError)
+			}
+			responseBody, err = ojson.SetRawBytes(responseBody, "usage", usageJSON)
+			if err != nil {
+				return nil, types.NewOpenAIError(err, types.ErrorCodeBadResponseBody, http.StatusInternalServerError)
+			}
+		}
+		if forceFormat {
+			responseBody, err = common.Marshal(simpleResponse)
+			if err != nil {
+				return nil, types.NewError(err, types.ErrorCodeBadResponseBody)
+			}
+		} else {
+			break
+		}
+	case types.RelayFormatClaude:
+		convertResult, err := service.ConvertResponse(c, info, types.RelayFormatClaude, &simpleResponse)
+		if err != nil {
+			return nil, types.NewError(err, types.ErrorCodeBadResponseBody)
+		}
+		claudeRespStr, err := common.Marshal(convertResult.Value)
+		if err != nil {
+			return nil, types.NewError(err, types.ErrorCodeBadResponseBody)
+		}
+		responseBody = claudeRespStr
+	case types.RelayFormatGemini:
+		convertResult, err := service.ConvertResponse(c, info, types.RelayFormatGemini, &simpleResponse)
+		if err != nil {
+			return nil, types.NewError(err, types.ErrorCodeBadResponseBody)
+		}
+		geminiRespStr, err := common.Marshal(convertResult.Value)
+		if err != nil {
+			return nil, types.NewError(err, types.ErrorCodeBadResponseBody)
+		}
+		responseBody = geminiRespStr
+	}
+
+	hasCacheWrites := measured && total > 0
+	if info.PromptCacheRequestedTTL != "" && (info.RelayFormat == types.RelayFormatOpenAI || info.RelayFormat == types.RelayFormatClaude) && hasCacheWrites {
+		if annotated, err := ojson.SetBytes(responseBody, "usage.prompt_cache_requested_ttl", info.PromptCacheRequestedTTL); err == nil {
+			responseBody = annotated
+		}
+	}
+	if info.IsKimiPromptCacheChannel() && info.RelayFormat == types.RelayFormatOpenAI {
+		responseBody = kimiChatCacheAliases(responseBody)
+	}
+	service.IOCopyBytesGracefully(c, resp, responseBody)
+
+	return &simpleResponse.Usage, nil
+}
