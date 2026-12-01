@@ -218,6 +218,30 @@ func TestCompleteKimiChatUsageDetails(t *testing.T) {
 	require.False(t, ojson.GetBytes(usage, "prompt_tokens_details.cached_tokens").Exists())
 }
 
+func TestKimiStopSequenceFiltersAcrossChunks(t *testing.T) {
+	state := &kimiChatStream{
+		stopSequences: []string{"STOPWORD", "終止"},
+		stopPending:   make(map[int]string), stopMatched: make(map[int]bool),
+	}
+	first, matched := state.filterStopContent(0, "hello STOP", false)
+	require.False(t, matched)
+	second, matched := state.filterStopContent(0, "WORD world", false)
+	require.True(t, matched)
+	assert.Equal(t, "hello ", first+second)
+	_, matched = state.filterStopContent(0, " ignored", true)
+	require.True(t, matched)
+
+	state = &kimiChatStream{stopSequences: []string{"STOPWORD"}, stopPending: make(map[int]string), stopMatched: make(map[int]bool)}
+	partial, matched := state.filterStopContent(0, "hello ST", false)
+	require.False(t, matched)
+	last, matched := state.filterStopContent(0, "ill here", true)
+	require.False(t, matched)
+	assert.Equal(t, "hello STill here", partial+last)
+
+	request := &dto.GeneralOpenAIRequest{Stop: []any{"STOPWORD", ""}}
+	assert.Equal(t, []string{"STOPWORD"}, kimiRequestStopSequences(request))
+}
+
 func TestKimiToolIDsContinueHistoryWithoutChangingRequests(t *testing.T) {
 	for _, test := range []struct {
 		name    string

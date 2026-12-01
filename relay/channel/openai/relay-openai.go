@@ -164,7 +164,10 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 	var streamFunctionCallNames []string
 	var kimiStream *kimiChatStream
 	if immediateChat && info.IsKimiPromptCacheChannel() {
-		kimiStream = &kimiChatStream{choices: make(map[int]struct{}), tools: newKimiToolCallIDs(info)}
+		kimiStream = &kimiChatStream{
+			choices: make(map[int]struct{}), tools: newKimiToolCallIDs(info),
+			stopSequences: kimiRequestStopSequences(info.Request), stopPending: make(map[int]string), stopMatched: make(map[int]bool),
+		}
 	}
 
 	helper.StreamScannerHandler(c, resp, info, func(data string, sr *helper.StreamResult) {
@@ -285,13 +288,72 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 // Kimi exposes usage on each completed candidate. Content is flushed immediately,
 // while terminal frames wait for the provider's final usage snapshot.
 type kimiChatStream struct {
-	choices     map[int]struct{}
-	terminal    []map[string]json.RawMessage
-	summary     map[string]json.RawMessage
-	tools       *kimiToolCallIDs
-	metadata    map[string]json.RawMessage
-	toolChoices map[int]bool
-	reasoning   map[int]bool
+	choices       map[int]struct{}
+	terminal      []map[string]json.RawMessage
+	summary       map[string]json.RawMessage
+	tools         *kimiToolCallIDs
+	metadata      map[string]json.RawMessage
+	toolChoices   map[int]bool
+	reasoning     map[int]bool
+	stopSequences []string
+	stopPending   map[int]string
+	stopMatched   map[int]bool
+}
+
+func kimiRequestStopSequences(request dto.Request) []string {
+	chatRequest, ok := request.(*dto.GeneralOpenAIRequest)
+	if !ok || chatRequest.Stop == nil {
+		return nil
+	}
+	switch stop := chatRequest.Stop.(type) {
+	case string:
+		if stop != "" {
+			return []string{stop}
+		}
+	case []any:
+		sequences := make([]string, 0, len(stop))
+		for _, value := range stop {
+			if sequence, ok := value.(string); ok && sequence != "" {
+				sequences = append(sequences, sequence)
+			}
+		}
+		return sequences
+	case []string:
+		return stop
+	}
+	return nil
+}
+
+func (s *kimiChatStream) filterStopContent(index int, content string, terminal bool) (string, bool) {
+	if len(s.stopSequences) == 0 || s.stopMatched[index] {
+		return content, s.stopMatched[index]
+	}
+	combined := s.stopPending[index] + content
+	matchAt, matchLen := len(combined), 0
+	for _, stop := range s.stopSequences {
+		if at := strings.Index(combined, stop); at >= 0 && at < matchAt {
+			matchAt, matchLen = at, len(stop)
+		}
+	}
+	if matchLen > 0 {
+		s.stopMatched[index] = true
+		s.stopPending[index] = ""
+		return combined[:matchAt], true
+	}
+	if terminal {
+		s.stopPending[index] = ""
+		return combined, false
+	}
+	maxStopRunes := 0
+	for _, stop := range s.stopSequences {
+		if size := len([]rune(stop)); size > maxStopRunes {
+			maxStopRunes = size
+		}
+	}
+	runes := []rune(combined)
+	safeRunes := max(0, len(runes)-maxStopRunes+1)
+	s.stopPending[index] = string(runes[safeRunes:])
+	return string(runes[:safeRunes]), false
 }
 
 func sendKimiBoundary(c *gin.Context, info *relaycommon.RelayInfo, frame map[string]json.RawMessage, index int, delta any) error {
@@ -356,6 +418,9 @@ func (s *kimiChatStream) forward(c *gin.Context, info *relaycommon.RelayInfo, da
 				return err
 			}
 		}
+		if s.stopMatched[index] {
+			continue
+		}
 		_, seen := s.choices[index]
 		s.choices[index] = struct{}{}
 		var reason *string
@@ -372,6 +437,23 @@ func (s *kimiChatStream) forward(c *gin.Context, info *relaycommon.RelayInfo, da
 		}
 		if delta == nil {
 			delta = make(map[string]json.RawMessage)
+		}
+		var content string
+		if raw := delta["content"]; len(raw) > 0 && string(raw) != "null" {
+			if err := common.Unmarshal(raw, &content); err != nil {
+				return err
+			}
+		}
+		filteredContent, stopMatched := s.filterStopContent(index, content, reason != nil && *reason != "")
+		if len(s.stopSequences) > 0 {
+			delete(delta, "content")
+			if filteredContent != "" {
+				delta["content"], _ = common.Marshal(filteredContent)
+			}
+			if stopMatched {
+				stopReason := "stop"
+				reason = &stopReason
+			}
 		}
 		if s.tools == nil {
 			s.tools = newKimiToolCallIDs(info)
@@ -401,7 +483,7 @@ func (s *kimiChatStream) forward(c *gin.Context, info *relaycommon.RelayInfo, da
 		if s.reasoning == nil {
 			s.reasoning = make(map[int]bool)
 		}
-		var reasoning, content string
+		var reasoning string
 		_ = common.Unmarshal(delta["reasoning_content"], &reasoning)
 		_ = common.Unmarshal(delta["content"], &content)
 		if reasoning != "" {
