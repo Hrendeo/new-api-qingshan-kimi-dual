@@ -64,6 +64,7 @@ func TestKimiCustomResponseRejectsBrokenStream(t *testing.T) {
 		_, apiErr := collectKimiCustomResponse(c, resp, &relaycommon.RelayInfo{})
 		require.NotNil(t, apiErr)
 		require.Equal(t, http.StatusBadGateway, apiErr.StatusCode)
+		require.True(t, types.IsSkipRetryError(apiErr))
 		require.Empty(t, recorder.Body.String())
 		if strings.Contains(body, "grammar rejected") {
 			require.Contains(t, apiErr.Error(), "grammar rejected")

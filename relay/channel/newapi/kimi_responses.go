@@ -30,7 +30,12 @@ func (body *kimiResponseBody) Close() error {
 
 // Collect one upstream generation, preserving the terminal provider response
 // and its native usage. Never replay tool requests after a partial response.
-func collectKimiCustomResponse(c *gin.Context, resp *http.Response, info *relaycommon.RelayInfo) (*dto.Usage, *types.NewAPIError) {
+func collectKimiCustomResponse(c *gin.Context, resp *http.Response, info *relaycommon.RelayInfo) (usage *dto.Usage, apiErr *types.NewAPIError) {
+	defer func() {
+		if apiErr != nil {
+			types.ErrOptionWithSkipRetry()(apiErr)
+		}
+	}()
 	if resp == nil || resp.Body == nil {
 		return nil, types.NewErrorWithStatusCode(fmt.Errorf("missing upstream custom-tool response"), types.ErrorCodeBadResponseBody, http.StatusBadGateway)
 	}
