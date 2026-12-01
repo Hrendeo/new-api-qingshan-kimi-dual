@@ -201,6 +201,23 @@ func TestKimiChatStreamDoesNotInventPerChoiceUsage(t *testing.T) {
 	}
 }
 
+func TestCompleteKimiChatUsageDetails(t *testing.T) {
+	usage, err := completeKimiChatUsageDetails([]byte(`{"prompt_tokens":80,"completion_tokens":3,"total_tokens":83,"vendor_usage":"kept"}`))
+	require.NoError(t, err)
+	require.Equal(t, "0", ojson.GetBytes(usage, "prompt_tokens_details.cached_tokens").Raw)
+	require.Equal(t, "0", ojson.GetBytes(usage, "completion_tokens_details.reasoning_tokens").Raw)
+	require.Equal(t, "kept", ojson.GetBytes(usage, "vendor_usage").String())
+
+	usage, err = completeKimiChatUsageDetails([]byte(`{"prompt_tokens":80,"completion_tokens":3,"total_tokens":83,"prompt_tokens_details":{"cached_tokens":12},"completion_tokens_details":{"reasoning_tokens":2}}`))
+	require.NoError(t, err)
+	require.Equal(t, int64(12), ojson.GetBytes(usage, "prompt_tokens_details.cached_tokens").Int())
+	require.Equal(t, int64(2), ojson.GetBytes(usage, "completion_tokens_details.reasoning_tokens").Int())
+
+	usage, err = completeKimiChatUsageDetails([]byte(`{"prompt_tokens":80,"completion_tokens":3,"total_tokens":83,"prompt_tokens_details":{"cache_write_tokens":50}}`))
+	require.NoError(t, err)
+	require.False(t, ojson.GetBytes(usage, "prompt_tokens_details.cached_tokens").Exists())
+}
+
 func TestKimiToolIDsContinueHistoryWithoutChangingRequests(t *testing.T) {
 	for _, test := range []struct {
 		name    string

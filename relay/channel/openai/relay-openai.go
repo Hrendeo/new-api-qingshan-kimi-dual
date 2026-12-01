@@ -472,6 +472,13 @@ func (s *kimiChatStream) forward(c *gin.Context, info *relaycommon.RelayInfo, da
 }
 
 func (s *kimiChatStream) finish(c *gin.Context, info *relaycommon.RelayInfo) error {
+	if s.summary != nil {
+		usage, err := completeKimiChatUsageDetails(s.summary["usage"])
+		if err != nil {
+			return err
+		}
+		s.summary["usage"] = usage
+	}
 	for _, frame := range s.terminal {
 		var choices []map[string]json.RawMessage
 		if err := common.Unmarshal(frame["choices"], &choices); err != nil {
@@ -486,42 +493,11 @@ func (s *kimiChatStream) finish(c *gin.Context, info *relaycommon.RelayInfo) err
 			if len(usage) == 0 || string(usage) == "null" {
 				continue
 			}
-			var counters map[string]json.RawMessage
-			if err := common.Unmarshal(usage, &counters); err != nil {
-				return err
-			}
-			var details struct {
-				Reasoning int `json:"reasoning_tokens"`
-				Cached    int `json:"cached_tokens"`
-			}
-			if raw, ok := counters["completion_tokens_details"]; ok {
-				if err := common.Unmarshal(raw, &details); err != nil {
-					return err
-				}
-			}
-			if raw, ok := counters["prompt_tokens_details"]; ok {
-				if err := common.Unmarshal(raw, &details); err != nil {
-					return err
-				}
-			}
-			flattened := map[string]int{"reasoning_tokens": details.Reasoning}
-			if ojson.Get(string(usage), "prompt_tokens_details.cached_tokens").Exists() {
-				flattened["cached_tokens"] = details.Cached
-			}
-			for name, value := range flattened {
-				if _, ok := counters[name]; !ok {
-					encoded, err := common.Marshal(value)
-					if err != nil {
-						return err
-					}
-					counters[name] = encoded
-				}
-			}
-			encoded, err := common.Marshal(counters)
+			usage, err := completeKimiChatUsageDetails(usage)
 			if err != nil {
 				return err
 			}
-			choice["usage"] = encoded
+			choice["usage"] = usage
 		}
 		encoded, err := common.Marshal(choices)
 		if err != nil {
@@ -544,6 +520,82 @@ func (s *kimiChatStream) finish(c *gin.Context, info *relaycommon.RelayInfo) err
 		return sendChatStreamChunk(c, info, string(encoded), nil)
 	}
 	return nil
+}
+
+func completeKimiChatUsageDetails(usage json.RawMessage) (json.RawMessage, error) {
+	var counters map[string]json.RawMessage
+	if err := common.Unmarshal(usage, &counters); err != nil {
+		return nil, err
+	}
+	var completionDetails map[string]json.RawMessage
+	if raw, ok := counters["completion_tokens_details"]; ok {
+		if err := common.Unmarshal(raw, &completionDetails); err != nil {
+			return nil, err
+		}
+	}
+	if completionDetails == nil {
+		completionDetails = make(map[string]json.RawMessage)
+	}
+	if _, ok := completionDetails["reasoning_tokens"]; !ok {
+		completionDetails["reasoning_tokens"] = json.RawMessage("0")
+	}
+	encoded, err := common.Marshal(completionDetails)
+	if err != nil {
+		return nil, err
+	}
+	counters["completion_tokens_details"] = encoded
+	if _, ok := counters["reasoning_tokens"]; !ok {
+		counters["reasoning_tokens"] = completionDetails["reasoning_tokens"]
+	}
+
+	var promptDetails map[string]json.RawMessage
+	if raw, ok := counters["prompt_tokens_details"]; ok {
+		if err := common.Unmarshal(raw, &promptDetails); err != nil {
+			return nil, err
+		}
+	}
+	if promptDetails == nil {
+		promptDetails = make(map[string]json.RawMessage)
+	}
+	if _, ok := promptDetails["cached_tokens"]; !ok {
+		readReported := false
+		for _, name := range []string{"cached_tokens", "prompt_cache_hit_tokens", "cache_read_input_tokens"} {
+			if _, ok := counters[name]; ok {
+				readReported = true
+			}
+		}
+		for _, name := range []string{"cached_tokens", "cache_write_tokens", "cache_creation_input_tokens", "cache_write_tokens_details", "cache_creation"} {
+			if _, ok := promptDetails[name]; ok {
+				readReported = true
+			}
+		}
+		if raw, ok := counters["input_tokens_details"]; ok {
+			var inputDetails map[string]json.RawMessage
+			if err := common.Unmarshal(raw, &inputDetails); err != nil {
+				return nil, err
+			}
+			for _, name := range []string{"cached_tokens", "cache_write_tokens", "cache_creation_input_tokens", "cache_write_tokens_details", "cache_creation"} {
+				if _, ok := inputDetails[name]; ok {
+					readReported = true
+				}
+			}
+		}
+		if !readReported {
+			promptDetails["cached_tokens"] = json.RawMessage("0")
+		}
+	}
+	encoded, err = common.Marshal(promptDetails)
+	if err != nil {
+		return nil, err
+	}
+	counters["prompt_tokens_details"] = encoded
+	if _, ok := counters["cached_tokens"]; !ok {
+		if _, known := promptDetails["cached_tokens"]; !known {
+			return common.Marshal(counters)
+		}
+		counters["cached_tokens"] = promptDetails["cached_tokens"]
+	}
+	return common.Marshal(counters)
 }
 
 // sendChatStreamChunk forwards a native chat completion event as soon as it arrives.
