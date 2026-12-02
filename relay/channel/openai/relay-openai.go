@@ -555,6 +555,17 @@ func (s *kimiChatStream) forward(c *gin.Context, info *relaycommon.RelayInfo, da
 		if delta == nil {
 			delta = make(map[string]json.RawMessage)
 		}
+		if s.internalThinkingType == "disabled" {
+			// Provider token annotations may encode hidden reasoning. Rebuild
+			// requested internal content below from the visible delta only.
+			delete(choice, "internal_content")
+			for _, field := range kimiReasoningFields {
+				if _, present := delta[field]; present {
+					delete(choice, "logprobs")
+					delete(delta, field)
+				}
+			}
+		}
 		var content string
 		if raw := delta["content"]; len(raw) > 0 && string(raw) != "null" {
 			if err := common.Unmarshal(raw, &content); err != nil {
@@ -674,19 +685,33 @@ func (s *kimiChatStream) forward(c *gin.Context, info *relaycommon.RelayInfo, da
 	return sendChatStreamChunk(c, info, string(encoded), nil)
 }
 
+var kimiReasoningFields = [...]string{"reasoning_content", "reasoning", "reasoning_details"}
+
 func kimiInternalContentRequest(request dto.Request) (bool, string) {
 	chatRequest, ok := request.(*dto.GeneralOpenAIRequest)
-	if !ok || chatRequest.StreamOptions == nil || chatRequest.StreamOptions.IncludeInternalContent == nil || !*chatRequest.StreamOptions.IncludeInternalContent {
+	if !ok || chatRequest == nil {
 		return false, ""
 	}
-	var thinking struct {
-		Type string `json:"type"`
+	include := chatRequest.StreamOptions != nil && chatRequest.StreamOptions.IncludeInternalContent != nil && *chatRequest.StreamOptions.IncludeInternalContent
+	if ojson.GetBytes(chatRequest.THINKING, "type").String() == "disabled" {
+		return include, "disabled"
 	}
-	_ = common.Unmarshal(chatRequest.THINKING, &thinking)
-	if thinking.Type == "disabled" {
-		return true, "disabled"
+	return include, "enabled"
+}
+
+func kimiHideDisabledThinking(body []byte) ([]byte, error) {
+	for i, choice := range ojson.GetBytes(body, "choices").Array() {
+		for _, path := range []string{"message.reasoning_content", "message.reasoning", "message.reasoning_details", "internal_content", "logprobs.reasoning_content", "logprobs.reasoning"} {
+			if choice.Get(path).Exists() {
+				var err error
+				body, err = ojson.DeleteBytes(body, fmt.Sprintf("choices.%d.%s", i, path))
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
 	}
-	return true, "enabled"
+	return body, nil
 }
 
 func (s *kimiChatStream) addInternalContent(choice, delta map[string]json.RawMessage, index int) error {
@@ -1123,6 +1148,12 @@ func OpenaiHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Respo
 		responseBody, err = newKimiToolCallIDs(info).response(responseBody)
 		if err != nil {
 			return nil, types.NewError(err, types.ErrorCodeBadResponseBody)
+		}
+		if _, thinking := kimiInternalContentRequest(info.Request); thinking == "disabled" {
+			responseBody, err = kimiHideDisabledThinking(responseBody)
+			if err != nil {
+				return nil, types.NewError(err, types.ErrorCodeBadResponseBody)
+			}
 		}
 	}
 	service.IOCopyBytesGracefully(c, resp, responseBody)

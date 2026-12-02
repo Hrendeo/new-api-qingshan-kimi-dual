@@ -165,6 +165,48 @@ func TestKimiChatStreamTerminalUsageAndExtensions(t *testing.T) {
 	}
 }
 
+func TestKimiDisabledThinkingFiltersClientResponseAfterMetering(t *testing.T) {
+	oldTimeout := constant.StreamingTimeout
+	constant.StreamingTimeout = 10
+	t.Cleanup(func() { constant.StreamingTimeout = oldTimeout })
+	const usage = `{"prompt_tokens":40,"completion_tokens":12,"total_tokens":52,"completion_tokens_details":{"reasoning_tokens":8}}`
+	const msg = `{"role":"assistant","content":"answer","reasoning":"private","reasoning_details":[{"text":"private"}],"reasoning_content":"private","tool_calls":[{"index":0,"id":"upstream","type":"function","function":{"name":"lookup","arguments":"{}"}}]}`
+	for _, stream := range []bool{false, true} {
+		for _, thinking := range []string{"enabled", "disabled"} {
+			t.Run(fmt.Sprintf("stream=%t/%s", stream, thinking), func(t *testing.T) {
+				body := `{"choices":[{"index":0,"message":` + msg + `,"internal_content":[{"token_ids":[987654321]}],"finish_reason":"tool_calls"}],"usage":` + usage + `}`
+				if stream {
+					body = "data: " + `{"choices":[{"index":0,"delta":` + msg + `,"internal_content":[{"token_ids":[987654321]}],"finish_reason":"tool_calls"}]}` + "\n\n" +
+						"data: " + `{"choices":[],"usage":` + usage + `}` + "\n\ndata: [DONE]\n\n"
+				}
+				c, recorder, response, info := newResponsesChatTestContext(t, body, stream)
+				info.ChannelType = constant.ChannelTypeOpenAI
+				info.UpstreamModelName = "kimi-k3.1-pro"
+				info.RelayMode = relayconstant.RelayModeChatCompletions
+				info.Request = &dto.GeneralOpenAIRequest{THINKING: []byte(`{"type":"` + thinking + `"}`)}
+				handler := OpenaiHandler
+				if stream {
+					handler = OaiStreamHandler
+				}
+				used, apiErr := handler(c, info, response)
+				require.Nil(t, apiErr)
+				require.Equal(t, 52, used.TotalTokens)
+				require.Equal(t, 8, used.CompletionTokenDetails.ReasoningTokens)
+				out := recorder.Body.String()
+				require.Contains(t, out, "answer")
+				require.Contains(t, out, "lookup")
+				if thinking == "disabled" {
+					require.NotContains(t, out, "private")
+					require.NotContains(t, out, "987654321")
+				} else {
+					require.Contains(t, out, "private")
+					require.Contains(t, out, "987654321")
+				}
+			})
+		}
+	}
+}
+
 func TestKimiChatStreamDoesNotInventPerChoiceUsage(t *testing.T) {
 	for _, test := range []struct {
 		name   string
