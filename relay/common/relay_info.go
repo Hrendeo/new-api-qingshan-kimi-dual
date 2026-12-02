@@ -100,6 +100,8 @@ type RelayInfo struct {
 	RelayMode               int
 	OriginModelName         string
 	PromptCacheRequestedTTL string
+	KimiMessagesCacheTTL    string
+	KimiOutboundEffort      string
 	KimiCacheOptionsOmitted bool
 	ResponseModel           *ResponseModel
 
@@ -283,6 +285,8 @@ func (info *RelayInfo) RequestedImageCount() int {
 func (info *RelayInfo) InitChannelMeta(c *gin.Context) {
 	info.ResponseModel = nil
 	info.PromptCacheRequestedTTL = ""
+	info.KimiMessagesCacheTTL = ""
+	info.KimiOutboundEffort = ""
 	info.KimiCacheOptionsOmitted = false
 	info.FinalRequestRelayFormat = ""
 	info.RequestConversionChain = nil

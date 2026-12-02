@@ -11,12 +11,48 @@ import (
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/QuantumNous/new-api/relaykit/types"
+	"github.com/gin-gonic/gin"
 )
 
 const (
-	mshCacheWrite5m = "Msh-Usage-Cache-Write-Tokens-5m"
-	mshCacheWrite1h = "Msh-Usage-Cache-Write-Tokens-1h"
+	kimiPromptUsageHeader = "X-Msh-Usage-Prompt-Tokens"
+	kimiCachedUsageHeader = "X-Msh-Usage-Cached-Tokens"
+	mshCacheWrite5m       = "Msh-Usage-Cache-Write-Tokens-5m"
+	mshCacheWrite1h       = "Msh-Usage-Cache-Write-Tokens-1h"
 )
+
+// Only a single, non-negative upstream counter is safe to publish.
+func validKimiUsageHeader(h http.Header, name string) bool {
+	values := h.Values(name)
+	if len(values) == 1 {
+		if _, err := strconv.ParseUint(values[0], 10, 31); err == nil {
+			return true
+		}
+	}
+	h.Del(name)
+	return false
+}
+
+// After SSE output starts, net/http's TrailerPrefix sends late measurements
+// as trailers. Input counts come exclusively from the upstream payload.
+func writeKimiStreamUsage(w gin.ResponseWriter, frame []byte) {
+	set := func(name string, value int, known bool) {
+		if !known {
+			return
+		}
+		if w.Written() {
+			if w.Header().Get(name) != "" {
+				return
+			}
+			name = http.TrailerPrefix + name
+		}
+		w.Header().Set(name, strconv.Itoa(value))
+	}
+	prompt, hasPrompt := kimiCacheCounter(frame, []string{"usage.prompt_tokens", "usage.input_tokens"})
+	cached, hasCached := kimiCacheReadTotal(frame)
+	set(kimiPromptUsageHeader, prompt, hasPrompt)
+	set(kimiCachedUsageHeader, cached, hasCached)
+}
 
 // Read upstream response headers only. A missing or malformed counter cannot
 // establish a cache lifetime; zero is a valid upstream measurement.

@@ -151,6 +151,9 @@ func TextHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *types
 				return newAPIErrorFromParamOverride(err)
 			}
 		}
+		if jsonData, newAPIError = prepareKimiBatchImages(c, info, jsonData); newAPIError != nil {
+			return newAPIError
+		}
 		if newAPIError = requestplugin.Egress(c, info, jsonData); newAPIError != nil {
 			return newAPIError
 		}

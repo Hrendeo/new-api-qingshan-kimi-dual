@@ -135,6 +135,9 @@ func ClaudeHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *typ
 				return newAPIErrorFromParamOverride(err)
 			}
 		}
+		if jsonData, newAPIError = prepareKimiBatchImages(c, info, jsonData); newAPIError != nil {
+			return newAPIError
+		}
 		if newAPIError = requestplugin.Egress(c, info, jsonData); newAPIError != nil {
 			return newAPIError
 		}

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/MoeForge/moego/ojson"
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/logger"
@@ -82,6 +83,34 @@ func patchClaudeMessageDeltaUsageData(data string, usage *dto.ClaudeUsage) strin
 	return relayconvert.PatchClaudeMessageDeltaUsageData(data, usage)
 }
 
+// Kimi Messages sometimes reports a cold write total without its lifetime.
+// Attribute only the client-facing split to the uniform outgoing cache policy.
+// The unmodified upstream usage remains the source for accounting.
+func kimiMessagesWriteSplit(data, path, ttl string, usage *dto.ClaudeUsage, state *ClaudeResponseInfo) string {
+	if (ttl != "1h" && ttl != "5m") || usage == nil || usage.CacheCreationInputTokens <= 0 ||
+		usage.CacheReadInputTokens != 0 || usage.CacheCreation != nil || usage.BillingUsage != nil {
+		return data
+	}
+	if state != nil && state.Usage != nil && (state.Usage.ClaudeCacheCreation1hTokens > 0 || state.Usage.ClaudeCacheCreation5mTokens > 0 || state.Usage.PromptTokensDetails.CachedTokens > 0) {
+		return data
+	}
+	raw := ojson.Get(data, path)
+	if raw.Get("cache_creation").Exists() || raw.Get("claude_cache_creation_5_m_tokens").Exists() ||
+		raw.Get("claude_cache_creation_1_h_tokens").Exists() {
+		return data
+	}
+	split := dto.ClaudeCacheCreationUsage{Source: "requested_ttl", Derived: true}
+	if ttl == "1h" {
+		split.Ephemeral1hInputTokens = usage.CacheCreationInputTokens
+	} else {
+		split.Ephemeral5mInputTokens = usage.CacheCreationInputTokens
+	}
+	if updated, err := ojson.Set(data, path+".cache_creation", split); err == nil {
+		return updated
+	}
+	return data
+}
+
 func FormatClaudeResponseInfo(claudeResponse *dto.ClaudeResponse, oaiResponse *dto.ChatCompletionsStreamResponse, claudeInfo *ClaudeResponseInfo) bool {
 	return relayconvert.FormatClaudeResponseInfo(claudeResponse, oaiResponse, claudeInfo)
 }
@@ -115,12 +144,21 @@ func HandleStreamResponseData(c *gin.Context, info *relaycommon.RelayInfo, claud
 			// message_start, 获取usage
 			if claudeResponse.Message != nil {
 				info.UpstreamModelName = claudeResponse.Message.Model
+				data = kimiMessagesWriteSplit(data, "message.usage", info.KimiMessagesCacheTTL, claudeResponse.Message.Usage, claudeInfo)
 			}
 		} else if claudeResponse.Type == "message_delta" {
 			// 确保 message_delta 的 usage 包含完整的 input_tokens 和 cache 相关字段
 			// 解决 AWS Bedrock 等上游返回的 message_delta 缺少这些字段的问题
 			if !shouldSkipClaudeMessageDeltaUsagePatch(info) {
-				data = patchClaudeMessageDeltaUsageData(data, buildMessageDeltaPatchUsage(&claudeResponse, claudeInfo))
+				patch := buildMessageDeltaPatchUsage(&claudeResponse, claudeInfo)
+				if info.KimiMessagesCacheTTL != "" && (claudeResponse.Usage == nil || claudeResponse.Usage.CacheCreation == nil) &&
+					claudeInfo.Usage.ClaudeCacheCreation5mTokens == 0 && claudeInfo.Usage.ClaudeCacheCreation1hTokens == 0 {
+					// Preserve cumulative counters from message_start, excluding the generic
+					// Claude bridge's default five-minute split for an unclassified total.
+					patch.CacheCreation = nil
+					data = kimiMessagesWriteSplit(data, "usage", info.KimiMessagesCacheTTL, patch, claudeInfo)
+				}
+				data = patchClaudeMessageDeltaUsageData(data, patch)
 			}
 		}
 		countClaudeStreamBillableTools(info, &claudeResponse)
@@ -410,6 +448,9 @@ func HandleClaudeResponseData(c *gin.Context, info *relaycommon.RelayInfo, claud
 		}
 	case types.RelayFormatClaude:
 		responseData = data
+		if info.KimiMessagesCacheTTL != "" {
+			responseData = []byte(kimiMessagesWriteSplit(string(data), "usage", info.KimiMessagesCacheTTL, claudeResponse.Usage, nil))
+		}
 	case types.RelayFormatGemini:
 		{
 			convertResult, convertErr := service.ConvertResponse(c, info, types.RelayFormatGemini, &claudeResponse)

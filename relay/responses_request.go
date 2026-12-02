@@ -98,6 +98,9 @@ func PrepareResponsesRequest(c *gin.Context, info *relaycommon.RelayInfo, req *d
 		}
 	}
 	// egress reads the body as it is sent, after the channel finalized it.
+	if jsonData, apiErr = prepareKimiBatchImages(c, info, jsonData); apiErr != nil {
+		return nil, nil, nil, apiErr
+	}
 	if apiErr = requestplugin.Egress(c, info, jsonData); apiErr != nil {
 		return nil, nil, nil, apiErr
 	}

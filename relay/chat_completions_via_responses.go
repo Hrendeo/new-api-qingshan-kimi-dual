@@ -156,6 +156,10 @@ func relayResponsesRequest(c *gin.Context, info *relaycommon.RelayInfo, adaptor 
 			}
 		}
 	}
+	jsonData, imageErr := prepareKimiBatchImages(c, info, jsonData)
+	if imageErr != nil {
+		return nil, imageErr
+	}
 	if apiErr := requestplugin.Egress(c, info, jsonData); apiErr != nil {
 		return nil, apiErr
 	}

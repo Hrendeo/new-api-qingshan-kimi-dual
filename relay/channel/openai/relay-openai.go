@@ -7,7 +7,6 @@ import (
 	"io"
 	"maps"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -172,11 +171,15 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 		kimiStream.includeInternalContent, kimiStream.internalThinkingType = kimiInternalContentRequest(info.Request)
 	}
 	var usageBuffer *kimiUsageBufferWriter
-	if immediateChat && info.IsKimiPromptCacheChannel() && info.ShouldIncludeUsage {
-		originalWriter := c.Writer
-		usageBuffer = newKimiUsageBufferWriter(originalWriter)
-		c.Writer = usageBuffer
-		defer func() { c.Writer = originalWriter }()
+	clientWriter := c.Writer
+	if kimiStream != nil {
+		hasPrompt := validKimiUsageHeader(resp.Header, kimiPromptUsageHeader)
+		hasCached := validKimiUsageHeader(resp.Header, kimiCachedUsageHeader)
+		if info.ShouldIncludeUsage && !(hasPrompt && hasCached) {
+			usageBuffer = newKimiUsageBufferWriter(clientWriter)
+			c.Writer = usageBuffer
+			defer func() { c.Writer = clientWriter }()
+		}
 	}
 
 	helper.StreamScannerHandler(c, resp, info, func(data string, sr *helper.StreamResult) {
@@ -192,6 +195,15 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 
 			lastStreamData = data
 			chunk := observeStreamChoices(info, data, seenStreamToolCalls, &streamFunctionCallNames)
+			if kimiStream != nil && chunk != nil {
+				if chunk.Usage != nil {
+					writeKimiStreamUsage(clientWriter, common.StringToByteSlice(data))
+				} else if len(chunk.Choices) == 1 && chunk.Choices[0].FinishReason != nil {
+					if choice := ojson.Get(data, "choices.0"); choice.Get("usage").IsObject() {
+						writeKimiStreamUsage(clientWriter, []byte(choice.Raw))
+					}
+				}
+			}
 			if observeKimiFirstText && firstVisibleTextAt.IsZero() && hasVisibleTextDelta(chunk) {
 				firstVisibleTextAt = time.Now()
 			}
@@ -297,8 +309,6 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 		if err := c.Request.Context().Err(); err != nil {
 			return usage, types.NewOpenAIError(err, types.ErrorCodeBadResponse, http.StatusBadGateway)
 		}
-		usageBuffer.Header().Set("X-Msh-Usage-Prompt-Tokens", strconv.Itoa(usage.PromptTokens))
-		usageBuffer.Header().Set("X-Msh-Usage-Cached-Tokens", strconv.Itoa(usage.PromptTokensDetails.CachedTokens))
 		if err := usageBuffer.FlushToClient(); err != nil {
 			return usage, types.NewOpenAIError(err, types.ErrorCodeBadResponse, http.StatusBadGateway)
 		}
