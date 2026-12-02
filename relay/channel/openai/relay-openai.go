@@ -171,11 +171,13 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 		kimiStream.includeInternalContent, kimiStream.internalThinkingType = kimiInternalContentRequest(info.Request)
 	}
 	var usageBuffer *kimiUsageBufferWriter
+	var requireMeasuredHeaders bool
 	clientWriter := c.Writer
 	if kimiStream != nil {
+		requireMeasuredHeaders = kimiChannelRequiresUsageHeaders(info.ChannelId)
 		hasPrompt := validKimiUsageHeader(resp.Header, kimiPromptUsageHeader)
 		hasCached := validKimiUsageHeader(resp.Header, kimiCachedUsageHeader)
-		if info.ShouldIncludeUsage && !(hasPrompt && hasCached) {
+		if !(hasPrompt && hasCached) && (info.ShouldIncludeUsage || requireMeasuredHeaders) {
 			usageBuffer = newKimiUsageBufferWriter(clientWriter)
 			c.Writer = usageBuffer
 			defer func() { c.Writer = clientWriter }()
@@ -203,6 +205,15 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 						writeKimiStreamUsage(clientWriter, []byte(choice.Raw))
 					}
 				}
+				if usageBuffer != nil && !usageBuffer.released &&
+					clientWriter.Header().Get(kimiPromptUsageHeader) != "" && clientWriter.Header().Get(kimiCachedUsageHeader) != "" {
+					// Both upstream measurements are known. Resume real-time delivery
+					// without waiting for a subsequent summary frame or [DONE].
+					if err := usageBuffer.FlushToClient(); err != nil {
+						sr.Stop(err)
+						return
+					}
+				}
 			}
 			if observeKimiFirstText && firstVisibleTextAt.IsZero() && hasVisibleTextDelta(chunk) {
 				firstVisibleTextAt = time.Now()
@@ -220,6 +231,10 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 					err = sendChatStreamChunk(c, info, lastStreamData, chunk)
 				}
 				if err != nil {
+					if usageBuffer != nil && usageBuffer.err != nil {
+						sr.Stop(err)
+						return
+					}
 					sr.Error(err)
 				}
 			}
@@ -230,7 +245,10 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 		}
 	})
 	if usageBuffer != nil && usageBuffer.err != nil {
-		return nil, types.NewOpenAIError(usageBuffer.err, types.ErrorCodeBadResponse, http.StatusBadGateway)
+		return nil, types.NewOpenAIError(usageBuffer.err, types.ErrorCodeBadResponse, http.StatusBadGateway, types.ErrOptionWithSkipRetry())
+	}
+	if usageBuffer != nil && !usageBuffer.released && requireMeasuredHeaders && info.StreamStatus.EndReason != relaycommon.StreamEndReasonDone {
+		return nil, types.NewOpenAIError(fmt.Errorf("Kimi stream interrupted before input usage was reported"), types.ErrorCodeBadResponse, http.StatusBadGateway, types.ErrOptionWithSkipRetry())
 	}
 
 	info.StreamStatus.RequireTerminal()
