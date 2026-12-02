@@ -15,8 +15,9 @@ func (info *RelayInfo) IsKimiPromptCacheChannel() bool {
 	case constant.ChannelTypeOpenAI:
 		return true
 	case constant.ChannelTypeSub2API, constant.ChannelTypeNewAPI, constant.ChannelTypeMoonshot:
-		// These channels use OpenAI cache metering on Chat and Responses only.
+		// Claude Messages is converted to an OpenAI Chat request for these channels.
 		return (info.RelayFormat == types.RelayFormatOpenAI && info.RelayMode == relayconstant.RelayModeChatCompletions) ||
+			(info.RelayFormat == types.RelayFormatClaude && info.RelayMode == relayconstant.RelayModeChatCompletions) ||
 			(info.RelayFormat == types.RelayFormatOpenAIResponses && info.RelayMode == relayconstant.RelayModeResponses)
 	default:
 		return false

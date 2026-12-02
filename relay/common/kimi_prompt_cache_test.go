@@ -17,9 +17,11 @@ func TestKimiPromptCacheMultiProtocolChannels(t *testing.T) {
 			supported bool
 		}{
 			{"kimi-k3.1-pro", types.RelayFormatOpenAI, relayconstant.RelayModeChatCompletions, true},
+			{"kimi-k3.1-pro", types.RelayFormatClaude, relayconstant.RelayModeChatCompletions, true},
 			{"kimi-k3", types.RelayFormatOpenAIResponses, relayconstant.RelayModeResponses, true},
 			{"gpt-4o", types.RelayFormatOpenAI, relayconstant.RelayModeChatCompletions, false},
-			{"kimi-k3", types.RelayFormatClaude, relayconstant.RelayModeChatCompletions, false},
+			{"gpt-4o", types.RelayFormatClaude, relayconstant.RelayModeChatCompletions, false},
+			{"kimi-k3", types.RelayFormatClaude, relayconstant.RelayModeResponses, false},
 			{"kimi-k3", types.RelayFormatGemini, relayconstant.RelayModeChatCompletions, false},
 			{"kimi-k3", types.RelayFormatOpenAIResponses, relayconstant.RelayModeResponsesCompact, false},
 			{"kimi-k3", types.RelayFormatOpenAI, relayconstant.RelayModeEmbeddings, false},

@@ -407,6 +407,22 @@ func TestKimiMultiChannelChatCacheColdWrite(t *testing.T) {
 	}
 }
 
+func TestKimiClaudeMessagesOneHourCacheWrite(t *testing.T) {
+	const body = `{"id":"chat-1","model":"kimi-k3.1-pro","object":"chat.completion","choices":[{"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":300,"completion_tokens":3,"total_tokens":303,"cache_creation_input_tokens":128}}`
+	c, recorder, response, info := newResponsesChatTestContext(t, body, false)
+	info.ChannelType = constant.ChannelTypeSub2API
+	info.UpstreamModelName = "kimi-k3.1-pro"
+	info.RelayFormat = types.RelayFormatClaude
+	info.RelayMode = relayconstant.RelayModeChatCompletions
+	info.ReadKimiPromptCacheBody([]byte(`{"prompt_cache_options":{"mode":"implicit","ttl":"1h"}}`))
+
+	_, relayErr := OpenaiHandler(c, info, response)
+	require.Nil(t, relayErr)
+	require.Equal(t, "1h", info.PromptCacheRequestedTTL)
+	require.Equal(t, int64(128), ojson.GetBytes(recorder.Body.Bytes(), "usage.cache_creation.ephemeral_1h_input_tokens").Int())
+	require.Zero(t, ojson.GetBytes(recorder.Body.Bytes(), "usage.cache_creation.ephemeral_5m_input_tokens").Int())
+}
+
 func inputForFormat(format types.RelayFormat) string {
 	if format == types.RelayFormatOpenAIResponses {
 		return "input_tokens"
