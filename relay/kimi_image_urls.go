@@ -40,6 +40,48 @@ type kimiImageDownload struct {
 	mime, data  string
 }
 
+// Keep JSON outside user image parts byte-for-byte intact, including large
+// tool arguments and vendor extensions. JSON string tokens already contain
+// the correct escapes and can be wrapped without decoding the image again.
+func normalizeKimiChatImageURLs(body []byte) []byte {
+	var out bytes.Buffer
+	cursor := 0
+	gjson.GetBytes(body, "messages").ForEach(func(_, message gjson.Result) bool {
+		if message.Get("role").Str != "user" {
+			return true
+		}
+		content := message.Get("content")
+		if !content.IsArray() {
+			return true
+		}
+		content.ForEach(func(_, part gjson.Result) bool {
+			if part.Get("type").Str != "image_url" {
+				return true
+			}
+			image := part.Get("image_url")
+			if image.Type != gjson.String || !(strings.HasPrefix(image.Str, "http://") ||
+				strings.HasPrefix(image.Str, "https://") || strings.HasPrefix(image.Str, "data:image/")) {
+				return true
+			}
+			if cursor == 0 {
+				out.Grow(len(body))
+			}
+			out.Write(body[cursor:image.Index])
+			out.WriteString(`{"url":`)
+			out.Write(body[image.Index : image.Index+len(image.Raw)])
+			out.WriteByte('}')
+			cursor = image.Index + len(image.Raw)
+			return true
+		})
+		return true
+	})
+	if cursor == 0 {
+		return body
+	}
+	out.Write(body[cursor:])
+	return out.Bytes()
+}
+
 // Only inspect protocol image parts in message content. Ignore user text,
 // tool arguments and tool schemas even if they contain matching field names.
 func kimiImageURLs(body []byte) []kimiImageURL {

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/QuantumNous/new-api/common"
@@ -98,6 +99,7 @@ func TextHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *types
 	}
 
 	var requestBody io.Reader
+	kimiChat := info.IsKimiPromptCacheChannel() && info.RelayFormat == types.RelayFormatOpenAI && info.RelayMode == relayconstant.RelayModeChatCompletions
 
 	if passThroughGlobal || info.ChannelSetting.PassThroughBodyEnabled {
 		storage, err := common.GetBodyStorage(c)
@@ -119,6 +121,20 @@ func TextHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *types
 			}
 		}
 		requestBody = common.NewReplayableBodyReader(storage)
+		if kimiChat && slices.ContainsFunc(request.Messages, func(m dto.Message) bool { return m.Role == "user" && !m.IsStringContent() }) {
+			raw, readErr := storage.Bytes()
+			if readErr != nil {
+				return types.NewError(readErr, types.ErrorCodeReadRequestBodyFailed, types.ErrOptionWithSkipRetry())
+			}
+			if normalized := normalizeKimiChatImageURLs(raw); len(normalized) != len(raw) {
+				body, closer, bodyErr := relaycommon.NewOutboundJSONBody(normalized)
+				if bodyErr != nil {
+					return types.NewError(bodyErr, types.ErrorCodeReadRequestBodyFailed, types.ErrOptionWithSkipRetry())
+				}
+				defer closer.Close()
+				requestBody = body
+			}
+		}
 	} else {
 		convertedRequest, err := adaptor.ConvertOpenAIRequest(c, info, request)
 		if err != nil {
@@ -150,6 +166,9 @@ func TextHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *types
 			if err != nil {
 				return newAPIErrorFromParamOverride(err)
 			}
+		}
+		if kimiChat && info.GetFinalRequestRelayFormat() == types.RelayFormatOpenAI {
+			jsonData = normalizeKimiChatImageURLs(jsonData)
 		}
 		if jsonData, newAPIError = prepareKimiBatchImages(c, info, jsonData); newAPIError != nil {
 			return newAPIError

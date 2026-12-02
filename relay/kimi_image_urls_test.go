@@ -10,14 +10,72 @@ import (
 	"image/color"
 	"image/jpeg"
 	"image/png"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/constant"
+	relaycommon "github.com/QuantumNous/new-api/relay/common"
+	relayconstant "github.com/QuantumNous/new-api/relay/constant"
+	"github.com/QuantumNous/new-api/relay/helper"
+	"github.com/QuantumNous/new-api/relaykit/types"
+	"github.com/QuantumNous/new-api/setting/model_setting"
+	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 	"github.com/tidwall/gjson"
 )
+
+func TestKimiChatStringImageURLAtUpstream(t *testing.T) {
+	const body = `{"model":"kimi-k3.1-pro","messages":[{"role":"user","content":[{"type":"text","text":"See image_url, please."},{"type":"image_url","image_url":"https://images.example/a?x=1\u0026y=2","tag":"preserved"},{"type":"image_url","image_url":"data:image/png;base64,iVBORw0KGgo="},{"type":"image_url","image_url":{"url":"https://images.example/b","detail":"low","vendor":true}}]},{"role":"assistant","tool_calls":[{"id":"id","type":"function","function":{"name":"read","arguments":"{\"image_url\":\"https://tool.example\"}"}}]},{"role":"tool","tool_call_id":"id","content":"https://tool.example"}]}`
+	want := strings.Replace(body, `"https://images.example/a?x=1\u0026y=2"`, `{"url":"https://images.example/a?x=1\u0026y=2"}`, 1)
+	want = strings.Replace(want, `"data:image/png;base64,iVBORw0KGgo="`, `{"url":"data:image/png;base64,iVBORw0KGgo="}`, 1)
+	require.Equal(t, want, string(normalizeKimiChatImageURLs([]byte(body))))
+	require.Equal(t, want, string(normalizeKimiChatImageURLs([]byte(want))))
+	settings := model_setting.GetGlobalSettings()
+	previous := settings.PassThroughRequestEnabled
+	t.Cleanup(func() { settings.PassThroughRequestEnabled = previous })
+	for _, passthrough := range []bool{false, true} {
+		t.Run(fmt.Sprint("passthrough=", passthrough), func(t *testing.T) {
+			settings.PassThroughRequestEnabled = passthrough
+			captured := make(chan string, 1)
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				data, err := io.ReadAll(r.Body)
+				if err != nil {
+					t.Error(err)
+				}
+				captured <- string(data)
+				w.WriteHeader(http.StatusBadRequest)
+				_, _ = io.WriteString(w, `{"error":{"type":"invalid_request_error","message":"fixture complete"}}`)
+			}))
+			defer upstream.Close()
+			c, _ := gin.CreateTestContext(httptest.NewRecorder())
+			c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(body))
+			c.Request.Header.Set("Content-Type", "application/json")
+			common.SetContextKey(c, constant.ContextKeyChannelType, constant.ChannelTypeSub2API)
+			common.SetContextKey(c, constant.ContextKeyChannelBaseUrl, upstream.URL)
+			common.SetContextKey(c, constant.ContextKeyOriginalModel, "kimi-k3.1-pro")
+			request, err := helper.GetAndValidateRequest(c, types.RelayFormatOpenAI)
+			require.NoError(t, err)
+			info := &relaycommon.RelayInfo{Request: request, OriginModelName: "kimi-k3.1-pro", RelayFormat: types.RelayFormatOpenAI, RelayMode: relayconstant.RelayModeChatCompletions, RequestURLPath: "/v1/chat/completions"}
+			require.NotNil(t, TextHelper(c, info))
+			select {
+			case data := <-captured:
+				if passthrough {
+					require.Equal(t, want, data)
+				}
+				for _, key := range []string{"messages.0.content", "messages.1.tool_calls", "messages.2.content"} {
+					require.JSONEq(t, gjson.Get(want, key).Raw, gjson.Get(data, key).Raw)
+				}
+			default:
+				t.Fatal("the fixture upstream received no request")
+			}
+		})
+	}
+}
 
 func TestKimiImagePair1024JPEG(t *testing.T) {
 	pic := image.NewRGBA(image.Rect(0, 0, 1024, 768))
