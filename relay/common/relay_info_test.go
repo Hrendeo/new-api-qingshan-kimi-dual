@@ -230,6 +230,32 @@ func TestInitChannelMetaRestoresRequestReasoningEffortForRetry(t *testing.T) {
 	assert.Equal(t, "max", info.ReasoningEffort)
 }
 
+func TestKimiStructuredRequestChannel(t *testing.T) {
+	t.Setenv("KIMI_STRUCTURED_REQUEST_CHANNELS", "11")
+	for _, tc := range []struct {
+		id          int
+		path, model string
+		wantPass    bool
+	}{
+		{11, "/v1/chat/completions", "kimi-k3.1-pro", false},
+		{11, "/v1/messages", "kimi-k3.1-pro", false},
+		{11, "/v1/responses", "kimi-k3.1-pro", false},
+		{1, "/v1/messages", "kimi-k3.1-pro", true},
+		{11, "/v1/messages", "other-model", true},
+		{11, "/v1/embeddings", "kimi-k3.1-pro", true},
+	} {
+		c, _ := gin.CreateTestContext(httptest.NewRecorder())
+		c.Request = httptest.NewRequest("POST", tc.path, nil)
+		common.SetContextKey(c, constant.ContextKeyOriginalModel, tc.model)
+		common.SetContextKey(c, constant.ContextKeyChannelId, tc.id)
+		common.SetContextKey(c, constant.ContextKeyChannelType, constant.ChannelTypeSub2API)
+		common.SetContextKey(c, constant.ContextKeyChannelSetting, dto.ChannelSettings{PassThroughBodyEnabled: true})
+		info := &RelayInfo{}
+		info.InitChannelMeta(c)
+		require.Equal(t, tc.wantPass, info.ChannelSetting.PassThroughBodyEnabled)
+	}
+}
+
 func TestInitChannelMetaAppliesAdvancedCustomRoutePassThrough(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	advancedCustom := &dto.AdvancedCustomConfig{

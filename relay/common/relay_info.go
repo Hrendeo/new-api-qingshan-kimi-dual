@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -356,6 +357,21 @@ func (info *RelayInfo) InitChannelMeta(c *gin.Context) {
 	}
 
 	info.ChannelMeta = channelMeta
+	// The Kimi compatibility deployment requires request conversion for thinking,
+	// custom tools and bulk image inputs. Limit this override to configured proxy
+	// channels and the three native Kimi inference endpoints.
+	if channelMeta.ChannelSetting.PassThroughBodyEnabled && channelMeta.ChannelType == constant.ChannelTypeSub2API &&
+		channelMeta.UpstreamModelName == "kimi-k3.1-pro" && c.Request != nil && c.Request.URL != nil {
+		switch c.Request.URL.Path {
+		case "/v1/chat/completions", "/v1/responses", "/v1/messages":
+			for id := range strings.SplitSeq(os.Getenv("KIMI_STRUCTURED_REQUEST_CHANNELS"), ",") {
+				if channelMeta.ChannelId > 0 && strings.TrimSpace(id) == strconv.Itoa(channelMeta.ChannelId) {
+					channelMeta.ChannelSetting.PassThroughBodyEnabled = false
+					break
+				}
+			}
+		}
+	}
 
 	// Channel identity feeds the converter options snapshot (e.g.
 	// OpenRouterDialect); drop the cache so a cross-channel retry rebuilds it.

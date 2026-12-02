@@ -172,9 +172,11 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 	}
 	var usageBuffer *kimiUsageBufferWriter
 	var requireMeasuredHeaders bool
+	var allowCachedDefault bool
 	clientWriter := c.Writer
 	if kimiStream != nil {
 		requireMeasuredHeaders = kimiChannelRequiresUsageHeaders(info.ChannelId)
+		allowCachedDefault = requireMeasuredHeaders && len(resp.Header.Values(kimiCachedUsageHeader)) == 0
 		hasPrompt := validKimiUsageHeader(resp.Header, kimiPromptUsageHeader)
 		hasCached := validKimiUsageHeader(resp.Header, kimiCachedUsageHeader)
 		if !(hasPrompt && hasCached) && (info.ShouldIncludeUsage || requireMeasuredHeaders) {
@@ -198,6 +200,16 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 			lastStreamData = data
 			chunk := observeStreamChoices(info, data, seenStreamToolCalls, &streamFunctionCallNames)
 			if kimiStream != nil && chunk != nil {
+				if allowCachedDefault {
+					for _, path := range []string{"usage", "choices.0.usage"} {
+						if raw := ojson.Get(data, path); raw.IsObject() {
+							frame := []byte(`{"usage":` + raw.Raw + `}`)
+							if cached, found := kimiCacheReadTotal(frame); found || cached < 0 {
+								allowCachedDefault = false
+							}
+						}
+					}
+				}
 				if chunk.Usage != nil {
 					writeKimiStreamUsage(clientWriter, common.StringToByteSlice(data))
 				} else if len(chunk.Choices) == 1 && chunk.Choices[0].FinishReason != nil {
@@ -296,6 +308,27 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 			}
 		}
 	}
+	if !containStreamUsage && kimiStream != nil {
+		if measured, frame := kimiStream.settlementUsage(info); measured != nil {
+			usage, usageFrame, containStreamUsage = measured, frame, true
+		}
+	}
+	if usageBuffer != nil && !usageBuffer.released && allowCachedDefault && info.StreamStatus.EndReason == relaycommon.StreamEndReasonDone {
+		final := ojson.Get(lastRawStreamData, "usage")
+		choices := ojson.Get(lastRawStreamData, "choices")
+		if choices.IsArray() && len(choices.Array()) > 0 {
+			if len(choices.Array()) != 1 || ojson.Get(lastRawStreamData, "choices.0.finish_reason").String() == "" {
+				final = ojson.Result{}
+			} else if !final.IsObject() {
+				final = ojson.Get(lastRawStreamData, "choices.0.usage")
+			}
+		}
+		if final.IsObject() && kimiCanDefaultCachedTokens([]byte(`{"usage":`+final.Raw+`}`)) {
+			clientWriter.Header().Set(kimiCachedUsageHeader, "0")
+			clientWriter.Header().Set(kimiCachedSourceHeader, "protocol-default")
+			kimiStream.defaultCachedTokens = true
+		}
+	}
 
 	if info.RelayFormat == types.RelayFormatOpenAI {
 		if shouldSendLastResp && !immediateChat {
@@ -338,6 +371,7 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 // Kimi exposes usage on each completed candidate. Content is forwarded as it
 // arrives unless the client requests usage headers, which require terminal usage.
 type kimiChatStream struct {
+	defaultCachedTokens    bool
 	choices                map[int]struct{}
 	terminal               []map[string]json.RawMessage
 	summary                map[string]json.RawMessage
@@ -351,6 +385,36 @@ type kimiChatStream struct {
 	includeInternalContent bool
 	internalThinkingType   string
 	internalPrefixSent     map[int]bool
+}
+
+// A completed single candidate accounts for the whole request only when there
+// is no upstream aggregate. A partial multi-candidate stream cannot establish it.
+func (s *kimiChatStream) settlementUsage(info *relaycommon.RelayInfo) (*dto.Usage, string) {
+	raw := s.summary["usage"]
+	if len(raw) == 0 {
+		request, _ := info.Request.(*dto.GeneralOpenAIRequest)
+		if (request != nil && request.N != nil && *request.N != 1) || len(s.choices) != 1 || len(s.terminal) != 1 {
+			return nil, ""
+		}
+		candidate := ojson.GetBytes(s.terminal[0]["choices"], "0.usage")
+		if !candidate.IsObject() {
+			return nil, ""
+		}
+		raw = json.RawMessage(candidate.Raw)
+	}
+	frame := `{"usage":` + string(raw) + `}`
+	_, hasPrompt := kimiCacheCounter([]byte(frame), []string{"usage.prompt_tokens"})
+	_, hasCompletion := kimiCacheCounter([]byte(frame), []string{"usage.completion_tokens"})
+	var measured dto.Usage
+	if !hasPrompt || !hasCompletion || common.Unmarshal(raw, &measured) != nil {
+		return nil, ""
+	}
+	if s.summary == nil {
+		s.summary = maps.Clone(s.metadata)
+		s.summary["choices"] = json.RawMessage("[]")
+		s.summary["usage"] = raw
+	}
+	return &measured, frame
 }
 
 func kimiRequestStopSequences(request dto.Request) []string {
@@ -705,6 +769,9 @@ func (s *kimiChatStream) finish(c *gin.Context, info *relaycommon.RelayInfo) err
 			return err
 		}
 		s.summary["usage"] = usage
+		if s.defaultCachedTokens {
+			s.summary["usage"] = kimiSetDefaultCachedTokens(usage)
+		}
 	}
 	for _, frame := range s.terminal {
 		var choices []map[string]json.RawMessage
@@ -725,6 +792,9 @@ func (s *kimiChatStream) finish(c *gin.Context, info *relaycommon.RelayInfo) err
 				return err
 			}
 			choice["usage"] = usage
+			if s.defaultCachedTokens {
+				choice["usage"] = kimiSetDefaultCachedTokens(usage)
+			}
 		}
 		encoded, err := common.Marshal(choices)
 		if err != nil {
@@ -747,6 +817,18 @@ func (s *kimiChatStream) finish(c *gin.Context, info *relaycommon.RelayInfo) err
 		return sendChatStreamChunk(c, info, string(encoded), nil)
 	}
 	return nil
+}
+
+func kimiSetDefaultCachedTokens(raw json.RawMessage) json.RawMessage {
+	body, err := ojson.SetBytes(raw, "cached_tokens", 0)
+	if err != nil {
+		return raw
+	}
+	body, err = ojson.SetBytes(body, "prompt_tokens_details.cached_tokens", 0)
+	if err != nil {
+		return raw
+	}
+	return body
 }
 
 func completeKimiChatUsageDetails(usage json.RawMessage) (json.RawMessage, error) {
@@ -950,6 +1032,9 @@ func OpenaiHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Respo
 		forceFormat = true
 	}
 
+	defaultCachedTokens := info.IsKimiPromptCacheChannel() && info.RelayFormat == types.RelayFormatOpenAI &&
+		info.RelayMode == relayconstant.RelayModeChatCompletions && kimiChannelRequiresUsageHeaders(info.ChannelId) &&
+		len(resp.Header.Values(kimiCachedUsageHeader)) == 0 && kimiCanDefaultCachedTokens(responseBody)
 	usageModified := false
 	if simpleResponse.Usage.PromptTokens == 0 {
 		completionTokens := simpleResponse.Usage.CompletionTokens
@@ -1026,6 +1111,15 @@ func OpenaiHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Respo
 	}
 	if info.IsKimiPromptCacheChannel() && info.RelayFormat == types.RelayFormatOpenAI {
 		responseBody = kimiChatCacheAliases(responseBody)
+		if defaultCachedTokens {
+			raw := ojson.GetBytes(responseBody, "usage")
+			responseBody, err = ojson.SetRawBytes(responseBody, "usage", kimiSetDefaultCachedTokens([]byte(raw.Raw)))
+			if err != nil {
+				return nil, types.NewError(err, types.ErrorCodeBadResponseBody)
+			}
+			resp.Header.Set(kimiCachedUsageHeader, "0")
+			resp.Header.Set(kimiCachedSourceHeader, "protocol-default")
+		}
 		responseBody, err = newKimiToolCallIDs(info).response(responseBody)
 		if err != nil {
 			return nil, types.NewError(err, types.ErrorCodeBadResponseBody)

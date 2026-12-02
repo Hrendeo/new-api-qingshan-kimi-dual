@@ -15,10 +15,11 @@ import (
 )
 
 const (
-	kimiPromptUsageHeader = "X-Msh-Usage-Prompt-Tokens"
-	kimiCachedUsageHeader = "X-Msh-Usage-Cached-Tokens"
-	mshCacheWrite5m       = "Msh-Usage-Cache-Write-Tokens-5m"
-	mshCacheWrite1h       = "Msh-Usage-Cache-Write-Tokens-1h"
+	kimiPromptUsageHeader  = "X-Msh-Usage-Prompt-Tokens"
+	kimiCachedUsageHeader  = "X-Msh-Usage-Cached-Tokens"
+	kimiCachedSourceHeader = "X-Msh-Usage-Cached-Tokens-Source"
+	mshCacheWrite5m        = "Msh-Usage-Cache-Write-Tokens-5m"
+	mshCacheWrite1h        = "Msh-Usage-Cache-Write-Tokens-1h"
 )
 
 // Only a single, non-negative upstream counter is safe to publish.
@@ -313,6 +314,30 @@ func kimiCacheWriteTotal(body []byte) (int, bool) {
 func kimiCacheReadTotal(body []byte) (int, bool) {
 	return kimiCacheCounter(body, []string{"usage.cached_tokens", "usage.prompt_tokens_details.cached_tokens",
 		"usage.input_tokens_details.cached_tokens", "usage.prompt_cache_hit_tokens", "usage.cache_read_input_tokens"})
+}
+
+// The client's Chat protocol defines an omitted cached_tokens as zero.
+// Only a complete upstream usage object is eligible for this wire default.
+func kimiCanDefaultCachedTokens(frame []byte) bool {
+	if count, found := kimiCacheReadTotal(frame); found || count < 0 {
+		return false
+	}
+	for _, path := range []string{"usage.input_tokens_details", "usage.prompt_tokens_details"} {
+		if details := ojson.GetBytes(frame, path); details.Exists() && !details.IsObject() {
+			return false
+		}
+	}
+	// Unknown auxiliary billing or uncached counters need their own interpretation.
+	for _, path := range []string{"usage.billing_usage", "usage.prompt_cache_miss_tokens", "usage.uncached_tokens"} {
+		if ojson.GetBytes(frame, path).Exists() {
+			return false
+		}
+	}
+	prompt, present := kimiCacheCounter(frame, []string{"usage.prompt_tokens", "usage.input_tokens"})
+	completion, hasCompletion := kimiCacheCounter(frame, []string{"usage.completion_tokens", "usage.output_tokens"})
+	total, hasTotal := kimiCacheCounter(frame, []string{"usage.total_tokens"})
+	return present && completion >= 0 && total >= 0 && (hasCompletion || hasTotal) &&
+		(!hasTotal || total >= prompt) && (!hasTotal || !hasCompletion || total-prompt == completion)
 }
 
 func kimiCacheCounter(body []byte, paths []string) (int, bool) {
