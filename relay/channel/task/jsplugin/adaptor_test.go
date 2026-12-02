@@ -2261,7 +2261,7 @@ func TestTaskSubmitStreamRelaysToNativeClients(t *testing.T) {
 			}
 			adaptor, info, recorder, parsed, taskErr := nativeSubmit(t, body)
 			require.Nil(t, taskErr)
-			assert.Equal(t, "text/event-stream", recorder.Header().Get("Content-Type"))
+			assert.Equal(t, "text/event-stream; charset=utf-8", recorder.Header().Get("Content-Type"))
 			assert.Equal(t, tc.body, recorder.Body.String(), "the client receives the events as the vendor framed them")
 			require.NotNil(t, parsed.Immediate)
 			assert.Equal(t, "SUCCESS", parsed.Immediate.Status)

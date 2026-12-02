@@ -16,6 +16,68 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestKimiChatStreamWriteTTLOnCandidateAndSummary(t *testing.T) {
+	t.Setenv("KIMI_STREAM_USAGE_HEADER_CHANNELS", "11")
+	old := constant.StreamingTimeout
+	constant.StreamingTimeout = 10
+	t.Cleanup(func() { constant.StreamingTimeout = old })
+	for _, tc := range []struct {
+		name, ttl, upstream1h, source string
+		want5m, want1h                int
+		summary                       bool
+	}{
+		{"five minute candidate and summary", "5m", "", "requested_ttl", 384, 0, true},
+		{"one hour candidate only", "1h", "", "requested_ttl", 0, 384, false},
+		{"upstream split overrides request", "5m", "384", "upstream_split_total", 0, 384, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw := `{"prompt_tokens":493,"completion_tokens":5,"total_tokens":498,"prompt_tokens_details":{"cached_tokens":0,"cache_write_tokens":384}}`
+			body := "data: " + `{"choices":[{"index":0,"delta":{"content":"ok"},"finish_reason":"stop","usage":` + raw + `}]}` + "\n\n"
+			if tc.summary {
+				body += "data: " + `{"choices":[],"usage":` + raw + `}` + "\n\n"
+			}
+			body += "data: [DONE]\n\n"
+			c, recorder, upstream, info := newResponsesChatTestContext(t, body, true)
+			info.ChannelType, info.ChannelId, info.UpstreamModelName = constant.ChannelTypeSub2API, 11, "kimi-k3.1-pro"
+			info.RelayMode, info.ShouldIncludeUsage = relayconstant.RelayModeChatCompletions, true
+			info.ReadKimiPromptCacheBody([]byte(`{"prompt_cache_options":{"mode":"implicit","ttl":"` + tc.ttl + `"}}`))
+			if tc.upstream1h != "" {
+				upstream.Header.Set(mshCacheWrite1h, tc.upstream1h)
+			}
+			usage, relayErr := OaiStreamHandler(c, info, upstream)
+			require.Nil(t, relayErr)
+			require.Equal(t, 384, usage.PromptTokensDetails.CacheCreationTokensTotal())
+			split, ok := usage.ReportedCacheCreation()
+			require.True(t, ok)
+			require.Equal(t, tc.want5m, split.Ephemeral5mInputTokens)
+			require.Equal(t, tc.want1h, split.Ephemeral1hInputTokens)
+			headers := recorder.Result().Header
+			require.Equal(t, tc.ttl, headers.Get("X-Prompt-Cache-Requested-TTL"))
+			require.Equal(t, fmt.Sprint(tc.want5m), headers.Get(mshCacheWrite5m))
+			require.Equal(t, fmt.Sprint(tc.want1h), headers.Get(mshCacheWrite1h))
+			count := 0
+			for line := range strings.SplitSeq(recorder.Body.String(), "\n") {
+				data, ok := strings.CutPrefix(line, "data: ")
+				if !ok {
+					continue
+				}
+				for _, path := range []string{"usage", "choices.0.usage"} {
+					u := ojson.Get(data, path)
+					if !u.IsObject() {
+						continue
+					}
+					count++
+					require.Equal(t, tc.ttl, u.Get("prompt_cache_requested_ttl").String())
+					require.Equal(t, tc.source, u.Get("cache_creation.source").String())
+					require.Equal(t, fmt.Sprint(tc.want5m), u.Get("cache_creation.ephemeral_5m_input_tokens").Raw)
+					require.Equal(t, fmt.Sprint(tc.want1h), u.Get("cache_creation.ephemeral_1h_input_tokens").Raw)
+				}
+			}
+			require.Equal(t, 2, count)
+		})
+	}
+}
+
 func TestCacheRequestedTTLInSyncResponse(t *testing.T) {
 	const body = `{"id":"chat-1","model":"kimi-k3","object":"chat.completion","choices":[{"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"extra":"passthrough","usage":{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"cache_creation_input_tokens":50}}`
 	for _, format := range []types.RelayFormat{types.RelayFormatOpenAI, types.RelayFormatClaude} {

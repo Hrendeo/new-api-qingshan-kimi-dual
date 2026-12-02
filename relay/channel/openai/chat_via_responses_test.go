@@ -71,7 +71,7 @@ func TestOaiResponsesToChatStreamHandlerConvertsSSEOrderAndUsage(t *testing.T) {
 	require.Equal(t, 5, usage.TotalTokens)
 
 	got := recorder.Body.String()
-	require.Equal(t, "text/event-stream", recorder.Header().Get("Content-Type"))
+	require.Equal(t, "text/event-stream; charset=utf-8", recorder.Header().Get("Content-Type"))
 	require.Contains(t, got, `"role":"assistant"`)
 	require.Contains(t, got, `"content":"hello"`)
 	require.Contains(t, got, `"name":"lookup"`)
@@ -118,7 +118,7 @@ func TestOaiResponsesToChatStreamHandlerConvertsClaudeSSETerminalsAndUsage(t *te
 	assert.Equal(t, 5, usage.TotalTokens)
 
 	got := recorder.Body.String()
-	assert.Equal(t, "text/event-stream", recorder.Header().Get("Content-Type"))
+	assert.Equal(t, "text/event-stream; charset=utf-8", recorder.Header().Get("Content-Type"))
 	assert.Equal(t, 1, strings.Count(got, "event: message_start\n"))
 	assert.Equal(t, 1, strings.Count(got, "event: content_block_stop\n"))
 	assert.Equal(t, 1, strings.Count(got, "event: message_delta\n"))
@@ -249,7 +249,7 @@ func TestOaiChatToResponsesStreamHandlerConvertsSSEOrderAndUsage(t *testing.T) {
 	require.Equal(t, 5, usage.TotalTokens)
 
 	got := recorder.Body.String()
-	require.Equal(t, "text/event-stream", recorder.Header().Get("Content-Type"))
+	require.Equal(t, "text/event-stream; charset=utf-8", recorder.Header().Get("Content-Type"))
 	require.Contains(t, got, `event: response.created`)
 	require.Contains(t, got, `event: response.output_text.delta`)
 	require.Contains(t, got, `"delta":"hello"`)

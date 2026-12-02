@@ -165,7 +165,8 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 	var kimiStream *kimiChatStream
 	if immediateChat && info.IsKimiPromptCacheChannel() {
 		kimiStream = &kimiChatStream{
-			choices: make(map[int]struct{}), tools: newKimiToolCallIDs(info),
+			upstreamHeader: resp.Header,
+			choices:        make(map[int]struct{}), tools: newKimiToolCallIDs(info),
 			stopSequences: kimiRequestStopSequences(info.Request), stopPending: make(map[int]string), stopMatched: make(map[int]bool),
 		}
 		kimiStream.includeInternalContent, kimiStream.internalThinkingType = kimiInternalContentRequest(info.Request)
@@ -217,7 +218,9 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 						writeKimiStreamUsage(clientWriter, []byte(choice.Raw))
 					}
 				}
-				if usageBuffer != nil && !usageBuffer.released &&
+				// A requested TTL can have its authoritative write split in a
+				// later summary. Finalize its headers together with settlement.
+				if usageBuffer != nil && !usageBuffer.released && info.PromptCacheRequestedTTL == "" &&
 					clientWriter.Header().Get(kimiPromptUsageHeader) != "" && clientWriter.Header().Get(kimiCachedUsageHeader) != "" {
 					// Both upstream measurements are known. Resume real-time delivery
 					// without waiting for a subsequent summary frame or [DONE].
@@ -259,7 +262,8 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 	if usageBuffer != nil && usageBuffer.err != nil {
 		return nil, types.NewOpenAIError(usageBuffer.err, types.ErrorCodeBadResponse, http.StatusBadGateway, types.ErrOptionWithSkipRetry())
 	}
-	if usageBuffer != nil && !usageBuffer.released && requireMeasuredHeaders && info.StreamStatus.EndReason != relaycommon.StreamEndReasonDone {
+	if usageBuffer != nil && !usageBuffer.released && requireMeasuredHeaders && info.StreamStatus.EndReason != relaycommon.StreamEndReasonDone &&
+		(clientWriter.Header().Get(kimiPromptUsageHeader) == "" || clientWriter.Header().Get(kimiCachedUsageHeader) == "") {
 		return nil, types.NewOpenAIError(fmt.Errorf("Kimi stream interrupted before input usage was reported"), types.ErrorCodeBadResponse, http.StatusBadGateway, types.ErrOptionWithSkipRetry())
 	}
 
@@ -345,6 +349,24 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 	if info.IsKimiPromptCacheChannel() {
 		normalizeKimiCacheWriteSplit(usage, resp.Header, common.StringToByteSlice(usageFrame), info)
 	}
+	if kimiStream != nil && containStreamUsage {
+		body := common.StringToByteSlice(usageFrame)
+		if total, known := kimiCacheWriteTotal(body); known && total > 0 {
+			headers := &http.Response{Header: make(http.Header)}
+			kimiCacheResponseHeaders(headers, usage, info.PromptCacheRequestedTTL, true, body)
+			for _, name := range []string{mshCacheWrite5m, mshCacheWrite1h, "X-Prompt-Cache-Requested-TTL"} {
+				if value := headers.Header.Get(name); value != "" {
+					if clientWriter.Written() {
+						if clientWriter.Header().Get(name) != "" {
+							continue
+						}
+						name = http.TrailerPrefix + name
+					}
+					clientWriter.Header().Set(name, value)
+				}
+			}
+		}
+	}
 
 	for _, name := range streamFunctionCallNames {
 		info.CountBillableToolCall(dto.BuildInCallFunctionCall, name)
@@ -371,6 +393,7 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 // Kimi exposes usage on each completed candidate. Content is forwarded as it
 // arrives unless the client requests usage headers, which require terminal usage.
 type kimiChatStream struct {
+	upstreamHeader         http.Header
 	defaultCachedTokens    bool
 	choices                map[int]struct{}
 	terminal               []map[string]json.RawMessage
@@ -789,6 +812,7 @@ func (s *kimiChatStream) addInternalContent(choice, delta map[string]json.RawMes
 
 func (s *kimiChatStream) finish(c *gin.Context, info *relaycommon.RelayInfo) error {
 	if s.summary != nil {
+		s.summary["usage"] = s.cacheWriteUsage(info, s.summary["usage"])
 		usage, err := completeKimiChatUsageDetails(s.summary["usage"])
 		if err != nil {
 			return err
@@ -812,7 +836,7 @@ func (s *kimiChatStream) finish(c *gin.Context, info *relaycommon.RelayInfo) err
 			if len(usage) == 0 || string(usage) == "null" {
 				continue
 			}
-			usage, err := completeKimiChatUsageDetails(usage)
+			usage, err := completeKimiChatUsageDetails(s.cacheWriteUsage(info, usage))
 			if err != nil {
 				return err
 			}
@@ -842,6 +866,27 @@ func (s *kimiChatStream) finish(c *gin.Context, info *relaycommon.RelayInfo) err
 		return sendChatStreamChunk(c, info, string(encoded), nil)
 	}
 	return nil
+}
+
+// Stream candidates may carry a complete usage object even when a separate
+// aggregate follows. Apply the same cache annotations to each original object.
+func (s *kimiChatStream) cacheWriteUsage(info *relaycommon.RelayInfo, raw json.RawMessage) json.RawMessage {
+	body := []byte(`{"usage":` + string(raw) + `}`)
+	total, measured := kimiCacheWriteTotal(body)
+	if !measured || total <= 0 {
+		return raw
+	}
+	var counters dto.Usage
+	if common.Unmarshal(raw, &counters) != nil {
+		return raw
+	}
+	body = normalizeKimiResponseUsage(info, s.upstreamHeader, &counters, body, "usage")
+	if info.PromptCacheRequestedTTL != "" {
+		if updated, err := ojson.SetBytes(body, "usage.prompt_cache_requested_ttl", info.PromptCacheRequestedTTL); err == nil {
+			body = updated
+		}
+	}
+	return json.RawMessage(ojson.GetBytes(body, "usage").Raw)
 }
 
 func kimiSetDefaultCachedTokens(raw json.RawMessage) json.RawMessage {

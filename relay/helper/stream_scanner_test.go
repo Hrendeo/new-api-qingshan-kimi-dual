@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
@@ -25,6 +26,18 @@ type headerCommitWriter struct {
 	*httptest.ResponseRecorder
 	headerStarted chan struct{}
 	once          sync.Once
+}
+
+func TestEventStreamDeclaresUTF8ThroughFirstChineseEvent(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	SetEventStreamHeaders(c)
+	require.Equal(t, "text/event-stream; charset=utf-8", c.Writer.Header().Get("Content-Type"))
+	c.Render(-1, common.CustomEvent{Data: "data: 中文缓存"})
+	result := recorder.Result()
+	t.Cleanup(func() { _ = result.Body.Close() })
+	require.Equal(t, "text/event-stream; charset=utf-8", result.Header.Get("Content-Type"))
+	require.Equal(t, "data: 中文缓存\n\n", recorder.Body.String())
 }
 
 func (w *headerCommitWriter) WriteHeader(code int) {
@@ -198,7 +211,7 @@ func TestStreamScannerHandler_CopiesSafeUpstreamHeaders(t *testing.T) {
 	assert.Equal(t, "4", c.Writer.Header().Get("X-RateLimit-Remaining"))
 	assert.Equal(t, "3", c.Writer.Header().Get("Retry-After"))
 	assert.Equal(t, "true", c.Writer.Header().Get("X-Reasoning-Included"))
-	assert.Equal(t, "text/event-stream", c.Writer.Header().Get("Content-Type"))
+	assert.Equal(t, "text/event-stream; charset=utf-8", c.Writer.Header().Get("Content-Type"))
 	assert.Equal(t, "keep-alive", c.Writer.Header().Get("Connection"))
 	assert.Empty(t, c.Writer.Header().Get("X-Hop-By-Hop"))
 	assert.Empty(t, c.Writer.Header().Get("Set-Cookie"))
