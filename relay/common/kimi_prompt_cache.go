@@ -2,11 +2,49 @@ package common
 
 import (
 	"bytes"
+	"fmt"
 	"github.com/MoeForge/moego/ojson"
 	"github.com/QuantumNous/new-api/constant"
 	relayconstant "github.com/QuantumNous/new-api/relay/constant"
 	"github.com/QuantumNous/new-api/relaykit/types"
 )
+
+// Native proxies may only honor TTL on explicit content breakpoints. On the
+// final cacheable message block, an explicit breakpoint covers the same prefix
+// as Messages' top-level automatic breakpoint.
+func (info *RelayInfo) MaterializeKimiMessagesCacheControl(body []byte) ([]byte, error) {
+	if !info.IsKimiStructuredRequestChannel() || info.GetFinalRequestRelayFormat() != types.RelayFormatClaude {
+		return body, nil
+	}
+	control := ojson.GetBytes(body, "cache_control")
+	if control.Get("type").String() != "ephemeral" {
+		return body, nil
+	}
+	messages := ojson.GetBytes(body, "messages").Array()
+	if len(messages) == 0 {
+		return body, nil
+	}
+	blocks := messages[len(messages)-1].Get("content").Array()
+	if len(blocks) == 0 {
+		return body, nil
+	}
+	last := blocks[len(blocks)-1]
+	if last.Get("cache_control").Exists() {
+		// Leave duplicate/conflicting controls to the provider's validation.
+		return body, nil
+	}
+	switch last.Get("type").String() {
+	case "text", "image", "document", "tool_result", "tool_use":
+	default:
+		return body, nil
+	}
+	path := fmt.Sprintf("messages.%d.content.%d.cache_control", len(messages)-1, len(blocks)-1)
+	updated, err := ojson.SetRawBytes(body, path, []byte(control.Raw))
+	if err != nil {
+		return nil, err
+	}
+	return ojson.DeleteBytes(updated, "cache_control")
+}
 
 func (info *RelayInfo) IsKimiPromptCacheChannel() bool {
 	if info == nil || info.ChannelMeta == nil || (info.UpstreamModelName != "kimi-k3" && info.UpstreamModelName != "kimi-k3.1-pro") {

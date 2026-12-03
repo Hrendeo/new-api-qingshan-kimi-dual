@@ -80,6 +80,8 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 	defer service.CloseResponseBodyGracefully(resp)
 
 	accumulator := service.NewResponsesUsageAccumulator(info)
+	var inputSplit *dto.ClaudeCacheCreationUsage
+	var measuredID string
 	var buffer *helper.KimiUsageBufferWriter
 	if info.IsKimiPromptCacheChannel() && helper.KimiChannelRequiresUsageHeaders(info.ChannelId) {
 		clientWriter := c.Writer
@@ -98,7 +100,28 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 			return
 		}
 		if streamResponse.Response != nil {
+			u := streamResponse.Response.Usage
+			if u != nil && inputSplit != nil && measuredID != "" && measuredID == streamResponse.Response.ID && info.IsKimiPromptCacheChannel() {
+				// Earlier input usage belongs to the same response. Only carry a
+				// measured pair when the latest snapshot omits the write fields.
+				snapshot := []byte(ojson.Get(data, "response").Raw)
+				total, reported := kimiCacheWriteTotal(snapshot)
+				writes := inputSplit.Ephemeral5mInputTokens + inputSplit.Ephemeral1hInputTokens
+				if !kimiBodyHasCacheCreationSplit(snapshot) && total >= 0 && (!reported || total == writes) &&
+					(u.InputTokens >= writes || u.PromptTokens >= writes) &&
+					len(resp.Header.Values(mshCacheWrite1h))+len(resp.Header.Values(mshCacheWrite5m)) == 0 {
+					u.CacheCreation = inputSplit
+				}
+			}
 			data = string(normalizeKimiResponseUsage(info, resp.Header, streamResponse.Response.Usage, []byte(data), "response.usage"))
+			if u != nil && info.IsKimiPromptCacheChannel() {
+				if split, ok := u.ReportedCacheCreation(); ok && split.Has5m && split.Has1h &&
+					(split.Ephemeral5mInputTokens > 0 || split.Ephemeral1hInputTokens > 0) {
+					inputSplit, measuredID = &split, streamResponse.Response.ID
+				} else {
+					inputSplit = nil
+				}
+			}
 			data = string(rewriteSGLangResponsesCreatedAt(info, []byte(data), "response.created_at", streamResponse.Response.CreatedAt))
 		}
 		accumulator.Observe(&streamResponse, common.StringToByteSlice(data))

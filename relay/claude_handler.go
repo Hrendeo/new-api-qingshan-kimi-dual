@@ -138,6 +138,10 @@ func ClaudeHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *typ
 		if jsonData, newAPIError = prepareKimiBatchImages(c, info, jsonData); newAPIError != nil {
 			return newAPIError
 		}
+		jsonData, err = info.MaterializeKimiMessagesCacheControl(jsonData)
+		if err != nil {
+			return newConvertRequestFailedError(c, info, err)
+		}
 		if newAPIError = requestplugin.Egress(c, info, jsonData); newAPIError != nil {
 			return newAPIError
 		}

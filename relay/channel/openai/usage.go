@@ -114,6 +114,18 @@ func normalizeKimiCacheWriteSplit(usage *dto.Usage, header http.Header, rawBody 
 	if total < 0 {
 		return nil, false
 	}
+	// The typed OpenAI token details omit zero on the wire. Read both keys
+	// from the original Responses object to retain their presence.
+	if usage.CacheCreation == nil && ojson.GetBytes(rawBody, "usage.input_tokens").Exists() {
+		const p = "usage.input_tokens_details.cache_write_tokens_details."
+		five, hasFive := kimiCacheCounter(rawBody, []string{p + "ttl_5m_tokens"})
+		hour, hasHour := kimiCacheCounter(rawBody, []string{p + "ttl_1h_tokens"})
+		if hasFive && hasHour && (!measured || int64(five)+int64(hour) == int64(total)) {
+			usage.CacheCreation = &dto.ClaudeCacheCreationUsage{
+				Ephemeral5mInputTokens: five, Ephemeral1hInputTokens: hour, Has5m: true, Has1h: true,
+			}
+		}
+	}
 	if measured && total == 0 {
 		bodySplit, hasSplit := usage.ReportedCacheCreation()
 		clearKimiCacheCreation(usage)
@@ -179,9 +191,6 @@ func normalizeKimiCacheWriteSplit(usage *dto.Usage, header http.Header, rawBody 
 // Publish the same split to raw passthrough output and the DTO used by protocol
 // bridges. The cache_creation field retains the source of inferred TTLs.
 func addKimiOpenAIWriteBreakdown(body []byte, path string, usage *dto.Usage, split *dto.ClaudeCacheCreationUsage) []byte {
-	if split.Ephemeral1hInputTokens == 0 && split.Ephemeral5mInputTokens == 0 {
-		return body
-	}
 	details := &usage.PromptTokensDetails
 	name := ".prompt_tokens_details"
 	if ojson.GetBytes(body, path+".input_tokens").Exists() || usage.InputTokensDetails != nil {
@@ -191,13 +200,18 @@ func addKimiOpenAIWriteBreakdown(body []byte, path string, usage *dto.Usage, spl
 		details = usage.InputTokensDetails
 		name = ".input_tokens_details"
 	}
+	if split.Ephemeral1hInputTokens == 0 && split.Ephemeral5mInputTokens == 0 &&
+		(name != ".input_tokens_details" || (!split.Has5m && !split.Has1h)) {
+		return body
+	}
 	writePath := path + name + ".cache_write_tokens_details"
 	original := body
 	for _, sub := range [...]struct {
-		field string
-		count int
+		field    string
+		count    int
+		reported bool
 	}{
-		{"ttl_5m_tokens", split.Ephemeral5mInputTokens}, {"ttl_1h_tokens", split.Ephemeral1hInputTokens},
+		{"ttl_5m_tokens", split.Ephemeral5mInputTokens, split.Has5m}, {"ttl_1h_tokens", split.Ephemeral1hInputTokens, split.Has1h},
 	} {
 		key := writePath + "." + sub.field
 		if existing := ojson.GetBytes(body, key); existing.Exists() {
@@ -205,7 +219,7 @@ func addKimiOpenAIWriteBreakdown(body []byte, path string, usage *dto.Usage, spl
 			if err != nil || int(n) != sub.count {
 				return original
 			}
-		} else if sub.count > 0 {
+		} else if sub.count > 0 || name == ".input_tokens_details" && sub.reported {
 			updated, err := ojson.SetBytes(body, key, sub.count)
 			if err != nil {
 				return original

@@ -442,9 +442,9 @@ func TestKimiCacheProtocolMatrix(t *testing.T) {
 							}
 							for key, want := range map[string]string{"ttl_5m_tokens": tc.want5m, "ttl_1h_tokens": tc.want1h} {
 								value := ojson.GetBytes(clientUsage, writeDetails+"."+key)
-								wantPositive := want != "" && want != "0"
-								require.Equal(t, wantPositive, value.Exists(), string(clientUsage))
-								if wantPositive {
+								wantPresent := want != "" && (want != "0" || upstreamResponses && format == types.RelayFormatOpenAIResponses)
+								require.Equal(t, wantPresent, value.Exists(), string(clientUsage))
+								if wantPresent {
 									require.Equal(t, want, value.Raw, string(clientUsage))
 								}
 							}
@@ -493,6 +493,47 @@ func TestKimiOpenAIWriteBreakdownPreservesConflicts(t *testing.T) {
 	require.NotContains(t, string(zero), "ttl_1h_tokens")
 	if total, measured := kimiCacheWriteTotal([]byte(`{"usage":{"cache_write_tokens":50,"prompt_tokens_details":{"cache_write_tokens":0}}}`)); measured || total >= 0 {
 		t.Fatalf("conflicting aggregate aliases must stay unknown, got total=%d measured=%v", total, measured)
+	}
+}
+
+func TestKimiResponsesTerminalWriteMeasurements(t *testing.T) {
+	t.Setenv("KIMI_STREAM_USAGE_HEADER_CHANNELS", "11")
+	oldTimeout := constant.StreamingTimeout
+	constant.StreamingTimeout = 10
+	t.Cleanup(func() { constant.StreamingTimeout = oldTimeout })
+	for _, tc := range []struct{ name, initial, header5, header1, want5, want1 string }{
+		{"headers only", "", "6656", "0", "6656", "0"},
+		{"earlier usage", `,"cache_write_tokens":6656,"cache_write_tokens_details":{"ttl_5m_tokens":0,"ttl_1h_tokens":6656}`, "", "", "0", "6656"},
+		{"unreported", "", "", "", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			usage := `{"input_tokens":6800,"output_tokens":1,"total_tokens":6801,"input_tokens_details":{"cached_tokens":0%s}}`
+			event := func(kind, fields string) string {
+				return "data: " + fmt.Sprintf(`{"type":"response.%s","response":{"id":"resp-one","status":"%s","usage":%s}}`, kind, kind, fmt.Sprintf(usage, fields)) + "\n\n"
+			}
+			c, w, resp, info := newResponsesChatTestContext(t, event("in_progress", tc.initial)+event("completed", "")+"data: [DONE]\n\n", true)
+			info.ChannelType, info.ChannelId, info.UpstreamModelName = constant.ChannelTypeNewAPI, 11, "kimi-k3.1-pro"
+			info.RelayMode, info.RelayFormat = relayconstant.RelayModeResponses, types.RelayFormatOpenAIResponses
+			if tc.header5 != "" {
+				resp.Header.Set(mshCacheWrite5m, tc.header5)
+				resp.Header.Set(mshCacheWrite1h, tc.header1)
+			}
+			_, err := OaiResponsesStreamHandler(c, info, resp)
+			require.Nil(t, err)
+			require.Equal(t, tc.want5, w.Result().Header.Get(mshCacheWrite5m))
+			require.Equal(t, tc.want1, w.Result().Header.Get(mshCacheWrite1h))
+			found := false
+			for line := range strings.SplitSeq(w.Body.String(), "\n") {
+				raw := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
+				if ojson.Get(raw, "type").String() == "response.completed" {
+					found = true
+					const p = "response.usage.input_tokens_details.cache_write_tokens_details."
+					require.Equal(t, tc.want5, ojson.Get(raw, p+"ttl_5m_tokens").Raw)
+					require.Equal(t, tc.want1, ojson.Get(raw, p+"ttl_1h_tokens").Raw)
+				}
+			}
+			require.True(t, found)
+		})
 	}
 }
 

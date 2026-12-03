@@ -5,9 +5,11 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/MoeForge/moego/ojson"
+	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/relay/channel"
 	"github.com/QuantumNous/new-api/relay/channel/claude"
@@ -71,6 +73,34 @@ func (a *Adaptor) ConvertOpenAIRequest(c *gin.Context, info *relaycommon.RelayIn
 	}
 	if err := openai.NormalizeKimiRequest(info, request); err != nil {
 		return nil, err
+	}
+	if info.IsKimiStructuredRequestChannel() && info.RelayFormat == types.RelayFormatOpenAI {
+		// This proxy only exposes top-level tools to the next generation.
+		// Keep the caller's message history intact for retries and accounting.
+		var outbound *dto.GeneralOpenAIRequest
+		for i, message := range request.Messages {
+			if len(message.Tools) == 0 {
+				continue
+			}
+			var tools []dto.ToolCallRequest
+			if err := common.Unmarshal(message.Tools, &tools); err != nil {
+				return nil, err
+			}
+			if len(tools) == 0 {
+				continue
+			}
+			if outbound == nil {
+				converted := *request
+				converted.Tools = slices.Clone(request.Tools)
+				converted.Messages = slices.Clone(request.Messages)
+				outbound = &converted
+			}
+			outbound.Tools = append(outbound.Tools, tools...)
+			outbound.Messages[i].Tools = nil
+		}
+		if outbound != nil {
+			return outbound, nil
+		}
 	}
 	return request, nil
 }

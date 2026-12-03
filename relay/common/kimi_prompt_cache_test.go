@@ -3,10 +3,34 @@ package common
 import (
 	"testing"
 
+	"github.com/MoeForge/moego/ojson"
 	"github.com/QuantumNous/new-api/constant"
 	relayconstant "github.com/QuantumNous/new-api/relay/constant"
 	"github.com/QuantumNous/new-api/relaykit/types"
 )
+
+func TestKimiMessagesAutomaticCacheBreakpoint(t *testing.T) {
+	t.Setenv("KIMI_STRUCTURED_REQUEST_CHANNELS", "11")
+	info := &RelayInfo{ChannelMeta: &ChannelMeta{ChannelType: constant.ChannelTypeSub2API, ChannelId: 11, UpstreamModelName: "kimi-k3.1-pro"}, RelayFormat: types.RelayFormatClaude}
+	for _, ttl := range []string{"5m", "1h"} {
+		body := []byte(`{"cache_control":{"type":"ephemeral","ttl":"` + ttl + `"},"messages":[{"role":"user","content":[{"type":"text","text":"x"},{"type":"text","text":"question","extra":"preserved"}]}]}`)
+		out, err := info.MaterializeKimiMessagesCacheControl(body)
+		if err != nil || ojson.GetBytes(out, "cache_control").Exists() || ojson.GetBytes(out, "messages.0.content.0.cache_control").Exists() ||
+			ojson.GetBytes(out, "messages.0.content.1.cache_control.ttl").String() != ttl ||
+			ojson.GetBytes(out, "messages.0.content.1.extra").String() != "preserved" {
+			t.Fatalf("wrong outbound breakpoint %s: %s, %v", ttl, out, err)
+		}
+		info.ReadKimiPromptCacheBody(out)
+		if info.KimiMessagesCacheTTL != ttl {
+			t.Fatalf("outgoing TTL %q, want %q", info.KimiMessagesCacheTTL, ttl)
+		}
+	}
+	const conflict = `{"cache_control":{"type":"ephemeral","ttl":"1h"},"messages":[{"content":[{"type":"text","text":"x","cache_control":{"type":"ephemeral","ttl":"5m"}}]}]}`
+	out, err := info.MaterializeKimiMessagesCacheControl([]byte(conflict))
+	if err != nil || string(out) != conflict {
+		t.Fatalf("existing explicit control changed: %s, %v", out, err)
+	}
+}
 
 func TestKimiPromptCacheMultiProtocolChannels(t *testing.T) {
 	for _, channel := range []int{constant.ChannelTypeSub2API, constant.ChannelTypeNewAPI, constant.ChannelTypeMoonshot} {
