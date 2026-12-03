@@ -56,6 +56,13 @@ func normalizeKimiThinking(info *relaycommon.RelayInfo, request *dto.GeneralOpen
 		}
 	}
 	typeValue := "enabled"
+	effort := request.ReasoningEffort
+	if effort == "none" {
+		if _, nativeEffort := thinking["effort"]; !nativeEffort {
+			typeValue = "disabled"
+		}
+		effort = ""
+	}
 	if raw, exists := thinking["type"]; exists {
 		if err := common.Unmarshal(raw, &typeValue); err != nil || (typeValue != "enabled" && typeValue != "disabled") {
 			return fmt.Errorf("thinking.type must be enabled or disabled")
@@ -79,7 +86,6 @@ func normalizeKimiThinking(info *relaycommon.RelayInfo, request *dto.GeneralOpen
 		} else {
 			thinking["keep"] = json.RawMessage(`"all"`)
 		}
-		effort := request.ReasoningEffort
 		if raw, exists := thinking["effort"]; exists {
 			if err := common.Unmarshal(raw, &effort); err != nil {
 				return fmt.Errorf("thinking.effort must be low, high, or max")

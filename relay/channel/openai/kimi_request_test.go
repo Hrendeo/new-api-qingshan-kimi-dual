@@ -22,6 +22,11 @@ func TestKimiThinkingRequestNormalization(t *testing.T) {
 	}{
 		{name: "default", body: `{}`, want: `{"type":"enabled","keep":"all","effort":"max"}`, effort: "max"},
 		{name: "compatibility effort", body: `{"reasoning_effort":"high"}`, want: `{"type":"enabled","keep":"all","effort":"high"}`, effort: "high"},
+		{name: "compatibility none", body: `{"reasoning_effort":"none"}`, want: `{"type":"disabled"}`, effort: "none"},
+		{name: "compatibility none ignores keep", body: `{"reasoning_effort":"none","thinking":{"keep":"all"}}`, want: `{"type":"disabled"}`, effort: "none"},
+		{name: "native enabled wins over none", body: `{"reasoning_effort":"none","thinking":{"type":"enabled"}}`, want: `{"type":"enabled","keep":"all","effort":"max"}`, effort: "max"},
+		{name: "native effort wins over none", body: `{"reasoning_effort":"none","thinking":{"effort":"low"}}`, want: `{"type":"enabled","keep":"all","effort":"low"}`, effort: "low"},
+		{name: "native disabled wins over high", body: `{"reasoning_effort":"high","thinking":{"type":"disabled","effort":"invalid","keep":"none"}}`, want: `{"type":"disabled"}`, effort: "none"},
 		{name: "native effort wins", body: `{"reasoning_effort":"high","thinking":{"effort":"low"}}`, want: `{"type":"enabled","keep":"all","effort":"low"}`, effort: "low"},
 		{name: "interleaved", body: `{"thinking":{"type":"enabled","keep":"interleaved","effort":"high"}}`, want: `{"type":"enabled","effort":"high"}`, effort: "high"},
 		{name: "disabled ignores controls", body: `{"thinking":{"type":"disabled","keep":"none","effort":"high"}}`, want: `{"type":"disabled"}`, effort: "none"},
