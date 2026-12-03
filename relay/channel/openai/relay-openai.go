@@ -183,7 +183,8 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 		hasCached := validKimiUsageHeader(resp.Header, kimiCachedUsageHeader)
 		// Headers are committed on the first SSE write. A channel promising
 		// measured initial headers must wait even when cache options are omitted.
-		if !(hasPrompt && hasCached) && (requireMeasuredHeaders || (!info.KimiCacheOptionsOmitted && info.ShouldIncludeUsage)) {
+		waitForWriteSplit := requireMeasuredHeaders && info.PromptCacheRequestedTTL != ""
+		if waitForWriteSplit || (!(hasPrompt && hasCached) && (requireMeasuredHeaders || (!info.KimiCacheOptionsOmitted && info.ShouldIncludeUsage))) {
 			usageBuffer = helper.NewKimiUsageBufferWriter(clientWriter)
 			c.Writer = usageBuffer
 			defer func() { c.Writer = clientWriter }()
@@ -363,9 +364,9 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 	}
 	if kimiStream != nil && containStreamUsage {
 		body := common.StringToByteSlice(usageFrame)
-		if total, known := kimiCacheWriteTotal(body); known && total > 0 {
+		if total, known := kimiCacheWriteTotal(body); known {
 			headers := &http.Response{Header: make(http.Header)}
-			kimiCacheResponseHeaders(headers, usage, info.PromptCacheRequestedTTL, true, body)
+			kimiCacheResponseHeaders(headers, usage, info.PromptCacheRequestedTTL, total > 0, body)
 			for _, name := range []string{mshCacheWrite5m, mshCacheWrite1h, "X-Prompt-Cache-Requested-TTL"} {
 				if value := headers.Header.Get(name); value != "" {
 					if clientWriter.Written() {

@@ -117,10 +117,8 @@ func normalizeKimiCacheWriteSplit(usage *dto.Usage, header http.Header, rawBody 
 	if measured && total == 0 {
 		bodySplit, hasSplit := usage.ReportedCacheCreation()
 		clearKimiCacheCreation(usage)
-		hits, known := kimiCacheReadTotal(rawBody)
-		if !known || hits <= 0 {
-			return nil, false
-		}
+		// A measured zero total bounds both nonnegative write tiers to zero,
+		// independently of whether the provider reported a read or a miss.
 		if kimiBodyHasCacheCreationSplit(rawBody) || ojson.GetBytes(rawBody, "usage.billing_usage").Exists() {
 			if !hasSplit || bodySplit.Ephemeral5mInputTokens != 0 || bodySplit.Ephemeral1hInputTokens != 0 {
 				return nil, false

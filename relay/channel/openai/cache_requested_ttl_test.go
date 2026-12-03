@@ -44,6 +44,8 @@ func TestKimiChatStreamWriteTTLOnCandidateAndSummary(t *testing.T) {
 			if tc.upstream1h != "" {
 				upstream.Header.Set(mshCacheWrite1h, tc.upstream1h)
 			}
+			upstream.Header.Set(kimiPromptUsageHeader, "493")
+			upstream.Header.Set(kimiCachedUsageHeader, "0")
 			usage, relayErr := OaiStreamHandler(c, info, upstream)
 			require.Nil(t, relayErr)
 			require.Equal(t, 384, usage.PromptTokensDetails.CacheCreationTokensTotal())
@@ -167,9 +169,9 @@ func TestKimiCacheMeasurementsInResponses(t *testing.T) {
 		{"inconsistent header", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"prompt_tokens_details":{"cache_write_tokens":50}}`, "60", 0, false, false},
 		{"aggregate only", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"cache_creation_input_tokens":50}`, "", 50, true, false},
 		{"aggregate only explicit five minute request", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"cache_creation_input_tokens":50}`, "", 0, true, false},
-		{"aggregate zero", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"cache_creation_input_tokens":0}`, "", 0, false, false},
-		{"aggregate zero and zero header", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"cache_creation_input_tokens":0}`, "0", 0, false, false},
-		{"nested aggregate zero", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"prompt_tokens_details":{"cache_write_tokens":0}}`, "", 0, false, false},
+		{"aggregate zero", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"cache_creation_input_tokens":0}`, "", 0, true, false},
+		{"aggregate zero and zero header", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"cache_creation_input_tokens":0}`, "0", 0, true, false},
+		{"nested aggregate zero", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"prompt_tokens_details":{"cache_write_tokens":0}}`, "", 0, true, false},
 		{"hit zero write", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"prompt_tokens_details":{"cached_tokens":10,"cache_write_tokens":0}}`, "", 0, true, true},
 		{"hit explicit zero split", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"prompt_tokens_details":{"cached_tokens":10,"cache_write_tokens":0},"cache_creation":{"ephemeral_1h_input_tokens":0}}`, "", 0, true, true},
 		{"hit contradictory body", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"prompt_tokens_details":{"cached_tokens":10,"cache_write_tokens":0},"cache_creation":{"ephemeral_1h_input_tokens":5}}`, "", 0, false, true},
@@ -341,7 +343,7 @@ func TestKimiCacheProtocolMatrix(t *testing.T) {
 		{"aggregate only", 256, "", "", "0", "256"},
 		{"top aggregate only", 256, `,"cache_creation_input_tokens":256`, "", "0", "256"},
 		{"explicit five minute", 256, `,"cache_creation":{"ephemeral_5m_input_tokens":256}`, "", "256", "0"},
-		{"aggregate zero", 0, "", "", "", ""},
+		{"aggregate zero", 0, "", "", "0", "0"},
 		{"partial one hour", 256, `,"cache_creation":{"ephemeral_1h_input_tokens":100}`, "", "", "100"},
 		{"explicit zero", 256, `,"cache_creation":{"ephemeral_1h_input_tokens":0}`, "", "", "0"},
 		{"explicit pair", 256, `,"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":256}`, "", "0", "256"},

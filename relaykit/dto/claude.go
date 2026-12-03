@@ -664,6 +664,9 @@ func (c *ClaudeResponse) GetClaudeError() *types.ClaudeError {
 		if errMsg, ok := err["message"].(string); ok {
 			claudeErr.Message = errMsg
 		}
+		if param, ok := err["param"].(string); ok {
+			claudeErr.Param = param
+		}
 		return claudeErr
 	case string:
 		// 处理简单字符串错误

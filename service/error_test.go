@@ -136,6 +136,19 @@ func TestRelayErrorHandlerPreservesRejectedParameter(t *testing.T) {
 	require.Equal(t, "invalid_parameter", upstream.Code)
 }
 
+func TestMessagesCacheValidationErrorsSurviveRelay(t *testing.T) {
+	for _, param := range []string{"cache_control.type", "cache_control.ttl"} {
+		body := `{"type":"error","error":{"type":"invalid_request_error","param":"` + param + `","message":"invalid cache control"}}`
+		response := &http.Response{StatusCode: http.StatusBadRequest, Body: io.NopCloser(strings.NewReader(body))}
+		apiError := RelayErrorHandler(context.Background(), response, false)
+		require.NotNil(t, apiError)
+		result := apiError.ToClaudeError()
+		require.Equal(t, "invalid_request_error", result.Type)
+		require.Equal(t, param, result.Param)
+		require.Equal(t, "invalid cache control", result.Message)
+	}
+}
+
 func TestRelayErrorHandlerKeepsInvalidJSONBodyInDebugLog(t *testing.T) {
 	withDebugEnabled(t, true)
 
