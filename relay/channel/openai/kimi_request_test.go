@@ -2,6 +2,7 @@ package openai
 
 import (
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/QuantumNous/new-api/common"
@@ -103,6 +104,53 @@ func TestKimiRejectsMalformedFormatAndToolHistory(t *testing.T) {
 		require.NoError(t, common.Unmarshal([]byte(tc.body), &request))
 		info := &relaycommon.RelayInfo{ChannelMeta: &relaycommon.ChannelMeta{ChannelType: constant.ChannelTypeOpenAI, UpstreamModelName: "kimi-k3.1-pro"}, RelayFormat: types.RelayFormatOpenAI}
 		require.ErrorContains(t, NormalizeKimiRequest(info, &request), tc.want)
+	}
+}
+
+func TestKimiChatToolValidation(t *testing.T) {
+	const fn = `{"type":"function","function":{"name":"lookup","strict":false,"parameters":{"type":"object","properties":{"b":{"type":"string"},"a":{"type":"number"}}}}}`
+	const tools = `[` + fn + `]`
+	const dynamic = `{"role":"system","content":"","tools":` + tools + `}`
+	const global = `"tools":` + tools
+	for _, tc := range []struct{ name, body, want string }{
+		{"missing tools", `{"tool_choice":"required"}`, "at least one tool"},
+		{"empty tools", `{"tools":[],"tool_choice":"required"}`, "at least one tool"},
+		{"bogus choice", `{"tool_choice":"bogus"}`, "tool_choice"},
+		{"user", `{"messages":[` + strings.Replace(dynamic, "system", "user", 1) + `]}`, "system message"},
+		{"assistant", `{"messages":[` + strings.Replace(dynamic, "system", "assistant", 1) + `]}`, "system message"},
+		{"nonempty text", `{"messages":[` + strings.Replace(dynamic, `"content":""`, `"content":"text"`, 1) + `]}`, "content must be empty"},
+		{"nonempty blocks", `{"messages":[` + strings.Replace(dynamic, `"content":""`, `"content":[{"type":"text","text":"text"}]`, 1) + `]}`, "content must be empty"},
+		{"missing type", `{"messages":[` + strings.Replace(dynamic, `"type":"function",`, "", 1) + `]}`, "type function"},
+		{"missing function", `{"messages":[{"role":"system","tools":[{"type":"function"}]}]}`, "function.name"},
+		{"mixed types", `{"messages":[{"role":"system","tools":[` + fn + `,{"type":"bogus"}]}]}`, "messages[0].tools[1]"},
+		{"duplicate within message", `{"messages":[{"role":"system","tools":[` + fn + `,` + fn + `]}]}`, "duplicate dynamic tool name"},
+		{"duplicate with global", `{` + global + `,"messages":[` + dynamic + `]}`, "duplicate dynamic tool name"},
+		{"dynamic only required", `{"messages":[` + dynamic + `],"tool_choice":"required"}`, ""},
+		{"disjoint global", `{` + strings.Replace(global, "lookup", "global", 1) + `,"messages":[` + dynamic + `],"tool_choice":"required"}`, ""},
+		{"named selector", `{` + global + `,"tool_choice":{"type":"function","function":{"name":"lookup"}}}`, ""},
+		{"allowed selector", `{` + global + `,"tool_choice":{"type":"allowed_tools","allowed_tools":{"mode":"required","tools":[{"type":"function","function":{"name":"lookup"}}]}}}`, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var request dto.GeneralOpenAIRequest
+			require.NoError(t, common.Unmarshal([]byte(tc.body), &request))
+			info := &relaycommon.RelayInfo{ChannelMeta: &relaycommon.ChannelMeta{ChannelType: constant.ChannelTypeOpenAI, UpstreamModelName: "kimi-k3.1-pro"}, RelayFormat: types.RelayFormatOpenAI}
+			err := NormalizeKimiRequest(info, &request)
+			if tc.want != "" {
+				require.ErrorContains(t, err, tc.want)
+				require.True(t, kitreasoning.IsClientError(err))
+				return
+			}
+			require.NoError(t, err)
+			if len(request.Messages) > 0 {
+				require.Equal(t, tools, string(request.Messages[0].Tools))
+			}
+		})
+	}
+	for _, name := range []string{"", "1bad", "bad@name", strings.Repeat("a", 257)} {
+		var request dto.GeneralOpenAIRequest
+		body := `{"messages":[` + strings.Replace(dynamic, "lookup", name, 1) + `]}`
+		require.NoError(t, common.Unmarshal([]byte(body), &request))
+		require.ErrorContains(t, validateKimiChatTools(&request, true), "function.name")
 	}
 }
 

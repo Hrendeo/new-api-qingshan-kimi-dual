@@ -52,3 +52,32 @@ func TestKimiMessagesPreservesTopLevelCacheControl(t *testing.T) {
 		}
 	}
 }
+
+func TestKimiMessagesStructuredCacheAcceptsStringContent(t *testing.T) {
+	t.Setenv("KIMI_STRUCTURED_REQUEST_CHANNELS", "11")
+	for _, tc := range []struct {
+		name, control, system, user string
+		channel                     int
+	}{
+		{"cache shorthand", `{"type":"ephemeral","ttl":"1h"}`, `[{"type":"text","text":"sys"}]`, `[{"type":"text","text":"user"}]`, 11},
+		{"uncached shorthand", "", `"sys"`, `"user"`, 11},
+		{"other channel", `{"type":"ephemeral"}`, `"sys"`, `"user"`, 12},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			const blocks = `[{"type":"text","text":"kept","cache_control":{"type":"ephemeral","ttl":"5m"}}]`
+			request := &dto.ClaudeRequest{Model: "kimi-k3.1-pro", System: "sys", CacheControl: json.RawMessage(tc.control),
+				Messages: []dto.ClaudeMessage{{Role: "user", Content: "user"}, {Role: "assistant", Content: json.RawMessage(blocks)}}}
+			info := &relaycommon.RelayInfo{ChannelMeta: &relaycommon.ChannelMeta{ChannelId: tc.channel, ChannelType: constant.ChannelTypeSub2API, UpstreamModelName: request.Model}, RelayFormat: types.RelayFormatClaude}
+			_, err := (&Adaptor{}).ConvertClaudeRequest(nil, info, request)
+			require.NoError(t, err)
+			system, err := json.Marshal(request.System)
+			require.NoError(t, err)
+			require.JSONEq(t, tc.system, string(system))
+			user, err := json.Marshal(request.Messages[0].Content)
+			require.NoError(t, err)
+			require.JSONEq(t, tc.user, string(user))
+			require.Equal(t, tc.control, string(request.CacheControl))
+			require.Equal(t, json.RawMessage(blocks), request.Messages[1].Content)
+		})
+	}
+}

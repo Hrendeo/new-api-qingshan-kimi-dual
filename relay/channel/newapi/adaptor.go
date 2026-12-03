@@ -99,7 +99,23 @@ func (a *Adaptor) ConvertClaudeRequest(c *gin.Context, info *relaycommon.RelayIn
 	if request == nil {
 		return nil, errors.New("request is nil")
 	}
+	// The configured Kimi processor applies automatic cache breakpoints to
+	// text blocks. Messages permits equivalent string shorthand for text.
+	if info.IsKimiStructuredRequestChannel() && len(request.CacheControl) > 0 {
+		request.System = kimiCacheTextBlock(request.System)
+		for i := range request.Messages {
+			request.Messages[i].Content = kimiCacheTextBlock(request.Messages[i].Content)
+		}
+	}
 	return a.claudeAdaptor.ConvertClaudeRequest(c, info, request)
+}
+
+func kimiCacheTextBlock(content any) any {
+	text, ok := content.(string)
+	if !ok || text == "" {
+		return content
+	}
+	return []dto.ClaudeMediaMessage{{Type: "text", Text: &text}}
 }
 
 func (a *Adaptor) ConvertGeminiRequest(c *gin.Context, info *relaycommon.RelayInfo, request *dto.GeminiChatRequest) (any, error) {

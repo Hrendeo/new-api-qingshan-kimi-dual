@@ -3,6 +3,7 @@ package openai
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
 
 	"github.com/QuantumNous/new-api/common"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
@@ -27,27 +28,80 @@ func NormalizeKimiRequest(info *relaycommon.RelayInfo, request *dto.GeneralOpenA
 			return kitreasoning.AsClientError(fmt.Errorf("response_format.type must be text, json_object, or json_schema"))
 		}
 	}
+	if err := validateKimiChatTools(request, info.RelayFormat == types.RelayFormatOpenAI); err != nil {
+		return kitreasoning.AsClientError(err)
+	}
+	return kitreasoning.AsClientError(normalizeKimiThinking(info, request))
+}
+
+var kimiFunctionName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_-]{0,255}$`)
+
+func validateKimiChatTools(request *dto.GeneralOpenAIRequest, chat bool) error {
 	declared := make(map[string]struct{})
+	if chat {
+		for _, tool := range request.Tools {
+			if tool.Type == "function" {
+				declared[tool.Function.Name] = struct{}{}
+			}
+		}
+	}
 	for i, message := range request.Messages {
 		if message.Role == "tool" && message.ToolCallId == "" {
-			return kitreasoning.AsClientError(fmt.Errorf("messages[%d].tool_call_id is required for a tool message", i))
+			return fmt.Errorf("messages[%d].tool_call_id is required for a tool message", i)
 		}
 		if len(message.Tools) == 0 {
 			continue
 		}
 		var tools []dto.ToolCallRequest
 		if err := common.Unmarshal(message.Tools, &tools); err != nil {
-			return kitreasoning.AsClientError(fmt.Errorf("messages[%d].tools must be an array of tool definitions", i))
+			return fmt.Errorf("messages[%d].tools must be an array of tool definitions", i)
 		}
-		for _, tool := range tools {
+		if chat && tools != nil {
+			if message.Role != "system" {
+				return fmt.Errorf("messages[%d].tools is only supported on a system message", i)
+			}
+			if !emptyKimiToolMessageContent(message.Content) {
+				return fmt.Errorf("messages[%d].content must be empty when declaring dynamic tools", i)
+			}
+		}
+		for j, tool := range tools {
 			name := tool.Function.Name
+			if chat && (tool.Type != "function" || !kimiFunctionName.MatchString(name)) {
+				return fmt.Errorf("messages[%d].tools[%d] must have type function and a valid function.name", i, j)
+			}
 			if _, exists := declared[name]; name != "" && exists {
-				return kitreasoning.AsClientError(fmt.Errorf("messages[%d].tools contains duplicate dynamic tool name %q", i, name))
+				return fmt.Errorf("messages[%d].tools contains duplicate dynamic tool name %q", i, name)
 			}
 			declared[name] = struct{}{}
 		}
 	}
-	return kitreasoning.AsClientError(normalizeKimiThinking(info, request))
+	if choice, ok := request.ToolChoice.(string); chat && ok {
+		switch choice {
+		case "auto", "none":
+		case "required":
+			if len(declared) == 0 && len(request.Tools) == 0 {
+				return fmt.Errorf("tool_choice required needs at least one tool")
+			}
+		default:
+			return fmt.Errorf("tool_choice must be auto, none, required, or a tool selector object")
+		}
+	}
+	return nil
+}
+
+func emptyKimiToolMessageContent(content any) bool {
+	switch value := content.(type) {
+	case nil:
+		return true
+	case string:
+		return value == ""
+	case []any:
+		return len(value) == 0
+	case []dto.MediaContent:
+		return len(value) == 0
+	default:
+		return false
+	}
 }
 
 func normalizeKimiThinking(info *relaycommon.RelayInfo, request *dto.GeneralOpenAIRequest) error {

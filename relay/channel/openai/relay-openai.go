@@ -7,6 +7,7 @@ import (
 	"io"
 	"maps"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -496,9 +497,13 @@ func (s *kimiChatStream) filterStopContent(index int, content string, terminal b
 	return string(runes[:safeRunes]), false
 }
 
-func sendKimiBoundary(c *gin.Context, info *relaycommon.RelayInfo, frame map[string]json.RawMessage, index int, delta any) error {
+func sendKimiBoundary(c *gin.Context, info *relaycommon.RelayInfo, frame map[string]json.RawMessage, index int, delta any, fields map[string]json.RawMessage) error {
 	boundary := maps.Clone(frame)
-	choices, err := common.Marshal([]any{map[string]any{"index": index, "delta": delta, "finish_reason": nil}})
+	choice := map[string]any{"index": index, "delta": delta, "finish_reason": nil}
+	for key, raw := range fields {
+		choice[key] = raw
+	}
+	choices, err := common.Marshal([]any{choice})
 	if err != nil {
 		return err
 	}
@@ -621,6 +626,19 @@ func (s *kimiChatStream) forward(c *gin.Context, info *relaycommon.RelayInfo, da
 				delete(delta, key)
 			}
 		}
+		if !seen {
+			// The upstream may combine the role with its first content or tool delta.
+			delete(delta, "role")
+			if string(delta["content"]) == "null" || string(delta["content"]) == `""` {
+				delete(delta, "content")
+			}
+			if len(delta) == 0 && (reason == nil || *reason == "") {
+				delta["role"] = json.RawMessage(`"assistant"`)
+				delta["content"] = json.RawMessage(`""`)
+			} else if err := sendKimiBoundary(c, info, frame, index, map[string]string{"role": "assistant", "content": ""}, nil); err != nil {
+				return err
+			}
+		}
 		if s.toolChoices == nil {
 			s.toolChoices = make(map[int]bool)
 		}
@@ -636,29 +654,73 @@ func (s *kimiChatStream) forward(c *gin.Context, info *relaycommon.RelayInfo, da
 			s.reasoning = make(map[int]bool)
 		}
 		var reasoning string
-		_ = common.Unmarshal(delta["reasoning_content"], &reasoning)
-		_ = common.Unmarshal(delta["content"], &content)
+		if raw := delta["reasoning_content"]; len(raw) > 0 {
+			if err := common.Unmarshal(raw, &reasoning); err != nil {
+				return err
+			}
+		}
+		content = filteredContent
+		hasTools := len(delta["tool_calls"]) > 0
+		terminalDelta := reason != nil && *reason != ""
+		splitReasoning := reasoning != "" && (content != "" || hasTools || terminalDelta)
+		splitContent := content != "" && hasTools
+		var splitAnnotations *kimiSplitAnnotations
+		sendIncrement := func(field string, value json.RawMessage) error {
+			if splitAnnotations == nil {
+				splitAnnotations = takeKimiSplitAnnotations(choice)
+			}
+			part := map[string]json.RawMessage{field: value}
+			fields := make(map[string]json.RawMessage)
+			if err := s.annotateSplitIncrement(fields, part, index, splitAnnotations); err != nil {
+				return err
+			}
+			return sendKimiBoundary(c, info, frame, index, part, fields)
+		}
+		if splitReasoning {
+			if err := sendIncrement("reasoning_content", delta["reasoning_content"]); err != nil {
+				return err
+			}
+			delete(delta, "reasoning_content")
+			reasoning = ""
+			s.reasoning[index] = true
+		}
 		if reasoning != "" {
 			s.reasoning[index] = true
-		} else if s.reasoning[index] && (content != "" || len(delta["tool_calls"]) > 0 || (reason != nil && *reason != "")) {
-			if err := sendKimiBoundary(c, info, frame, index, map[string]string{"reasoning_content": ""}); err != nil {
+		} else if s.reasoning[index] && (content != "" || hasTools || terminalDelta) {
+			if err := sendKimiBoundary(c, info, frame, index, map[string]string{"reasoning_content": ""}, nil); err != nil {
 				return err
 			}
 			delete(delta, "reasoning_content")
 			s.reasoning[index] = false
+		} else if content != "" || hasTools {
+			delete(delta, "reasoning_content")
 		} else if string(delta["reasoning_content"]) == `""` {
 			s.reasoning[index] = false
+		}
+		if splitContent {
+			if err := sendIncrement("content", delta["content"]); err != nil {
+				return err
+			}
+			delete(delta, "content")
 		}
 		openings, err := kimiToolOpenings(delta)
 		if err != nil {
 			return err
 		}
 		if len(openings) > 0 {
-			if err := sendKimiBoundary(c, info, frame, index, map[string]any{"tool_calls": openings}); err != nil {
+			raw, err := common.Marshal(openings)
+			if err != nil {
+				return err
+			}
+			if err := sendIncrement("tool_calls", raw); err != nil {
 				return err
 			}
 		}
-		if err := s.addInternalContent(choice, delta, index); err != nil {
+		if splitAnnotations != nil {
+			if err := s.annotateSplitIncrement(choice, delta, index, splitAnnotations); err != nil {
+				return err
+			}
+		} else if err := s.addInternalContent(choice, delta, index); err != nil {
 			return err
 		}
 		if seen && len(delta) == 0 && (reason == nil || *reason == "") && len(choice["internal_content"]) == 0 {
@@ -671,6 +733,7 @@ func (s *kimiChatStream) forward(c *gin.Context, info *relaycommon.RelayInfo, da
 		choice["delta"] = encodedDelta
 		if reason == nil || *reason == "" {
 			choice["finish_reason"] = json.RawMessage(`null`)
+			delete(choice, "usage")
 			live = append(live, choice)
 			continue
 		}
@@ -684,28 +747,30 @@ func (s *kimiChatStream) forward(c *gin.Context, info *relaycommon.RelayInfo, da
 			live = append(live, choice)
 		}
 	}
-	if len(finished) > 0 {
+	for _, choice := range finished {
 		terminalFrame := maps.Clone(frame)
-		encoded, err := common.Marshal(finished)
+		encoded, err := common.Marshal([]map[string]json.RawMessage{choice})
 		if err != nil {
 			return err
 		}
 		terminalFrame["choices"] = encoded
 		s.terminal = append(s.terminal, terminalFrame)
 	}
-	if len(live) == 0 {
-		return nil
+	for _, choice := range live {
+		encoded, err := common.Marshal([]map[string]json.RawMessage{choice})
+		if err != nil {
+			return err
+		}
+		frame["choices"] = encoded
+		encoded, err = common.Marshal(frame)
+		if err != nil {
+			return err
+		}
+		if err := sendChatStreamChunk(c, info, string(encoded), nil); err != nil {
+			return err
+		}
 	}
-	encoded, err := common.Marshal(live)
-	if err != nil {
-		return err
-	}
-	frame["choices"] = encoded
-	encoded, err = common.Marshal(frame)
-	if err != nil {
-		return err
-	}
-	return sendChatStreamChunk(c, info, string(encoded), nil)
+	return nil
 }
 
 var kimiReasoningFields = [...]string{"reasoning_content", "reasoning", "reasoning_details"}
@@ -716,7 +781,8 @@ func kimiInternalContentRequest(request dto.Request) (bool, string) {
 		return false, ""
 	}
 	include := chatRequest.StreamOptions != nil && chatRequest.StreamOptions.IncludeInternalContent != nil && *chatRequest.StreamOptions.IncludeInternalContent
-	if ojson.GetBytes(chatRequest.THINKING, "type").String() == "disabled" {
+	thinking := ojson.ParseBytes(chatRequest.THINKING)
+	if thinking.Get("type").String() == "disabled" || (!thinking.IsObject() && chatRequest.ReasoningEffort == "none") {
 		return include, "disabled"
 	}
 	return include, "enabled"
@@ -737,17 +803,115 @@ func kimiHideDisabledThinking(body []byte) ([]byte, error) {
 	return body, nil
 }
 
+type kimiTokenAnnotation struct {
+	TokenIDs []int     `json:"token_ids"`
+	Logprobs []float64 `json:"logprobs"`
+	Source   string    `json:"token_ids_source,omitempty"`
+}
+
+type kimiSplitAnnotations struct {
+	probs  map[string]json.RawMessage
+	tokens kimiTokenAnnotation
+}
+
+func takeKimiSplitAnnotations(choice map[string]json.RawMessage) *kimiSplitAnnotations {
+	var result kimiSplitAnnotations
+	_ = common.Unmarshal(choice["logprobs"], &result.probs)
+	delete(choice, "logprobs")
+	var entries []kimiTokenAnnotation
+	if err := common.Unmarshal(choice["internal_content"], &entries); err == nil {
+		for _, entry := range entries {
+			if len(entry.TokenIDs) != len(entry.Logprobs) {
+				result.tokens = kimiTokenAnnotation{}
+				break
+			}
+			result.tokens.TokenIDs = append(result.tokens.TokenIDs, entry.TokenIDs...)
+			result.tokens.Logprobs = append(result.tokens.Logprobs, entry.Logprobs...)
+		}
+	}
+	delete(choice, "internal_content")
+	return &result
+}
+
+func (s *kimiChatStream) annotateSplitIncrement(choice, delta map[string]json.RawMessage, index int, parts *kimiSplitAnnotations) error {
+	var probs map[string]json.RawMessage
+	for _, key := range []string{"content", "reasoning_content", "tool_calls"} {
+		if len(delta[key]) == 0 || string(delta[key]) == "null" || string(delta[key]) == `""` {
+			continue
+		}
+		if raw := parts.probs[key]; len(raw) > 0 {
+			if probs == nil {
+				probs = make(map[string]json.RawMessage)
+			}
+			probs[key] = raw
+			delete(parts.probs, key)
+		}
+	}
+	if len(probs) > 0 {
+		encoded, err := common.Marshal(probs)
+		if err != nil {
+			return err
+		}
+		choice["logprobs"] = encoded
+	}
+	if !s.includeInternalContent {
+		return nil
+	}
+	first := !s.internalPrefixSent[index]
+	if err := s.addInternalContent(choice, delta, index); err != nil {
+		return err
+	}
+	var generated []kimiTokenAnnotation
+	raw := choice["internal_content"]
+	if len(raw) == 0 || len(parts.tokens.TokenIDs) == 0 {
+		return nil
+	}
+	if err := common.Unmarshal(raw, &generated); err != nil {
+		return err
+	}
+	if len(generated) != 1 {
+		return nil
+	}
+	entry := &generated[0]
+	start := 0
+	if first {
+		prefix, err := kimiInternalPrefix(s.internalThinkingType)
+		if err != nil {
+			return err
+		}
+		if len(parts.tokens.TokenIDs) < len(prefix) || !slices.Equal(parts.tokens.TokenIDs[:len(prefix)], prefix) {
+			start = len(prefix)
+		}
+	}
+	ids := entry.TokenIDs[start:]
+	// A provider's sampled sequence can differ from re-tokenized text. Only
+	// associate native probabilities with a part whose token IDs align exactly.
+	if len(parts.tokens.TokenIDs) < len(ids) || !slices.Equal(ids, parts.tokens.TokenIDs[:len(ids)]) {
+		parts.tokens = kimiTokenAnnotation{}
+		return nil
+	}
+	copy(entry.Logprobs[start:], parts.tokens.Logprobs[:len(ids)])
+	parts.tokens.TokenIDs = parts.tokens.TokenIDs[len(ids):]
+	parts.tokens.Logprobs = parts.tokens.Logprobs[len(ids):]
+	encoded, err := common.Marshal(generated)
+	if err == nil {
+		choice["internal_content"] = encoded
+	}
+	return err
+}
+
 func (s *kimiChatStream) addInternalContent(choice, delta map[string]json.RawMessage, index int) error {
 	if !s.includeInternalContent {
 		return nil
 	}
-	if existing := strings.TrimSpace(string(choice["internal_content"])); existing != "" && existing != "null" && existing != "[]" {
-		return nil
-	}
-	var tokenIDs []int
 	if s.internalPrefixSent == nil {
 		s.internalPrefixSent = make(map[int]bool)
 	}
+	if existing := strings.TrimSpace(string(choice["internal_content"])); existing != "" && existing != "null" && existing != "[]" {
+		s.internalPrefixSent[index] = true
+		return nil
+	}
+	var tokenIDs []int
 	if !s.internalPrefixSent[index] {
 		prefix, err := kimiInternalPrefix(s.internalThinkingType)
 		if err != nil {
