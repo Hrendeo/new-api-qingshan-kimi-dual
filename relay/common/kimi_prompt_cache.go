@@ -38,7 +38,12 @@ func (info *RelayInfo) ReadKimiPromptCacheBody(body []byte) {
 	}
 	if info.RelayFormat == types.RelayFormatOpenAI && info.GetFinalRequestRelayFormat() == types.RelayFormatOpenAI {
 		// The caller sends these serialized bytes after plugins and parameter overrides.
-		switch effort := ojson.GetBytes(body, "thinking.effort").String(); effort {
+		thinking := ojson.GetBytes(body, "thinking")
+		effort := thinking.Get("effort").String()
+		if !thinking.Exists() && info.IsKimiStructuredRequestChannel() {
+			effort = ojson.GetBytes(body, "reasoning_effort").String()
+		}
+		switch effort {
 		case "low", "high", "max":
 			info.KimiOutboundEffort = effort
 		default:

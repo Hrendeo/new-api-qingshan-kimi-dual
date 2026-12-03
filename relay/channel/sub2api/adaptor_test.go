@@ -8,9 +8,56 @@ import (
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	relayconstant "github.com/QuantumNous/new-api/relay/constant"
 	"github.com/QuantumNous/new-api/relaykit/dto"
+	"github.com/QuantumNous/new-api/relaykit/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestKimiStructuredChatPreservesExplicitEffort(t *testing.T) {
+	t.Setenv("KIMI_STRUCTURED_REQUEST_CHANNELS", "11")
+	for _, effort := range []string{"none", "low", "high", "max"} {
+		t.Run(effort, func(t *testing.T) {
+			info := &relaycommon.RelayInfo{
+				ChannelMeta: &relaycommon.ChannelMeta{ChannelType: constant.ChannelTypeSub2API, ChannelId: 11, UpstreamModelName: "kimi-k3.1-pro"},
+				RelayFormat: types.RelayFormatOpenAI, RelayMode: relayconstant.RelayModeChatCompletions,
+			}
+			request := &dto.GeneralOpenAIRequest{Model: info.UpstreamModelName, ReasoningEffort: effort}
+			out, err := (&Adaptor{}).ConvertOpenAIRequest(nil, info, request)
+			require.NoError(t, err)
+			body, err := json.Marshal(out)
+			require.NoError(t, err)
+			var fields map[string]any
+			require.NoError(t, json.Unmarshal(body, &fields))
+			require.Equal(t, effort, fields["reasoning_effort"])
+			require.NotContains(t, fields, "thinking")
+			require.Equal(t, effort, info.ReasoningEffort)
+			info.ReadKimiPromptCacheBody(body)
+			if effort != "none" {
+				require.Equal(t, effort, info.KimiOutboundEffort)
+			}
+		})
+	}
+	for _, tc := range []struct {
+		id                           int
+		format                       types.RelayFormat
+		effort, thinking, wantEffort string
+	}{
+		{11, types.RelayFormatOpenAI, "", "", "max"},
+		{11, types.RelayFormatOpenAI, "high", `{"effort":"low"}`, "low"},
+		{12, types.RelayFormatOpenAI, "high", "", "high"},
+		{11, types.RelayFormatClaude, "high", "", "high"},
+	} {
+		info := &relaycommon.RelayInfo{
+			ChannelMeta: &relaycommon.ChannelMeta{ChannelType: constant.ChannelTypeSub2API, ChannelId: tc.id, UpstreamModelName: "kimi-k3.1-pro"},
+			RelayFormat: tc.format, RelayMode: relayconstant.RelayModeChatCompletions,
+		}
+		request := &dto.GeneralOpenAIRequest{Model: info.UpstreamModelName, ReasoningEffort: tc.effort, THINKING: json.RawMessage(tc.thinking)}
+		_, err := (&Adaptor{}).ConvertOpenAIRequest(nil, info, request)
+		require.NoError(t, err)
+		require.Empty(t, request.ReasoningEffort)
+		require.JSONEq(t, `{"type":"enabled","keep":"all","effort":"`+tc.wantEffort+`"}`, string(request.THINKING))
+	}
+}
 
 func TestGetRequestURLAlphaSearch(t *testing.T) {
 	adaptor := &Adaptor{}

@@ -6,8 +6,10 @@ import (
 
 	"github.com/QuantumNous/new-api/common"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
+	relayconstant "github.com/QuantumNous/new-api/relay/constant"
 	"github.com/QuantumNous/new-api/relaykit/dto"
 	kitreasoning "github.com/QuantumNous/new-api/relaykit/relayconvert/reasoning"
+	"github.com/QuantumNous/new-api/relaykit/types"
 )
 
 // NormalizeKimiRequest applies the same Kimi controls across native and proxy channels.
@@ -49,6 +51,16 @@ func NormalizeKimiRequest(info *relaycommon.RelayInfo, request *dto.GeneralOpenA
 }
 
 func normalizeKimiThinking(info *relaycommon.RelayInfo, request *dto.GeneralOpenAIRequest) error {
+	// The native Chat endpoint renders an explicit reasoning_effort differently
+	// from its thinking object, which changes the actual prompt token count.
+	if len(request.THINKING) == 0 && info.RelayFormat == types.RelayFormatOpenAI &&
+		info.RelayMode == relayconstant.RelayModeChatCompletions && info.IsKimiStructuredRequestChannel() {
+		switch request.ReasoningEffort {
+		case "none", "low", "high", "max":
+			info.SetReasoningEffort(request.ReasoningEffort)
+			return nil
+		}
+	}
 	thinking := make(map[string]json.RawMessage)
 	if len(request.THINKING) > 0 {
 		if err := common.Unmarshal(request.THINKING, &thinking); err != nil || thinking == nil {

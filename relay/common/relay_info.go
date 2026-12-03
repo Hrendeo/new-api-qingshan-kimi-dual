@@ -360,16 +360,10 @@ func (info *RelayInfo) InitChannelMeta(c *gin.Context) {
 	// The Kimi compatibility deployment requires request conversion for thinking,
 	// custom tools and bulk image inputs. Limit this override to configured proxy
 	// channels and the three native Kimi inference endpoints.
-	if channelMeta.ChannelSetting.PassThroughBodyEnabled && channelMeta.ChannelType == constant.ChannelTypeSub2API &&
-		channelMeta.UpstreamModelName == "kimi-k3.1-pro" && c.Request != nil && c.Request.URL != nil {
+	if channelMeta.ChannelSetting.PassThroughBodyEnabled && c.Request != nil && c.Request.URL != nil && info.IsKimiStructuredRequestChannel() {
 		switch c.Request.URL.Path {
 		case "/v1/chat/completions", "/v1/responses", "/v1/messages":
-			for id := range strings.SplitSeq(os.Getenv("KIMI_STRUCTURED_REQUEST_CHANNELS"), ",") {
-				if channelMeta.ChannelId > 0 && strings.TrimSpace(id) == strconv.Itoa(channelMeta.ChannelId) {
-					channelMeta.ChannelSetting.PassThroughBodyEnabled = false
-					break
-				}
-			}
+			channelMeta.ChannelSetting.PassThroughBodyEnabled = false
 		}
 	}
 
@@ -936,6 +930,20 @@ func (info *RelayInfo) GetChannelType() int {
 
 func (info *RelayInfo) GetIsStream() bool {
 	return info != nil && info.IsStream
+}
+
+func (info *RelayInfo) IsKimiStructuredRequestChannel() bool {
+	if info == nil || info.ChannelMeta == nil || info.ChannelType != constant.ChannelTypeSub2API ||
+		info.UpstreamModelName != "kimi-k3.1-pro" || info.ChannelId <= 0 {
+		return false
+	}
+	want := strconv.Itoa(info.ChannelId)
+	for id := range strings.SplitSeq(os.Getenv("KIMI_STRUCTURED_REQUEST_CHANNELS"), ",") {
+		if strings.TrimSpace(id) == want {
+			return true
+		}
+	}
+	return false
 }
 
 func (info *RelayInfo) GetReasoningEffort() string {
