@@ -181,7 +181,9 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 		allowCachedDefault = requireMeasuredHeaders && len(resp.Header.Values(kimiCachedUsageHeader)) == 0
 		hasPrompt := validKimiUsageHeader(resp.Header, kimiPromptUsageHeader)
 		hasCached := validKimiUsageHeader(resp.Header, kimiCachedUsageHeader)
-		if !(hasPrompt && hasCached) && (info.ShouldIncludeUsage || requireMeasuredHeaders) {
+		// Ordinary Chat streams request usage in the last SSE event. Waiting
+		// for that event here would delay every token until generation ends.
+		if !info.KimiCacheOptionsOmitted && !(hasPrompt && hasCached) && (info.ShouldIncludeUsage || requireMeasuredHeaders) {
 			usageBuffer = helper.NewKimiUsageBufferWriter(clientWriter)
 			c.Writer = usageBuffer
 			defer func() { c.Writer = clientWriter }()
@@ -318,7 +320,7 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 			usage, usageFrame, containStreamUsage = measured, frame, true
 		}
 	}
-	if usageBuffer != nil && !usageBuffer.Released() && allowCachedDefault && info.StreamStatus.EndReason == relaycommon.StreamEndReasonDone {
+	if allowCachedDefault && info.StreamStatus.EndReason == relaycommon.StreamEndReasonDone {
 		final := ojson.Get(lastRawStreamData, "usage")
 		choices := ojson.Get(lastRawStreamData, "choices")
 		if choices.IsArray() && len(choices.Array()) > 0 {
@@ -329,8 +331,12 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 			}
 		}
 		if final.IsObject() && kimiCanDefaultCachedTokens([]byte(`{"usage":`+final.Raw+`}`)) {
-			clientWriter.Header().Set(kimiCachedUsageHeader, "0")
-			clientWriter.Header().Set(kimiCachedSourceHeader, "protocol-default")
+			prefix := ""
+			if clientWriter.Written() {
+				prefix = http.TrailerPrefix
+			}
+			clientWriter.Header().Set(prefix+kimiCachedUsageHeader, "0")
+			clientWriter.Header().Set(prefix+kimiCachedSourceHeader, "protocol-default")
 			kimiStream.defaultCachedTokens = true
 		}
 	}

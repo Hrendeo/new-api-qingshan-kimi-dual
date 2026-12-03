@@ -1,6 +1,7 @@
 package openai
 
 import (
+	"bufio"
 	"fmt"
 	"github.com/MoeForge/moego/ojson"
 	"github.com/QuantumNous/new-api/relay/helper"
@@ -233,4 +234,50 @@ func TestKimiConfiguredStreamRejectsInterruptedResponseBeforeMeasurement(t *test
 	require.Empty(t, recorder.Body.String())
 	require.Empty(t, recorder.Header().Get(kimiPromptUsageHeader))
 	require.Empty(t, recorder.Header().Get(kimiCachedUsageHeader))
+}
+
+func TestKimiChatWithoutCacheOptionsStreamsBeforeUsage(t *testing.T) {
+	t.Setenv("KIMI_STREAM_USAGE_HEADER_CHANNELS", "11")
+	oldTimeout := constant.StreamingTimeout
+	constant.StreamingTimeout = 10
+	t.Cleanup(func() { constant.StreamingTimeout = oldTimeout })
+	_, _, upstream, info := newResponsesChatTestContext(t, "", true)
+	info.ChannelType, info.ChannelId, info.UpstreamModelName = constant.ChannelTypeNewAPI, 11, "kimi-k3.1-pro"
+	info.RelayMode = relayconstant.RelayModeChatCompletions
+	info.ReadKimiPromptCacheBody([]byte(`{"stream":true,"stream_options":{"include_usage":true}}`))
+	reader, producer := io.Pipe()
+	upstream.Body = reader
+	done := make(chan *types.NewAPIError, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c, _ := gin.CreateTestContext(w)
+		c.Request = r
+		_, err := OaiStreamHandler(c, info, upstream)
+		done <- err
+	}))
+	defer server.Close()
+	defer producer.Close()
+	go func() {
+		_, _ = io.WriteString(producer, "data: "+`{"choices":[{"index":0,"delta":{"content":"hello"}}]}`+"\n\n")
+	}()
+	client := server.Client()
+	client.Timeout = 5 * time.Second
+	resp, err := client.Get(server.URL)
+	require.NoError(t, err)
+	defer resp.Body.Close()
+	body := bufio.NewReader(resp.Body)
+	for {
+		line, err := body.ReadString('\n')
+		require.NoError(t, err)
+		if strings.Contains(line, `"content":"hello"`) {
+			break
+		}
+	}
+	_, err = io.WriteString(producer, "data: "+`{"choices":[],"usage":{"prompt_tokens":22,"completion_tokens":1,"total_tokens":23,"cached_tokens":7}}`+"\n\ndata: [DONE]\n\n")
+	require.NoError(t, err)
+	end, err := io.ReadAll(body)
+	require.NoError(t, err)
+	require.Contains(t, string(end), `"prompt_tokens":22`)
+	require.Contains(t, string(end), `"cached_tokens":7`)
+	require.Contains(t, string(end), "[DONE]")
+	require.Nil(t, <-done)
 }
