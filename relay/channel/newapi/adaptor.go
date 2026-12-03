@@ -80,6 +80,9 @@ func (a *Adaptor) ConvertOpenAIRequest(c *gin.Context, info *relaycommon.RelayIn
 		var outbound *dto.GeneralOpenAIRequest
 		for i, message := range request.Messages {
 			if len(message.Tools) == 0 {
+				if outbound != nil {
+					outbound.Messages = append(outbound.Messages, message)
+				}
 				continue
 			}
 			var tools []dto.ToolCallRequest
@@ -87,16 +90,25 @@ func (a *Adaptor) ConvertOpenAIRequest(c *gin.Context, info *relaycommon.RelayIn
 				return nil, err
 			}
 			if len(tools) == 0 {
+				if outbound != nil {
+					outbound.Messages = append(outbound.Messages, message)
+				}
 				continue
 			}
 			if outbound == nil {
 				converted := *request
 				converted.Tools = slices.Clone(request.Tools)
-				converted.Messages = slices.Clone(request.Messages)
+				converted.Messages = slices.Clone(request.Messages[:i])
 				outbound = &converted
 			}
 			outbound.Tools = append(outbound.Tools, tools...)
-			outbound.Messages[i].Tools = nil
+			// Validation requires empty content and the system role here.
+			// A message carrying additional metadata still belongs in history.
+			if message.Name != nil || message.Prefix != nil || message.ReasoningContent != nil ||
+				message.Reasoning != nil || len(message.ToolCalls) != 0 || message.ToolCallId != "" || len(message.Annotations) != 0 {
+				message.Tools = nil
+				outbound.Messages = append(outbound.Messages, message)
+			}
 		}
 		if outbound != nil {
 			return outbound, nil
