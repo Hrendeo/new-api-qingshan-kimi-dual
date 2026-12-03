@@ -143,6 +143,14 @@ func handleClaudeStreamResponseData(c *gin.Context, info *relaycommon.RelayInfo,
 	}
 	if info.RelayFormat == types.RelayFormatClaude {
 		FormatClaudeResponseInfo(&claudeResponse, nil, claudeInfo)
+		if info.KimiMessagesCacheTTL != "" {
+			switch claudeResponse.Type {
+			case "message_start":
+				data = kimiMessagesZeroWriteSplit(data, "message.usage", nil)
+			case "message_delta":
+				data = kimiMessagesZeroWriteSplit(data, "usage", headers)
+			}
+		}
 
 		if claudeResponse.Type == "message_start" {
 			// message_start, 获取usage
@@ -489,7 +497,8 @@ func HandleClaudeResponseData(c *gin.Context, info *relaycommon.RelayInfo, claud
 	case types.RelayFormatClaude:
 		responseData = data
 		if info.KimiMessagesCacheTTL != "" {
-			responseData = []byte(kimiMessagesWriteSplit(string(data), "usage", info.KimiMessagesCacheTTL, claudeResponse.Usage, nil))
+			body := kimiMessagesZeroWriteSplit(string(data), "usage", nil)
+			responseData = []byte(kimiMessagesWriteSplit(body, "usage", info.KimiMessagesCacheTTL, claudeResponse.Usage, nil))
 		}
 		if nativeKimiMessages(info) && httpResp != nil {
 			var headers kimiMessagesUsageHeaders

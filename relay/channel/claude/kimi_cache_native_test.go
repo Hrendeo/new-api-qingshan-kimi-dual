@@ -25,7 +25,7 @@ func TestNativeKimiMessagesCacheWrite(t *testing.T) {
 		{"delta cold", `{}`, `{"cache_creation_input_tokens":8320,"cache_read_input_tokens":0}`, "", "8320"},
 		{"start cold", `{"cache_creation_input_tokens":8320,"cache_read_input_tokens":0}`, `{"output_tokens":12}`, "8320", "8320"},
 		{"measured five minute", `{}`, `{"cache_creation_input_tokens":8320,"cache_creation":{"ephemeral_5m_input_tokens":8320}}`, "", ""},
-		{"no write", `{}`, `{"cache_read_input_tokens":8320,"cache_creation_input_tokens":0}`, "", ""},
+		{"no write", `{}`, `{"cache_read_input_tokens":8320,"cache_creation_input_tokens":0}`, "", "0"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			w := httptest.NewRecorder()
@@ -50,13 +50,38 @@ func TestNativeKimiMessagesCacheWrite(t *testing.T) {
 				}
 				counter := u.Get("cache_creation.ephemeral_1h_input_tokens").Raw
 				if counter != "" {
-					require.Equal(t, "requested_ttl", u.Get("cache_creation.source").String())
+					if counter != "0" {
+						require.Equal(t, "requested_ttl", u.Get("cache_creation.source").String())
+					}
 					require.Zero(t, u.Get("cache_creation.ephemeral_5m_input_tokens").Int())
 				}
 				counters = append(counters, counter)
 			}
 			require.Equal(t, []string{tc.wantStart, tc.wantDelta}, counters)
 		})
+	}
+}
+
+func TestKimiMessagesZeroWriteSplit(t *testing.T) {
+	var prior kimiMessagesUsageHeaders
+	prior.observe(ojson.Parse(`{"cache_creation_input_tokens":0}`))
+	for _, tc := range []struct {
+		body  string
+		state *kimiMessagesUsageHeaders
+		want  string
+	}{
+		{`{"usage":{"cache_creation_input_tokens":0}}`, nil, "0"},
+		{`{"usage":{"output_tokens":10}}`, nil, ""},
+		{`{"usage":{"output_tokens":10}}`, &prior, "0"},
+		{`{"usage":{"cache_creation_input_tokens":7}}`, &prior, ""},
+		{`{"usage":{"cache_creation_input_tokens":null}}`, &prior, ""},
+		{`{"usage":{"cache_creation_input_tokens":0,"cache_creation":{"ephemeral_5m_input_tokens":5}}}`, nil, ""},
+	} {
+		out := kimiMessagesZeroWriteSplit(tc.body, "usage", tc.state)
+		require.Equal(t, tc.want, ojson.Get(out, "usage.cache_creation.ephemeral_1h_input_tokens").Raw)
+		if tc.want == "0" {
+			require.Equal(t, "0", ojson.Get(out, "usage.cache_creation.ephemeral_5m_input_tokens").Raw)
+		}
 	}
 }
 

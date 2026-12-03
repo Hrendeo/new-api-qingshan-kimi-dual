@@ -22,6 +22,29 @@ type kimiMessagesUsageHeaders struct {
 	input, read, write, five, hour *int
 }
 
+// Both non-negative lifetime counters are zero when a native Messages
+// response reports zero total writes. A delta may inherit that measurement
+// from message_start; a missing counter on its own provides no measurement.
+func kimiMessagesZeroWriteSplit(data, path string, previous *kimiMessagesUsageHeaders) string {
+	u := ojson.Get(data, path)
+	if !u.IsObject() {
+		return data
+	}
+	total := u.Get("cache_creation_input_tokens")
+	explicitZero := total.Raw == "0"
+	if !explicitZero && (total.Exists() || previous == nil || previous.write == nil || *previous.write != 0) {
+		return data
+	}
+	if u.Get("cache_creation").Exists() || u.Get("claude_cache_creation_5_m_tokens").Exists() || u.Get("claude_cache_creation_1_h_tokens").Exists() {
+		return data
+	}
+	updated, err := ojson.SetRaw(data, path+".cache_creation", `{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":0}`)
+	if err != nil {
+		return data
+	}
+	return updated
+}
+
 func (h *kimiMessagesUsageHeaders) observe(usage ojson.Result) {
 	update := func(path string, dest **int) {
 		if value := usage.Get(path); value.Exists() {
