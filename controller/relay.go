@@ -190,7 +190,10 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 	}()
 
 	generalSettings := operation_setting.GetGeneralSetting()
-	if relayFormat == types.RelayFormatClaude && relayInfo.IsStream && generalSettings.PingIntervalEnabled {
+	// The initial usage headers on these channels depend on the upstream response.
+	waitForUsage := (relayInfo.OriginModelName == "kimi-k3" || relayInfo.OriginModelName == "kimi-k3.1-pro") &&
+		helper.KimiChannelRequiresUsageHeaders(common.GetContextKeyInt(c, constant.ContextKeyChannelId))
+	if relayFormat == types.RelayFormatClaude && relayInfo.IsStream && generalSettings.PingIntervalEnabled && !waitForUsage {
 		stopKeepAlive := helper.StartStreamKeepAlive(c, time.Duration(generalSettings.PingIntervalSeconds)*time.Second)
 		defer stopKeepAlive()
 	}

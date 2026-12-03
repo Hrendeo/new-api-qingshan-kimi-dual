@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 
+	"github.com/MoeForge/moego/ojson"
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/logger"
 	relayconstant "github.com/QuantumNous/new-api/relay/constant"
@@ -148,6 +150,17 @@ func GetAndValidateResponsesRequest(c *gin.Context) (*dto.OpenAIResponsesRequest
 	}
 	if ExceedsMaxTokensLimit(request.MaxOutputTokens) {
 		return nil, errors.New("max_output_tokens is invalid")
+	}
+	if request.Model == "kimi-k3" || request.Model == "kimi-k3.1-pro" {
+		choice := ojson.ParseBytes(request.ToolChoice)
+		if choice.Exists() && !choice.IsObject() && (choice.Type != ojson.String || choice.String() != "auto") {
+			return nil, types.WithOpenAIError(types.OpenAIError{
+				Type:    "invalid_request_error",
+				Param:   "tool_choice",
+				Code:    "invalid_request_error",
+				Message: "tool_choice must be \"auto\" when provided as a string for Kimi Responses; named tool choice objects are also supported",
+			}, http.StatusBadRequest, types.ErrOptionWithSkipRetry())
+		}
 	}
 	return request, nil
 }
@@ -327,12 +340,62 @@ func GetAndValidateClaudeRequest(c *gin.Context) (textRequest *dto.ClaudeRequest
 	if ExceedsMaxTokensLimit(textRequest.MaxTokens, textRequest.MaxTokensToSample) {
 		return nil, errors.New("max_tokens is invalid")
 	}
+	if textRequest.Model == "kimi-k3" || textRequest.Model == "kimi-k3.1-pro" {
+		storage, storageErr := common.GetBodyStorage(c)
+		if storageErr != nil {
+			return nil, storageErr
+		}
+		body, bodyErr := storage.Bytes()
+		if bodyErr != nil {
+			return nil, bodyErr
+		}
+		if err := validateKimiMessagesCacheControls(body); err != nil {
+			return nil, err
+		}
+	}
 
 	//if textRequest.Stream {
 	//	relayInfo.IsStream = true
 	//}
 
 	return textRequest, nil
+}
+
+// Validate cache controls only at protocol-defined locations, not inside tool
+// schemas or arbitrary JSON supplied as tool input. This runs before relay billing.
+func validateKimiMessagesCacheControls(body []byte) *types.NewAPIError {
+	root := ojson.ParseBytes(body)
+	blocks := []ojson.Result{root}
+	blocks = append(blocks, root.Get("system").Array()...)
+	blocks = append(blocks, root.Get("tools").Array()...)
+	root.Get("messages").ForEach(func(_, message ojson.Result) bool {
+		blocks = append(blocks, message.Get("content").Array()...)
+		return true
+	})
+	for _, block := range blocks {
+		control := block.Get("cache_control")
+		if !control.Exists() {
+			continue
+		}
+		var param, message string
+		switch {
+		case !control.IsObject():
+			param, message = "cache_control", "cache_control must be an object with type \"ephemeral\" and optional ttl \"5m\" or \"1h\""
+		case control.Get("type").Type != ojson.String || control.Get("type").String() != "ephemeral":
+			param, message = "cache_control.type", "cache_control.type must be \"ephemeral\" for Kimi Messages"
+		default:
+			ttl := control.Get("ttl")
+			if ttl.Exists() && (ttl.Type != ojson.String || (ttl.String() != "5m" && ttl.String() != "1h")) {
+				param, message = "cache_control.ttl", "cache_control.ttl must be \"5m\" or \"1h\" for Kimi Messages"
+			}
+		}
+		if param != "" {
+			return types.WithClaudeError(types.ClaudeError{
+				Type: "invalid_request_error", Param: param, Message: message,
+			}, http.StatusBadRequest, types.ErrOptionWithSkipRetry())
+		}
+	}
+	return nil
 }
 
 func GetAndValidateTextRequest(c *gin.Context, relayMode int) (*dto.GeneralOpenAIRequest, error) {

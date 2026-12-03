@@ -78,6 +78,48 @@ func TestKimiChatStreamWriteTTLOnCandidateAndSummary(t *testing.T) {
 	}
 }
 
+func TestNativeKimiResponsesStreamInitialHeaders(t *testing.T) {
+	t.Setenv("KIMI_STREAM_USAGE_HEADER_CHANNELS", "11")
+	old := constant.StreamingTimeout
+	constant.StreamingTimeout = 10
+	t.Cleanup(func() { constant.StreamingTimeout = old })
+	for _, tc := range []struct {
+		ttl         string
+		five, hour  int
+		interrupted bool
+	}{
+		{"5m", 50, 0, false},
+		{"1h", 0, 50, false},
+		{"1h", 0, 0, true},
+	} {
+		t.Run(fmt.Sprintf("%s/interrupted=%v", tc.ttl, tc.interrupted), func(t *testing.T) {
+			body := "data: " + `{"type":"response.output_text.delta","delta":"hello"}` + "\n\n"
+			if !tc.interrupted {
+				usage := fmt.Sprintf(`{"input_tokens":80,"output_tokens":1,"total_tokens":81,"input_tokens_details":{"cached_tokens":7,"cache_write_tokens":50},"cache_creation":{"ephemeral_5m_input_tokens":%d,"ephemeral_1h_input_tokens":%d}}`, tc.five, tc.hour)
+				body += "data: " + `{"type":"response.completed","response":{"model":"kimi-k3.1-pro","status":"completed","usage":` + usage + "}}\n\n"
+			}
+			c, w, resp, info := newResponsesChatTestContext(t, body, true)
+			info.ChannelType, info.ChannelId, info.UpstreamModelName = constant.ChannelTypeSub2API, 11, "kimi-k3.1-pro"
+			info.RelayMode, info.RelayFormat, info.PromptCacheRequestedTTL = relayconstant.RelayModeResponses, types.RelayFormatOpenAIResponses, tc.ttl
+			_, relayErr := OaiResponsesStreamHandler(c, info, resp)
+			if tc.interrupted {
+				require.NotNil(t, relayErr)
+				require.Equal(t, http.StatusBadGateway, relayErr.StatusCode)
+				require.Empty(t, w.Body.String())
+				return
+			}
+			require.Nil(t, relayErr)
+			headers := w.Result().Header
+			require.Equal(t, "80", headers.Get("X-Msh-Usage-Prompt-Tokens"))
+			require.Equal(t, "7", headers.Get("X-Msh-Usage-Cached-Tokens"))
+			require.Equal(t, fmt.Sprint(tc.five), headers.Get(mshCacheWrite5m))
+			require.Equal(t, fmt.Sprint(tc.hour), headers.Get(mshCacheWrite1h))
+			require.Contains(t, w.Body.String(), "hello")
+			require.Contains(t, w.Body.String(), "response.completed")
+		})
+	}
+}
+
 func TestCacheRequestedTTLInSyncResponse(t *testing.T) {
 	const body = `{"id":"chat-1","model":"kimi-k3","object":"chat.completion","choices":[{"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"extra":"passthrough","usage":{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"cache_creation_input_tokens":50}}`
 	for _, format := range []types.RelayFormat{types.RelayFormatOpenAI, types.RelayFormatClaude} {

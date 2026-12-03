@@ -2,6 +2,7 @@ package openai
 
 import (
 	"encoding/json"
+	"github.com/QuantumNous/new-api/relay/helper"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -52,7 +53,7 @@ func TestKimiUsageBufferWriterFlushesHeadersAndSSEBody(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	recorder := httptest.NewRecorder()
 	context, _ := gin.CreateTestContext(recorder)
-	buffer := newKimiUsageBufferWriter(context.Writer)
+	buffer := helper.NewKimiUsageBufferWriter(context.Writer)
 	context.Writer = buffer
 	buffer.Header().Set("X-Msh-Usage-Prompt-Tokens", "22")
 	buffer.WriteHeader(http.StatusOK)
@@ -70,9 +71,9 @@ func TestKimiUsageBufferWriterRejectsOversizeResponse(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	recorder := httptest.NewRecorder()
 	context, _ := gin.CreateTestContext(recorder)
-	buffer := newKimiUsageBufferWriter(context.Writer)
-	_, err := buffer.Write(make([]byte, kimiUsageStreamBufferLimit+1))
-	require.ErrorIs(t, err, errKimiUsageStreamTooLarge)
-	require.ErrorIs(t, buffer.FlushToClient(), errKimiUsageStreamTooLarge)
+	buffer := helper.NewKimiUsageBufferWriter(context.Writer)
+	_, err := buffer.Write(make([]byte, helper.KimiUsageStreamBufferLimit+1))
+	require.ErrorIs(t, err, helper.ErrKimiUsageStreamTooLarge)
+	require.ErrorIs(t, buffer.FlushToClient(), helper.ErrKimiUsageStreamTooLarge)
 	require.Empty(t, recorder.Body.String())
 }

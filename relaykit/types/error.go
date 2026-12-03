@@ -21,6 +21,7 @@ type OpenAIError struct {
 type ClaudeError struct {
 	Type    string `json:"type,omitempty"`
 	Message string `json:"message,omitempty"`
+	Param   string `json:"param,omitempty"`
 }
 
 type ErrorType string
@@ -196,7 +197,7 @@ func (e *NewAPIError) ToOpenAIError(upstreamURLs ...string) OpenAIError {
 			result = OpenAIError{
 				Message: e.Error(),
 				Type:    claudeError.Type,
-				Param:   "",
+				Param:   claudeError.Param,
 				Code:    e.errorCode,
 			}
 		}
@@ -226,6 +227,7 @@ func (e *NewAPIError) ToClaudeError(upstreamURLs ...string) ClaudeError {
 			result = ClaudeError{
 				Message: e.Error(),
 				Type:    fmt.Sprintf("%v", openAIError.Code),
+				Param:   openAIError.Param,
 			}
 		}
 	case ErrorTypeClaudeError:

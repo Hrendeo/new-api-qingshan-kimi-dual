@@ -1,4 +1,4 @@
-package openai
+package helper
 
 import (
 	"bytes"
@@ -11,11 +11,11 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-const kimiUsageStreamBufferLimit = 16 << 20
+const KimiUsageStreamBufferLimit = 16 << 20
 
-var errKimiUsageStreamTooLarge = errors.New("Kimi usage-header stream exceeded the 16 MiB response buffer limit")
+var ErrKimiUsageStreamTooLarge = errors.New("Kimi usage-header stream exceeded the 16 MiB response buffer limit")
 
-func kimiChannelRequiresUsageHeaders(channelID int) bool {
+func KimiChannelRequiresUsageHeaders(channelID int) bool {
 	if channelID <= 0 {
 		return false
 	}
@@ -28,7 +28,7 @@ func kimiChannelRequiresUsageHeaders(channelID int) bool {
 	return false
 }
 
-type kimiUsageBufferWriter struct {
+type KimiUsageBufferWriter struct {
 	gin.ResponseWriter
 	body     bytes.Buffer
 	status   int
@@ -36,11 +36,11 @@ type kimiUsageBufferWriter struct {
 	released bool
 }
 
-func newKimiUsageBufferWriter(writer gin.ResponseWriter) *kimiUsageBufferWriter {
-	return &kimiUsageBufferWriter{ResponseWriter: writer}
+func NewKimiUsageBufferWriter(writer gin.ResponseWriter) *KimiUsageBufferWriter {
+	return &KimiUsageBufferWriter{ResponseWriter: writer}
 }
 
-func (w *kimiUsageBufferWriter) WriteHeader(status int) {
+func (w *KimiUsageBufferWriter) WriteHeader(status int) {
 	if w.released {
 		w.ResponseWriter.WriteHeader(status)
 		return
@@ -50,7 +50,7 @@ func (w *kimiUsageBufferWriter) WriteHeader(status int) {
 	}
 }
 
-func (w *kimiUsageBufferWriter) WriteHeaderNow() {
+func (w *KimiUsageBufferWriter) WriteHeaderNow() {
 	if w.released {
 		w.ResponseWriter.WriteHeaderNow()
 		return
@@ -60,26 +60,26 @@ func (w *kimiUsageBufferWriter) WriteHeaderNow() {
 	}
 }
 
-func (w *kimiUsageBufferWriter) Write(data []byte) (int, error) {
+func (w *KimiUsageBufferWriter) Write(data []byte) (int, error) {
 	if w.err != nil {
 		return 0, w.err
 	}
 	if w.released {
 		return w.ResponseWriter.Write(data)
 	}
-	if len(data) > kimiUsageStreamBufferLimit-w.body.Len() {
-		w.err = errKimiUsageStreamTooLarge
+	if len(data) > KimiUsageStreamBufferLimit-w.body.Len() {
+		w.err = ErrKimiUsageStreamTooLarge
 		return 0, w.err
 	}
 	w.WriteHeaderNow()
 	return w.body.Write(data)
 }
 
-func (w *kimiUsageBufferWriter) WriteString(data string) (int, error) {
+func (w *KimiUsageBufferWriter) WriteString(data string) (int, error) {
 	return w.Write([]byte(data))
 }
 
-func (w *kimiUsageBufferWriter) Flush() {
+func (w *KimiUsageBufferWriter) Flush() {
 	if w.released {
 		w.ResponseWriter.Flush()
 		return
@@ -87,25 +87,25 @@ func (w *kimiUsageBufferWriter) Flush() {
 	w.WriteHeaderNow()
 }
 
-func (w *kimiUsageBufferWriter) Status() int {
+func (w *KimiUsageBufferWriter) Status() int {
 	if w.status != 0 {
 		return w.status
 	}
 	return w.ResponseWriter.Status()
 }
 
-func (w *kimiUsageBufferWriter) Size() int {
+func (w *KimiUsageBufferWriter) Size() int {
 	if w.released {
 		return w.ResponseWriter.Size()
 	}
 	return w.body.Len()
 }
 
-func (w *kimiUsageBufferWriter) Written() bool {
+func (w *KimiUsageBufferWriter) Written() bool {
 	return w.status != 0 || w.body.Len() > 0
 }
 
-func (w *kimiUsageBufferWriter) FlushToClient() error {
+func (w *KimiUsageBufferWriter) FlushToClient() error {
 	if w.err != nil || w.released {
 		return w.err
 	}
@@ -119,3 +119,7 @@ func (w *kimiUsageBufferWriter) FlushToClient() error {
 	}
 	return w.err
 }
+
+func (w *KimiUsageBufferWriter) Err() error { return w.err }
+
+func (w *KimiUsageBufferWriter) Released() bool { return w.released }

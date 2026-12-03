@@ -3,6 +3,7 @@ package openai
 import (
 	"fmt"
 	"github.com/MoeForge/moego/ojson"
+	"github.com/QuantumNous/new-api/relay/helper"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -169,7 +170,7 @@ func TestKimiSingleTerminalChoiceUsageSettlement(t *testing.T) {
 
 func TestKimiConfiguredDefaultStreamReleasesOnMeasurement(t *testing.T) {
 	t.Setenv("KIMI_STREAM_USAGE_HEADER_CHANNELS", "9, 11, 128")
-	require.False(t, kimiChannelRequiresUsageHeaders(1))
+	require.False(t, helper.KimiChannelRequiresUsageHeaders(1))
 	oldTimeout := constant.StreamingTimeout
 	constant.StreamingTimeout = 10
 	t.Cleanup(func() { constant.StreamingTimeout = oldTimeout })

@@ -80,6 +80,13 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 	defer service.CloseResponseBodyGracefully(resp)
 
 	accumulator := service.NewResponsesUsageAccumulator(info)
+	var buffer *helper.KimiUsageBufferWriter
+	if info.IsKimiPromptCacheChannel() && helper.KimiChannelRequiresUsageHeaders(info.ChannelId) {
+		clientWriter := c.Writer
+		buffer = helper.NewKimiUsageBufferWriter(clientWriter)
+		c.Writer = buffer
+		defer func() { c.Writer = clientWriter }()
+	}
 
 	helper.StreamScannerHandler(c, resp, info, func(data string, sr *helper.StreamResult) {
 
@@ -95,6 +102,18 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 			data = string(rewriteSGLangResponsesCreatedAt(info, []byte(data), "response.created_at", streamResponse.Response.CreatedAt))
 		}
 		accumulator.Observe(&streamResponse, common.StringToByteSlice(data))
+		if buffer != nil && !buffer.Released() && streamResponse.Response != nil &&
+			(streamResponse.Type == "response.completed" || streamResponse.Type == "response.done" || streamResponse.Type == "response.incomplete" || streamResponse.Type == "response.failed") {
+			if streamResponse.Response.Usage != nil {
+				body := []byte(ojson.Get(data, "response").Raw)
+				total, measured := kimiCacheWriteTotal(body)
+				kimiCacheResponseHeaders(&http.Response{Header: buffer.Header()}, streamResponse.Response.Usage, info.PromptCacheRequestedTTL, measured && total > 0, body)
+			}
+			if err := buffer.FlushToClient(); err != nil {
+				sr.Stop(err)
+				return
+			}
+		}
 		if err := helper.ResponseChunkData(c, streamResponse, data); err != nil {
 			sr.Stop(err)
 			return
@@ -107,6 +126,13 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 
 	common.SetContextKey(c, constant.ContextKeyResponseStreamStatus, info.StreamStatus)
 	info.StreamStatus.RequireTerminal()
+	if buffer != nil && (!buffer.Released() || buffer.Err() != nil) {
+		err := buffer.Err()
+		if err == nil {
+			err = fmt.Errorf("Responses stream ended before its terminal event")
+		}
+		return nil, types.NewOpenAIError(err, types.ErrorCodeBadResponseBody, http.StatusBadGateway, types.ErrOptionWithSkipRetry())
+	}
 	return accumulator.Finish(), nil
 }
 

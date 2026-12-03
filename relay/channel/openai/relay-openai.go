@@ -171,17 +171,17 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 		}
 		kimiStream.includeInternalContent, kimiStream.internalThinkingType = kimiInternalContentRequest(info.Request)
 	}
-	var usageBuffer *kimiUsageBufferWriter
+	var usageBuffer *helper.KimiUsageBufferWriter
 	var requireMeasuredHeaders bool
 	var allowCachedDefault bool
 	clientWriter := c.Writer
 	if kimiStream != nil {
-		requireMeasuredHeaders = kimiChannelRequiresUsageHeaders(info.ChannelId)
+		requireMeasuredHeaders = helper.KimiChannelRequiresUsageHeaders(info.ChannelId)
 		allowCachedDefault = requireMeasuredHeaders && len(resp.Header.Values(kimiCachedUsageHeader)) == 0
 		hasPrompt := validKimiUsageHeader(resp.Header, kimiPromptUsageHeader)
 		hasCached := validKimiUsageHeader(resp.Header, kimiCachedUsageHeader)
 		if !(hasPrompt && hasCached) && (info.ShouldIncludeUsage || requireMeasuredHeaders) {
-			usageBuffer = newKimiUsageBufferWriter(clientWriter)
+			usageBuffer = helper.NewKimiUsageBufferWriter(clientWriter)
 			c.Writer = usageBuffer
 			defer func() { c.Writer = clientWriter }()
 		}
@@ -220,7 +220,7 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 				}
 				// A requested TTL can have its authoritative write split in a
 				// later summary. Finalize its headers together with settlement.
-				if usageBuffer != nil && !usageBuffer.released && info.PromptCacheRequestedTTL == "" &&
+				if usageBuffer != nil && !usageBuffer.Released() && info.PromptCacheRequestedTTL == "" &&
 					clientWriter.Header().Get(kimiPromptUsageHeader) != "" && clientWriter.Header().Get(kimiCachedUsageHeader) != "" {
 					// Both upstream measurements are known. Resume real-time delivery
 					// without waiting for a subsequent summary frame or [DONE].
@@ -246,7 +246,7 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 					err = sendChatStreamChunk(c, info, lastStreamData, chunk)
 				}
 				if err != nil {
-					if usageBuffer != nil && usageBuffer.err != nil {
+					if usageBuffer != nil && usageBuffer.Err() != nil {
 						sr.Stop(err)
 						return
 					}
@@ -259,10 +259,10 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 			}
 		}
 	})
-	if usageBuffer != nil && usageBuffer.err != nil {
-		return nil, types.NewOpenAIError(usageBuffer.err, types.ErrorCodeBadResponse, http.StatusBadGateway, types.ErrOptionWithSkipRetry())
+	if usageBuffer != nil && usageBuffer.Err() != nil {
+		return nil, types.NewOpenAIError(usageBuffer.Err(), types.ErrorCodeBadResponse, http.StatusBadGateway, types.ErrOptionWithSkipRetry())
 	}
-	if usageBuffer != nil && !usageBuffer.released && requireMeasuredHeaders && info.StreamStatus.EndReason != relaycommon.StreamEndReasonDone &&
+	if usageBuffer != nil && !usageBuffer.Released() && requireMeasuredHeaders && info.StreamStatus.EndReason != relaycommon.StreamEndReasonDone &&
 		(clientWriter.Header().Get(kimiPromptUsageHeader) == "" || clientWriter.Header().Get(kimiCachedUsageHeader) == "") {
 		return nil, types.NewOpenAIError(fmt.Errorf("Kimi stream interrupted before input usage was reported"), types.ErrorCodeBadResponse, http.StatusBadGateway, types.ErrOptionWithSkipRetry())
 	}
@@ -317,7 +317,7 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 			usage, usageFrame, containStreamUsage = measured, frame, true
 		}
 	}
-	if usageBuffer != nil && !usageBuffer.released && allowCachedDefault && info.StreamStatus.EndReason == relaycommon.StreamEndReasonDone {
+	if usageBuffer != nil && !usageBuffer.Released() && allowCachedDefault && info.StreamStatus.EndReason == relaycommon.StreamEndReasonDone {
 		final := ojson.Get(lastRawStreamData, "usage")
 		choices := ojson.Get(lastRawStreamData, "choices")
 		if choices.IsArray() && len(choices.Array()) > 0 {
@@ -1103,7 +1103,7 @@ func OpenaiHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Respo
 	}
 
 	defaultCachedTokens := info.IsKimiPromptCacheChannel() && info.RelayFormat == types.RelayFormatOpenAI &&
-		info.RelayMode == relayconstant.RelayModeChatCompletions && kimiChannelRequiresUsageHeaders(info.ChannelId) &&
+		info.RelayMode == relayconstant.RelayModeChatCompletions && helper.KimiChannelRequiresUsageHeaders(info.ChannelId) &&
 		len(resp.Header.Values(kimiCachedUsageHeader)) == 0 && kimiCanDefaultCachedTokens(responseBody)
 	usageModified := false
 	if simpleResponse.Usage.PromptTokens == 0 {

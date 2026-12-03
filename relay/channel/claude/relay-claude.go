@@ -116,6 +116,10 @@ func FormatClaudeResponseInfo(claudeResponse *dto.ClaudeResponse, oaiResponse *d
 }
 
 func HandleStreamResponseData(c *gin.Context, info *relaycommon.RelayInfo, claudeInfo *ClaudeResponseInfo, data string) *types.NewAPIError {
+	return handleClaudeStreamResponseData(c, info, claudeInfo, data, nil)
+}
+
+func handleClaudeStreamResponseData(c *gin.Context, info *relaycommon.RelayInfo, claudeInfo *ClaudeResponseInfo, data string, headers *kimiMessagesUsageHeaders) *types.NewAPIError {
 	var claudeResponse dto.ClaudeResponse
 	err := common.UnmarshalJsonStr(data, &claudeResponse)
 	if err != nil {
@@ -162,6 +166,16 @@ func HandleStreamResponseData(c *gin.Context, info *relaycommon.RelayInfo, claud
 			}
 		}
 		countClaudeStreamBillableTools(info, &claudeResponse)
+		if headers != nil {
+			switch claudeResponse.Type {
+			case "message_start":
+				headers.observe(ojson.Get(data, "message.usage"))
+			case "message_delta":
+				headers.observe(ojson.Get(data, "usage"))
+			case "message_stop":
+				headers.apply(c.Writer.Header())
+			}
+		}
 		helper.ClaudeChunkData(c, claudeResponse, data)
 	} else if info.RelayFormat == types.RelayFormatOpenAI {
 		state, err := claudeToChatStreamState(info)
@@ -378,15 +392,41 @@ func ClaudeStreamHandler(c *gin.Context, resp *http.Response, info *relaycommon.
 		Usage:        &dto.Usage{},
 	}
 	var err *types.NewAPIError
+	var headers *kimiMessagesUsageHeaders
+	var buf *helper.KimiUsageBufferWriter
+	if nativeKimiMessages(info) && helper.KimiChannelRequiresUsageHeaders(info.ChannelId) {
+		headers = &kimiMessagesUsageHeaders{}
+		clientWriter := c.Writer
+		buf = helper.NewKimiUsageBufferWriter(clientWriter)
+		c.Writer = buf
+		defer func() { c.Writer = clientWriter }()
+	}
 	helper.StreamScannerHandler(c, resp, info, func(data string, sr *helper.StreamResult) {
-		err = HandleStreamResponseData(c, info, claudeInfo, data)
+		err = handleClaudeStreamResponseData(c, info, claudeInfo, data, headers)
 		if err != nil {
 			sr.Stop(err)
+		} else if buf != nil {
+			if writeErr := buf.Err(); writeErr != nil {
+				sr.Stop(writeErr)
+			} else if ojson.Get(data, "type").String() == "message_stop" {
+				if writeErr := buf.FlushToClient(); writeErr != nil {
+					sr.Stop(writeErr)
+					return
+				}
+				sr.Done()
+			}
 		}
 	})
 	info.StreamStatus.RequireTerminal()
 	if err != nil {
 		return nil, err
+	}
+	if buf != nil && (!buf.Released() || buf.Err() != nil) {
+		cause := buf.Err()
+		if cause == nil {
+			cause = fmt.Errorf("Messages stream ended before message_stop")
+		}
+		return nil, types.NewOpenAIError(cause, types.ErrorCodeBadResponseBody, http.StatusBadGateway, types.ErrOptionWithSkipRetry())
 	}
 
 	HandleStreamFinalResponse(c, info, claudeInfo)
@@ -450,6 +490,14 @@ func HandleClaudeResponseData(c *gin.Context, info *relaycommon.RelayInfo, claud
 		responseData = data
 		if info.KimiMessagesCacheTTL != "" {
 			responseData = []byte(kimiMessagesWriteSplit(string(data), "usage", info.KimiMessagesCacheTTL, claudeResponse.Usage, nil))
+		}
+		if nativeKimiMessages(info) && httpResp != nil {
+			var headers kimiMessagesUsageHeaders
+			headers.observe(ojson.GetBytes(responseData, "usage"))
+			if httpResp.Header == nil {
+				httpResp.Header = make(http.Header)
+			}
+			headers.apply(httpResp.Header)
 		}
 	case types.RelayFormatGemini:
 		{

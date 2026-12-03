@@ -1,6 +1,9 @@
 package claude
 
 import (
+	"fmt"
+	"io"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -61,4 +64,56 @@ func TestNativeKimiMixedTTL(t *testing.T) {
 	info := &relaycommon.RelayInfo{ChannelMeta: &relaycommon.ChannelMeta{ChannelType: constant.ChannelTypeSub2API, UpstreamModelName: "kimi-k3.1-pro"}, RelayFormat: types.RelayFormatClaude}
 	info.ReadKimiPromptCacheBody([]byte(`{"cache_control":{"type":"ephemeral","ttl":"1h"},"tools":[{"name":"a","cache_control":{"type":"ephemeral"}}]}`))
 	require.Empty(t, info.KimiMessagesCacheTTL)
+}
+
+func TestNativeKimiMessagesInitialHeaders(t *testing.T) {
+	t.Setenv("KIMI_STREAM_USAGE_HEADER_CHANNELS", "11")
+	old := constant.StreamingTimeout
+	constant.StreamingTimeout = 10
+	t.Cleanup(func() { constant.StreamingTimeout = old })
+	for _, tc := range []struct {
+		ttl        string
+		five, hour int
+	}{
+		{"5m", 50, 0},
+		{"1h", 0, 50},
+		{"1h", 0, 0},
+	} {
+		for _, stream := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/%d/%d/stream=%v", tc.ttl, tc.five, tc.hour, stream), func(t *testing.T) {
+				w := httptest.NewRecorder()
+				c, _ := gin.CreateTestContext(w)
+				c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", nil)
+				info := &relaycommon.RelayInfo{
+					ChannelMeta: &relaycommon.ChannelMeta{ChannelType: constant.ChannelTypeSub2API, ChannelId: 11, UpstreamModelName: "kimi-k3.1-pro"},
+					RelayFormat: types.RelayFormatClaude, IsStream: stream, DisablePing: true,
+				}
+				info.ReadKimiPromptCacheBody([]byte(`{"system":[{"type":"text","text":"x","cache_control":{"type":"ephemeral","ttl":"` + tc.ttl + `"}}]}`))
+				usage := fmt.Sprintf(`{"input_tokens":11,"cache_read_input_tokens":7,"cache_creation_input_tokens":%d,"cache_creation":{"ephemeral_5m_input_tokens":%d,"ephemeral_1h_input_tokens":%d},"output_tokens":1}`, tc.five+tc.hour, tc.five, tc.hour)
+				body := `{"type":"message","model":"kimi-k3.1-pro","usage":` + usage + `}`
+				contentType := "application/json"
+				if stream {
+					contentType = "text/event-stream"
+					body = "data: " + `{"type":"message_start","message":{"model":"kimi-k3.1-pro","usage":{"input_tokens":2,"cache_read_input_tokens":0,"cache_creation_input_tokens":0}}}` + "\n\n" +
+						"data: " + `{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":` + usage + "}\n\n" +
+						"data: " + `{"type":"message_stop"}` + "\n\n"
+				}
+				resp := &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": []string{contentType}}, Body: io.NopCloser(strings.NewReader(body))}
+				handler := ClaudeHandler
+				if stream {
+					handler = ClaudeStreamHandler
+				}
+				_, relayErr := handler(c, resp, info)
+				require.Nil(t, relayErr)
+				headers := w.Result().Header
+				require.Equal(t, fmt.Sprint(18+tc.five+tc.hour), headers.Get("X-Msh-Usage-Prompt-Tokens"))
+				require.Equal(t, "7", headers.Get("X-Msh-Usage-Cached-Tokens"))
+				require.Equal(t, fmt.Sprint(tc.five), headers.Get("Msh-Usage-Cache-Write-Tokens-5m"))
+				require.Equal(t, fmt.Sprint(tc.hour), headers.Get("Msh-Usage-Cache-Write-Tokens-1h"))
+				if stream {
+					require.Contains(t, w.Body.String(), "message_stop")
+				}
+			})
+		}
+	}
 }

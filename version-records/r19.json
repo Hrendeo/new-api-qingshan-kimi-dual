@@ -1,0 +1,13 @@
+{
+  "image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r19",
+  "image_id": "sha256:19da0591bb4fc36290978d8d5ad1c6cb479af3a5d3c429540569791f000658f4",
+  "binary_sha256": "e3363e2e5b1f0131de24af91275513631a7105617f656eeeaeb6781e658a9cb0",
+  "source_sha256": "9ffffab7d7c3a47ff08256178f78dcaafe6f5eae90d7efd0612ad272d42ecfb9",
+  "started": "2026-12-03T04:32:01.591394349Z",
+  "health": true,
+  "previous_image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r18-compact",
+  "previous_container_id": "418ee3a00ad9544050f11d0a9a3a0608709113c7bed78892dbb79291bde9c2f1",
+  "version": "r19",
+  "source_archive": "source2-r19.tar.gz",
+  "source_archive_sha256_verified": "9ffffab7d7c3a47ff08256178f78dcaafe6f5eae90d7efd0612ad272d42ecfb9"
+}
