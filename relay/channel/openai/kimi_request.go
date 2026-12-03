@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"strings"
 
+	"github.com/MoeForge/moego/ojson"
 	"github.com/QuantumNous/new-api/common"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	relayconstant "github.com/QuantumNous/new-api/relay/constant"
@@ -23,7 +25,21 @@ func NormalizeKimiRequest(info *relaycommon.RelayInfo, request *dto.GeneralOpenA
 	}
 	if request.ResponseFormat != nil {
 		switch request.ResponseFormat.Type {
-		case "text", "json_object", "json_schema":
+		case "text", "json_object":
+		case "json_schema":
+			schema := ojson.ParseBytes(request.ResponseFormat.JsonSchema)
+			if !schema.IsObject() {
+				return kitreasoning.AsClientError(fmt.Errorf("response_format.json_schema must be an object"))
+			}
+			if name := schema.Get("name"); name.Type != ojson.String || strings.TrimSpace(name.String()) == "" {
+				return kitreasoning.AsClientError(fmt.Errorf("response_format.json_schema.name must be a non-empty string"))
+			}
+			if !schema.Get("schema").IsObject() {
+				return kitreasoning.AsClientError(fmt.Errorf("response_format.json_schema.schema must be an object"))
+			}
+			if strict := schema.Get("strict"); strict.Exists() && strict.Type != ojson.True && strict.Type != ojson.False {
+				return kitreasoning.AsClientError(fmt.Errorf("response_format.json_schema.strict must be a boolean"))
+			}
 		default:
 			return kitreasoning.AsClientError(fmt.Errorf("response_format.type must be text, json_object, or json_schema"))
 		}

@@ -97,6 +97,13 @@ func TestNormalizeKimiRequestProxyChannelCoverage(t *testing.T) {
 func TestKimiRejectsMalformedFormatAndToolHistory(t *testing.T) {
 	for _, tc := range []struct{ body, want string }{
 		{`{"response_format":{"type":"bogus"}}`, "response_format.type"},
+		{`{"response_format":{"type":"json_schema"}}`, "response_format.json_schema must"},
+		{`{"response_format":{"type":"json_schema","json_schema":{"schema":{}}}}`, "response_format.json_schema.name"},
+		{`{"response_format":{"type":"json_schema","json_schema":{"name":"  ","schema":{}}}}`, "response_format.json_schema.name"},
+		{`{"response_format":{"type":"json_schema","json_schema":{"name":42,"schema":{}}}}`, "response_format.json_schema.name"},
+		{`{"response_format":{"type":"json_schema","json_schema":{"name":"weather"}}}`, "response_format.json_schema.schema"},
+		{`{"response_format":{"type":"json_schema","json_schema":{"name":"weather","schema":"x"}}}`, "response_format.json_schema.schema"},
+		{`{"response_format":{"type":"json_schema","json_schema":{"name":"weather","schema":{},"strict":"yes"}}}`, "response_format.json_schema.strict"},
 		{`{"messages":[{"role":"tool","content":"result"}]}`, "messages[0].tool_call_id"},
 		{`{"messages":[{"role":"system","tools":[{"type":"function","function":{"name":"lookup"}}]},{"role":"system","tools":[{"type":"function","function":{"name":"lookup"}}]}]}`, "duplicate dynamic tool name"},
 	} {
