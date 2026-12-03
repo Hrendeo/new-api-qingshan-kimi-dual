@@ -59,6 +59,12 @@ func TestKimiProtocolDefaultCachedTokens(t *testing.T) {
 			info.RelayMode, info.ShouldIncludeUsage = relayconstant.RelayModeChatCompletions, true
 			if tc.stream {
 				_, relayErr := OaiStreamHandler(c, info, upstream)
+				if tc.channel == 11 && tc.want == "" {
+					require.NotNil(t, relayErr)
+					require.Equal(t, http.StatusBadGateway, relayErr.StatusCode)
+					require.False(t, c.Writer.Written())
+					return
+				}
 				require.Nil(t, relayErr)
 			} else {
 				_, relayErr := OpenaiHandler(c, info, upstream)
@@ -236,7 +242,7 @@ func TestKimiConfiguredStreamRejectsInterruptedResponseBeforeMeasurement(t *test
 	require.Empty(t, recorder.Header().Get(kimiCachedUsageHeader))
 }
 
-func TestKimiChatWithoutCacheOptionsStreamsBeforeUsage(t *testing.T) {
+func TestKimiChatWithInitialMeasurementsStreamsBeforeFinalUsage(t *testing.T) {
 	t.Setenv("KIMI_STREAM_USAGE_HEADER_CHANNELS", "11")
 	oldTimeout := constant.StreamingTimeout
 	constant.StreamingTimeout = 10
@@ -245,6 +251,8 @@ func TestKimiChatWithoutCacheOptionsStreamsBeforeUsage(t *testing.T) {
 	info.ChannelType, info.ChannelId, info.UpstreamModelName = constant.ChannelTypeNewAPI, 11, "kimi-k3.1-pro"
 	info.RelayMode = relayconstant.RelayModeChatCompletions
 	info.ReadKimiPromptCacheBody([]byte(`{"stream":true,"stream_options":{"include_usage":true}}`))
+	upstream.Header.Set(kimiPromptUsageHeader, "22")
+	upstream.Header.Set(kimiCachedUsageHeader, "7")
 	reader, producer := io.Pipe()
 	upstream.Body = reader
 	done := make(chan *types.NewAPIError, 1)
@@ -265,6 +273,8 @@ func TestKimiChatWithoutCacheOptionsStreamsBeforeUsage(t *testing.T) {
 	require.NoError(t, err)
 	defer resp.Body.Close()
 	body := bufio.NewReader(resp.Body)
+	require.Equal(t, "22", resp.Header.Get(kimiPromptUsageHeader))
+	require.Equal(t, "7", resp.Header.Get(kimiCachedUsageHeader))
 	for {
 		line, err := body.ReadString('\n')
 		require.NoError(t, err)

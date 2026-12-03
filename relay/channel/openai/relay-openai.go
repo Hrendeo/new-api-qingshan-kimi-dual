@@ -181,9 +181,9 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 		allowCachedDefault = requireMeasuredHeaders && len(resp.Header.Values(kimiCachedUsageHeader)) == 0
 		hasPrompt := validKimiUsageHeader(resp.Header, kimiPromptUsageHeader)
 		hasCached := validKimiUsageHeader(resp.Header, kimiCachedUsageHeader)
-		// Ordinary Chat streams request usage in the last SSE event. Waiting
-		// for that event here would delay every token until generation ends.
-		if !info.KimiCacheOptionsOmitted && !(hasPrompt && hasCached) && (info.ShouldIncludeUsage || requireMeasuredHeaders) {
+		// Headers are committed on the first SSE write. A channel promising
+		// measured initial headers must wait even when cache options are omitted.
+		if !(hasPrompt && hasCached) && (requireMeasuredHeaders || (!info.KimiCacheOptionsOmitted && info.ShouldIncludeUsage)) {
 			usageBuffer = helper.NewKimiUsageBufferWriter(clientWriter)
 			c.Writer = usageBuffer
 			defer func() { c.Writer = clientWriter }()
@@ -339,6 +339,11 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 			clientWriter.Header().Set(prefix+kimiCachedSourceHeader, "protocol-default")
 			kimiStream.defaultCachedTokens = true
 		}
+	}
+
+	if requireMeasuredHeaders && usageBuffer != nil && !usageBuffer.Released() &&
+		(!validKimiUsageHeader(clientWriter.Header(), kimiPromptUsageHeader) || !validKimiUsageHeader(clientWriter.Header(), kimiCachedUsageHeader)) {
+		return nil, types.NewOpenAIError(fmt.Errorf("Kimi stream ended without valid input usage headers"), types.ErrorCodeBadResponse, http.StatusBadGateway, types.ErrOptionWithSkipRetry())
 	}
 
 	if info.RelayFormat == types.RelayFormatOpenAI {
