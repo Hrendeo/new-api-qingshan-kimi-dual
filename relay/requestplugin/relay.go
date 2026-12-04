@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -293,6 +294,14 @@ func replaceStoredBody(c *gin.Context, body []byte) error {
 	}
 	if previous, ok := c.Get(common.KeyBodyStorage); ok {
 		if storage, ok := previous.(common.BodyStorage); ok {
+			if _, saved := c.Get(common.KeyReferenceOriginalBody); !saved && os.Getenv("KIMI_REFERENCE_COUNT_URL") != "" && c.Request.URL.Path == "/v1/chat/completions" {
+				var original []byte
+				if storage.Size() > 0 && storage.Size() <= common.ReferenceOriginalBodyLimit {
+					original, _ = storage.Bytes()
+				}
+				// Even an unavailable original must not be replaced by a later retry's body.
+				c.Set(common.KeyReferenceOriginalBody, original)
+			}
 			_ = storage.Close()
 		}
 	}

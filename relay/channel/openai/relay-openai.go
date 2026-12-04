@@ -176,7 +176,16 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 	var requireMeasuredHeaders bool
 	var allowCachedDefault bool
 	clientWriter := c.Writer
+	reference := 0
 	if kimiStream != nil {
+		reference = kimiReferenceCount(c, info)
+		c.Set(referenceContext, reference)
+		if reference > 0 {
+			if resp.Header == nil {
+				resp.Header = make(http.Header)
+			}
+			referenceHeaders(resp.Header, reference)
+		}
 		requireMeasuredHeaders = helper.KimiChannelRequiresUsageHeaders(info.ChannelId)
 		allowCachedDefault = requireMeasuredHeaders && len(resp.Header.Values(kimiCachedUsageHeader)) == 0
 		hasPrompt := validKimiUsageHeader(resp.Header, kimiPromptUsageHeader)
@@ -220,9 +229,15 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 				}
 				if chunk.Usage != nil {
 					writeKimiStreamUsage(clientWriter, common.StringToByteSlice(data))
+					if !clientWriter.Written() {
+						referenceHeaders(clientWriter.Header(), reference)
+					}
 				} else if len(chunk.Choices) == 1 && chunk.Choices[0].FinishReason != nil {
 					if choice := ojson.Get(data, "choices.0"); choice.Get("usage").IsObject() {
 						writeKimiStreamUsage(clientWriter, []byte(choice.Raw))
+						if !clientWriter.Written() {
+							referenceHeaders(clientWriter.Header(), reference)
+						}
 					}
 				}
 				// A requested TTL can have its authoritative write split in a
@@ -1187,6 +1202,7 @@ func completeKimiChatUsageDetails(usage json.RawMessage) (json.RawMessage, error
 
 // sendChatStreamChunk forwards a native chat completion event as soon as it arrives.
 func sendChatStreamChunk(c *gin.Context, info *relaycommon.RelayInfo, data string, chunk *dto.ChatCompletionsStreamResponse) error {
+	data = kimiReferenceWire(data, c.GetInt(referenceContext))
 	if !info.ShouldIncludeUsage && chunk != nil && chunk.Usage != nil {
 		if len(chunk.Choices) == 0 {
 			return nil
@@ -1412,6 +1428,12 @@ func OpenaiHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Respo
 			}
 		} else if !usageModified {
 			responseBody = kimiPlainVisibleReasoning(responseBody)
+		}
+	}
+	if !usageModified {
+		if n := kimiReferenceCount(c, info); n > 0 {
+			responseBody = []byte(kimiReferenceWire(string(responseBody), n))
+			referenceHeaders(resp.Header, n)
 		}
 	}
 	service.IOCopyBytesGracefully(c, resp, responseBody)
