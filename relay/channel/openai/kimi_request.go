@@ -20,6 +20,8 @@ func NormalizeKimiRequest(info *relaycommon.RelayInfo, request *dto.GeneralOpenA
 	if !info.IsKimiPromptCacheChannel() {
 		return nil
 	}
+	normalizeKimiTopP(&request.TopP)
+	request.ToolChoice = normalizeKimiChatToolChoice(request.ToolChoice)
 	if request.N != nil && *request.N > 1 {
 		return kitreasoning.AsClientError(fmt.Errorf("this Kimi upstream supports n=1 only; n>1 is not supported"))
 	}
@@ -48,6 +50,47 @@ func NormalizeKimiRequest(info *relaycommon.RelayInfo, request *dto.GeneralOpenA
 		return kitreasoning.AsClientError(err)
 	}
 	return kitreasoning.AsClientError(normalizeKimiThinking(info, request))
+}
+
+// Kimi fixes top_p at 0.95. Treat an explicit zero as the provider default so
+// otherwise valid OpenAI-compatible requests do not fail upstream validation.
+func normalizeKimiTopP(topP **float64) {
+	if *topP == nil || **topP != 0 {
+		return
+	}
+	value := 0.95
+	*topP = &value
+}
+
+func normalizeKimiChatToolChoice(choice any) any {
+	selector, ok := choice.(map[string]any)
+	if !ok || len(selector) != 1 {
+		return choice
+	}
+	name, ok := selector["name"].(string)
+	if !ok || strings.TrimSpace(name) == "" {
+		return choice
+	}
+	return map[string]any{
+		"type":     "function",
+		"function": map[string]any{"name": name},
+	}
+}
+
+func normalizeKimiResponsesRequest(info *relaycommon.RelayInfo, request *dto.OpenAIResponsesRequest) {
+	if info == nil || request == nil || !info.IsKimiPromptCacheChannel() {
+		return
+	}
+	normalizeKimiTopP(&request.TopP)
+	var selector map[string]any
+	if err := common.Unmarshal(request.ToolChoice, &selector); err != nil || len(selector) != 1 {
+		return
+	}
+	name, ok := selector["name"].(string)
+	if !ok || strings.TrimSpace(name) == "" {
+		return
+	}
+	request.ToolChoice, _ = common.Marshal(map[string]any{"type": "function", "name": name})
 }
 
 var kimiFunctionName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_-]{0,255}$`)

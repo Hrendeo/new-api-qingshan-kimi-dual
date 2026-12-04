@@ -94,6 +94,37 @@ func TestNormalizeKimiRequestProxyChannelCoverage(t *testing.T) {
 	assert.Empty(t, request.THINKING)
 }
 
+func TestKimiNormalizesFixedTopPAndNameOnlyToolChoice(t *testing.T) {
+	var request dto.GeneralOpenAIRequest
+	require.NoError(t, common.Unmarshal([]byte(`{"model":"kimi-k3.1-pro","top_p":0,"tool_choice":{"name":"lookup"}}`), &request))
+	info := &relaycommon.RelayInfo{
+		ChannelMeta: &relaycommon.ChannelMeta{ChannelType: constant.ChannelTypeOpenAI, UpstreamModelName: request.Model},
+		RelayFormat: types.RelayFormatOpenAI,
+	}
+	require.NoError(t, NormalizeKimiRequest(info, &request))
+	require.NotNil(t, request.TopP)
+	assert.Equal(t, 0.95, *request.TopP)
+	encoded, err := common.Marshal(request.ToolChoice)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"type":"function","function":{"name":"lookup"}}`, string(encoded))
+
+	request.TopP = func() *float64 { value := 0.4; return &value }()
+	require.NoError(t, NormalizeKimiRequest(info, &request))
+	assert.Equal(t, 0.4, *request.TopP)
+}
+
+func TestKimiResponsesNormalizesFixedTopPAndNameOnlyToolChoice(t *testing.T) {
+	var request dto.OpenAIResponsesRequest
+	require.NoError(t, common.Unmarshal([]byte(`{"model":"kimi-k3.1-pro","top_p":0,"tool_choice":{"name":"lookup"}}`), &request))
+	info := &relaycommon.RelayInfo{
+		ChannelMeta: &relaycommon.ChannelMeta{ChannelType: constant.ChannelTypeOpenAI, UpstreamModelName: request.Model},
+	}
+	normalizeKimiResponsesRequest(info, &request)
+	require.NotNil(t, request.TopP)
+	assert.Equal(t, 0.95, *request.TopP)
+	assert.JSONEq(t, `{"type":"function","name":"lookup"}`, string(request.ToolChoice))
+}
+
 func TestKimiRejectsMalformedFormatAndToolHistory(t *testing.T) {
 	for _, tc := range []struct{ body, want string }{
 		{`{"response_format":{"type":"bogus"}}`, "response_format.type"},

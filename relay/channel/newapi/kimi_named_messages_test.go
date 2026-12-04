@@ -52,6 +52,40 @@ func TestKimiNamedMessagesUsesNamedChatFunction(t *testing.T) {
 	blocks := reply["content"].([]any)
 	require.Equal(t, "lookup", blocks[len(blocks)-1].(map[string]any)["name"])
 	require.Equal(t, map[string]any{"name": "lookup"}, req.ToolChoice)
+	t.Run("stream", func(t *testing.T) {
+		oldTimeout := constant.StreamingTimeout
+		constant.StreamingTimeout = 20
+		t.Cleanup(func() { constant.StreamingTimeout = oldTimeout })
+		w := httptest.NewRecorder()
+		ctx, _ := gin.CreateTestContext(w)
+		ctx.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", nil)
+		streamInfo := &relaycommon.RelayInfo{
+			ChannelMeta: info.ChannelMeta, RelayFormat: types.RelayFormatClaude,
+			RelayMode: relayconstant.RelayModeChatCompletions, OriginModelName: req.Model,
+			IsStream: true, DisablePing: true, RequestURLPath: "/v1/messages",
+			ClaudeConvertInfo: &relaycommon.ClaudeConvertInfo{},
+		}
+		streamReq := *req
+		streamReq.Stream = common.GetPointer(true)
+		streamInfo.Request = &streamReq
+		a := &Adaptor{}
+		a.Init(streamInfo)
+		converted, err := a.ConvertClaudeRequest(ctx, streamInfo, &streamReq)
+		require.NoError(t, err)
+		relaycommon.AppendRequestConversionFromRequest(streamInfo, converted)
+		upstream := strings.Join([]string{
+			`data: {"id":"chat-1","model":"kimi-k3.1-pro","choices":[{"index":0,"delta":{"role":"assistant","tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"lookup","arguments":""}}]}}]}`,
+			`data: {"id":"chat-1","model":"kimi-k3.1-pro","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{}"}}]}}]}`,
+			`data: {"id":"chat-1","model":"kimi-k3.1-pro","choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}],"usage":{"prompt_tokens":100,"completion_tokens":8,"total_tokens":108}}`,
+			"data: [DONE]", ""}, "\n\n")
+		resp := &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"text/event-stream"}}, Body: io.NopCloser(strings.NewReader(upstream))}
+		used, relayErr := a.DoResponse(ctx, resp, streamInfo)
+		require.Nil(t, relayErr)
+		require.Equal(t, 100, used.(*dto.Usage).PromptTokens)
+		for _, part := range []string{"event: message_start", "event: content_block_start", `"name":"lookup"`, `"partial_json":"{}"`, `"stop_reason":"tool_use"`, "event: message_stop"} {
+			require.Contains(t, w.Body.String(), part)
+		}
+	})
 	adaptor.Init(info)
 	req.ToolChoice = map[string]any{"name": "unknown"}
 	_, err = adaptor.ConvertClaudeRequest(c, info, req)
