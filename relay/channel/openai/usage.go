@@ -278,6 +278,29 @@ func addKimiOpenAIWriteBreakdown(body []byte, path string, usage *dto.Usage, spl
 	}
 	details.CacheWriteTokensDetails.TTL5mTokens = split.Ephemeral5mInputTokens
 	details.CacheWriteTokensDetails.TTL1hTokens = split.Ephemeral1hInputTokens
+	// Some backends report exactly the two native TTL counters without an
+	// aggregate. Derive it only from complete raw counters for this response.
+	rawUsage := ojson.GetBytes(original, path)
+	snapshot := []byte(`{"usage":` + rawUsage.Raw + "}")
+	if split.Has5m && split.Has1h && !split.Derived {
+		total, hasTotal := kimiCacheWriteTotal(snapshot)
+		tiers := rawUsage.Get(name[1:] + ".cache_write_tokens_details")
+		fiveKey, hourKey := "ttl_5m_tokens", "ttl_1h_tokens"
+		if !tiers.Exists() {
+			tiers = rawUsage.Get("cache_creation")
+			fiveKey, hourKey = "ephemeral_5m_input_tokens", "ephemeral_1h_input_tokens"
+		}
+		sum := split.Ephemeral5mInputTokens + split.Ephemeral1hInputTokens
+		input, hasInput := kimiCacheCounter(snapshot, []string{"usage.input_tokens", "usage.prompt_tokens"})
+		if !hasTotal && total == 0 && hasInput && sum > 0 && sum <= input && len(tiers.Map()) == 2 &&
+			tiers.Get(fiveKey).Raw == strconv.Itoa(split.Ephemeral5mInputTokens) &&
+			tiers.Get(hourKey).Raw == strconv.Itoa(split.Ephemeral1hInputTokens) {
+			if updated, err := ojson.SetBytes(body, path+name+".cache_write_tokens", sum); err == nil {
+				details.CacheWriteTokens = sum
+				body = updated
+			}
+		}
+	}
 	return body
 }
 

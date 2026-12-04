@@ -426,6 +426,7 @@ type kimiChatStream struct {
 	includeInternalContent bool
 	internalThinkingType   string
 	internalPrefixSent     map[int]bool
+	visibleReasoning       kimiVisibleReasoning
 }
 
 // A completed single candidate accounts for the whole request only when there
@@ -610,6 +611,11 @@ func (s *kimiChatStream) forward(c *gin.Context, info *relaycommon.RelayInfo, da
 			delete(choice, "internal_content")
 			for _, field := range kimiReasoningFields {
 				delete(delta, field)
+			}
+		} else if raw := delta["reasoning_content"]; index == 0 && len(raw) > 0 {
+			var text string
+			if err := common.Unmarshal(raw, &text); err == nil {
+				s.visibleReasoning.add(text)
 			}
 		}
 		var content string
@@ -1004,9 +1010,15 @@ func (s *kimiChatStream) addInternalContent(choice, delta map[string]json.RawMes
 }
 
 func (s *kimiChatStream) finish(c *gin.Context, info *relaycommon.RelayInfo) error {
+	annotate := func(raw json.RawMessage) json.RawMessage {
+		if !s.hasSingleCandidate(info) || len(s.terminal) != 1 || s.stopMatched[0] {
+			return raw
+		}
+		return s.visibleReasoning.annotate(raw)
+	}
 	if s.summary != nil {
 		s.summary["usage"] = s.cacheWriteUsage(info, s.summary["usage"])
-		usage, err := completeKimiChatUsageDetails(s.summary["usage"])
+		usage, err := completeKimiChatUsageDetails(annotate(s.summary["usage"]))
 		if err != nil {
 			return err
 		}
@@ -1029,7 +1041,7 @@ func (s *kimiChatStream) finish(c *gin.Context, info *relaycommon.RelayInfo) err
 			if len(usage) == 0 || string(usage) == "null" {
 				continue
 			}
-			usage, err := completeKimiChatUsageDetails(s.cacheWriteUsage(info, usage))
+			usage, err := completeKimiChatUsageDetails(annotate(s.cacheWriteUsage(info, usage)))
 			if err != nil {
 				return err
 			}
@@ -1398,6 +1410,8 @@ func OpenaiHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Respo
 			if err != nil {
 				return nil, types.NewError(err, types.ErrorCodeBadResponseBody)
 			}
+		} else if !usageModified {
+			responseBody = kimiPlainVisibleReasoning(responseBody)
 		}
 	}
 	service.IOCopyBytesGracefully(c, resp, responseBody)

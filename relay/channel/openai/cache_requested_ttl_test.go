@@ -16,6 +16,41 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestKimiCompleteNativeWriteCountsSupplyMissingAggregate(t *testing.T) {
+	for _, tc := range []struct {
+		name, details string
+		want          int
+	}{
+		{"complete", `{"ttl_5m_tokens":20,"ttl_1h_tokens":12}`, 32},
+		{"reported zero tier", `{"ttl_5m_tokens":0,"ttl_1h_tokens":12}`, 12},
+		{"partial", `{"ttl_5m_tokens":20}`, 0},
+		{"other tier", `{"ttl_5m_tokens":20,"ttl_1h_tokens":12,"ttl_12h_tokens":7}`, 0},
+		{"over input", `{"ttl_5m_tokens":90,"ttl_1h_tokens":90}`, 0},
+	} {
+		for _, format := range []types.RelayFormat{types.RelayFormatOpenAI, types.RelayFormatOpenAIResponses} {
+			t.Run(tc.name+string(format), func(t *testing.T) {
+				count, details, mode := "prompt_tokens", "prompt_tokens_details", relayconstant.RelayModeChatCompletions
+				if format == types.RelayFormatOpenAIResponses {
+					count, details, mode = "input_tokens", "input_tokens_details", relayconstant.RelayModeResponses
+				}
+				raw := fmt.Sprintf(`{"%s":100,"%s":{"cache_write_tokens_details":%s}}`, count, details, tc.details)
+				var u dto.Usage
+				require.NoError(t, json.Unmarshal([]byte(raw), &u))
+				info := &relaycommon.RelayInfo{ChannelMeta: &relaycommon.ChannelMeta{ChannelType: constant.ChannelTypeSub2API, UpstreamModelName: "kimi-k3.1-pro"}, RelayFormat: format, RelayMode: mode}
+				body := normalizeKimiResponseUsage(info, nil, &u, []byte(`{"usage":`+raw+"}"), "usage")
+				value := ojson.GetBytes(body, "usage."+details+".cache_write_tokens")
+				require.Equal(t, tc.want > 0, value.Exists())
+				require.Equal(t, tc.want, int(value.Int()))
+				d := &u.PromptTokensDetails
+				if format == types.RelayFormatOpenAIResponses {
+					d = u.InputTokensDetails
+				}
+				require.Equal(t, tc.want, d.CacheCreationTokensTotal())
+			})
+		}
+	}
+}
+
 func TestKimiChatStreamWriteTTLOnCandidateAndSummary(t *testing.T) {
 	t.Setenv("KIMI_STREAM_USAGE_HEADER_CHANNELS", "11")
 	old := constant.StreamingTimeout

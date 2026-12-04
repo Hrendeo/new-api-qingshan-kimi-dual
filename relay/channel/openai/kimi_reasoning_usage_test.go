@@ -59,3 +59,47 @@ func TestKimiReasoningAliasBoundaries(t *testing.T) {
 		require.Equal(t, tc.want, ojson.GetBytes(body, "usage.completion_tokens_details.reasoning_tokens").Raw)
 	}
 }
+
+func TestKimiVisibleReasoningWireFallback(t *testing.T) {
+	previous := constant.StreamingTimeout
+	constant.StreamingTimeout = 10
+	t.Cleanup(func() { constant.StreamingTimeout = previous })
+	const usage = `{"prompt_tokens":12,"completion_tokens":24,"total_tokens":36}`
+	for _, stream := range []bool{false, true} {
+		body := `{"choices":[{"index":0,"message":{"role":"assistant","reasoning_content":"hello","content":"ok"},"finish_reason":"stop"}],"usage":` + usage + "}"
+		if stream {
+			body = "data: " + `{"choices":[{"index":0,"delta":{"reasoning_content":"hel"}}]}` + "\n\n" +
+				"data: " + `{"choices":[{"index":0,"delta":{"reasoning_content":"lo"}}]}` + "\n\n" +
+				"data: " + `{"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}` + "\n\n" +
+				"data: " + `{"choices":[],"usage":` + usage + "}\n\ndata: [DONE]\n\n"
+		}
+		c, recorder, resp, info := newResponsesChatTestContext(t, body, stream)
+		info.ChannelType = constant.ChannelTypeSub2API
+		info.UpstreamModelName = "kimi-k3.1-pro"
+		info.RelayMode = relayconstant.RelayModeChatCompletions
+		handler := OpenaiHandler
+		if stream {
+			handler = OaiStreamHandler
+		}
+		used, apiErr := handler(c, info, resp)
+		require.Nil(t, apiErr)
+		require.Equal(t, 24, used.CompletionTokens)
+		require.Equal(t, 0, used.CompletionTokenDetails.ReasoningTokens)
+		require.Contains(t, recorder.Body.String(), `"reasoning_tokens":1`)
+		require.Contains(t, recorder.Body.String(), `"reasoning_tokens_source":"gateway_reencoded_visible_text"`)
+	}
+}
+
+func TestKimiVisibleReasoningPreservesProviderValues(t *testing.T) {
+	var meter kimiVisibleReasoning
+	meter.add("hello world")
+	for _, raw := range []string{
+		`{"completion_tokens":1}`,
+		`{"completion_tokens":9,"completion_tokens_details":{"reasoning_tokens":0}}`,
+		`{"completion_tokens":9,"reasoning_tokens":4}`,
+		`{"completion_tokens":9,"completion_tokens_details":null}`,
+		`{}`,
+	} {
+		require.Equal(t, raw, string(meter.annotate([]byte(raw))))
+	}
+}
