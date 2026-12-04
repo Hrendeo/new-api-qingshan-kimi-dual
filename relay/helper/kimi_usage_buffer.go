@@ -123,3 +123,6 @@ func (w *KimiUsageBufferWriter) FlushToClient() error {
 func (w *KimiUsageBufferWriter) Err() error { return w.err }
 
 func (w *KimiUsageBufferWriter) Released() bool { return w.released }
+
+// BufferedBytes exposes captured output while the writer is still private.
+func (w *KimiUsageBufferWriter) BufferedBytes() []byte { return w.body.Bytes() }

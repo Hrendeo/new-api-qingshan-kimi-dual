@@ -398,6 +398,10 @@ func usageSemanticFromUsage(relayInfo *relaycommon.RelayInfo, usage *dto.Usage) 
 }
 
 func PostTextConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, usage *dto.Usage, extraContent []*common.Message) {
+	postTextConsumeQuota(ctx, relayInfo, usage, extraContent, nil)
+}
+
+func postTextConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, usage *dto.Usage, extraContent []*common.Message, candidateUsages []*dto.Usage) {
 	originUsage := usage
 	billingUsage := effectiveBillingUsage(usage)
 	if usage == nil {
@@ -412,6 +416,7 @@ func PostTextConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, us
 
 	var tieredResult *billingexpr.TieredResult
 	var tieredTokens billingexpr.TokenParams
+	var candidateQuotas []int
 	tieredBillingApplied := false
 	snap := relayInfo.TieredBillingSnapshot
 	// Providers normally estimate missing usage before settlement. Preserve the
@@ -425,8 +430,16 @@ func PostTextConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, us
 		if snap := relayInfo.TieredBillingSnapshot; snap != nil {
 			tieredUsedVars = billingexpr.UsedVarsByHash(snap.ExprString, snap.ExprHash)
 		}
-		tieredTokens = BuildTieredTokenParams(billingUsage, summary.IsClaudeUsageSemantic, tieredUsedVars)
-		tieredOk, tieredQuota, tieredRes := TryTieredSettle(relayInfo, tieredTokens)
+		var tieredOk bool
+		var tieredQuota int
+		var tieredRes *billingexpr.TieredResult
+		if len(candidateUsages) > 0 && snap != nil && snap.BillingMode == "tiered_expr" {
+			tieredQuota, candidateQuotas = kimiCandidateTierQuota(relayInfo, candidateUsages, tieredUsedVars)
+			tieredOk = true
+		} else {
+			tieredTokens = BuildTieredTokenParams(billingUsage, summary.IsClaudeUsageSemantic, tieredUsedVars)
+			tieredOk, tieredQuota, tieredRes = TryTieredSettle(relayInfo, tieredTokens)
+		}
 		if tieredOk {
 			tieredBillingApplied = true
 			tieredResult = tieredRes
@@ -560,7 +573,12 @@ func PostTextConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, us
 		// prompt/cache fields here, otherwise old upstream payloads may be double-counted.
 		other.SetPublic("input_tokens_total", billingUsage.InputTokens)
 	}
-	if tieredBillingApplied {
+	if len(candidateUsages) > 0 {
+		other.SetPublic("generated_candidates_billed", len(candidateUsages))
+	}
+	if len(candidateQuotas) > 0 {
+		other.SetPublic("candidate_tier_quotas", candidateQuotas)
+	} else if tieredBillingApplied {
 		InjectTieredBillingInfo(other, relayInfo, tieredResult)
 
 	}
