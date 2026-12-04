@@ -176,14 +176,20 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 // The client contract echoes its request. Keep the value sent to the
 // fixed-sampler backend next to it so both values are observable.
 func echoKimiResponsesTopP(info *relaycommon.RelayInfo, payload []byte, prefix string) []byte {
-	if !info.KimiResponsesTopPDefaulted {
+	value := 0.95
+	if info.KimiNativeTopPZero && info.KimiEffectiveTopP != nil {
+		value = *info.KimiEffectiveTopP
+		if value != 0 && !info.KimiResponsesTopPDefaulted {
+			return payload
+		}
+	} else if !info.KimiResponsesTopPDefaulted {
 		return payload
 	}
 	current := ojson.GetBytes(payload, prefix+"top_p")
-	if current.Exists() && (current.Type != ojson.Number || (current.Float() != 0.95 && current.Float() != 0)) {
+	if current.Exists() && (current.Type != ojson.Number || (current.Float() != value && current.Float() != 0)) {
 		return payload
 	}
-	body, err := ojson.SetBytes(payload, prefix+"upstream_top_p", 0.95)
+	body, err := ojson.SetBytes(payload, prefix+"upstream_top_p", value)
 	if err != nil {
 		return payload
 	}

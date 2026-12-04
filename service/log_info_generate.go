@@ -73,6 +73,9 @@ func AppendRelayLogAdminInfo(ctx *gin.Context, relayInfo *relaycommon.RelayInfo,
 	}
 	other.SetAdmin("use_channel", ctx.GetStringSlice("use_channel"))
 	if relayInfo != nil {
+		if relayInfo.KimiEffectiveTopP != nil {
+			other.SetAdmin("effective_top_p", *relayInfo.KimiEffectiveTopP)
+		}
 		if relayInfo.KimiOutboundEffort != "" {
 			other.SetAdmin("outbound_thinking_effort", relayInfo.KimiOutboundEffort)
 		}

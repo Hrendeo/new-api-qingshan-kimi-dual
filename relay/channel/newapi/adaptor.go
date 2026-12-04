@@ -221,7 +221,7 @@ func (a *Adaptor) DoRequest(c *gin.Context, info *relaycommon.RelayInfo, request
 		original := c.Request
 		c.Request = original.WithContext(ctx)
 		defer func() { c.Request = original }()
-		response, err := channel.DoApiRequest(a, c, info, requestBody)
+		response, err := a.doKimiRequest(c, info, requestBody)
 		if err != nil || response == nil || response.Body == nil {
 			cancel()
 		} else {
@@ -229,7 +229,7 @@ func (a *Adaptor) DoRequest(c *gin.Context, info *relaycommon.RelayInfo, request
 		}
 		return response, err
 	}
-	return channel.DoApiRequest(a, c, info, requestBody)
+	return a.doKimiRequest(c, info, requestBody)
 }
 
 func (a *Adaptor) DoResponse(c *gin.Context, resp *http.Response, info *relaycommon.RelayInfo) (usage any, err *types.NewAPIError) {

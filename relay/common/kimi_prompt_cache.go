@@ -99,6 +99,13 @@ func (info *RelayInfo) IsKimiPromptCacheChannel() bool {
 
 // Called on the final outbound JSON, after the channel's parameter overrides.
 func (info *RelayInfo) ReadKimiPromptCacheBody(body []byte) {
+	if info != nil && info.KimiNativeTopPZero {
+		info.KimiEffectiveTopP = nil
+		if topP := ojson.GetBytes(body, "top_p"); topP.Type == ojson.Number {
+			value := topP.Float()
+			info.KimiEffectiveTopP = &value
+		}
+	}
 	if info != nil && info.ChannelMeta != nil && info.RelayFormat == types.RelayFormatClaude &&
 		info.GetFinalRequestRelayFormat() == types.RelayFormatClaude &&
 		(info.ChannelType == constant.ChannelTypeSub2API || info.ChannelType == constant.ChannelTypeNewAPI) &&

@@ -104,6 +104,8 @@ type RelayInfo struct {
 	KimiMessagesCacheTTL       string
 	KimiOutboundEffort         string
 	KimiResponsesTopPDefaulted bool
+	KimiNativeTopPZero         bool
+	KimiEffectiveTopP          *float64
 	KimiCacheOptionsOmitted    bool
 	ResponseModel              *ResponseModel
 
@@ -290,6 +292,8 @@ func (info *RelayInfo) InitChannelMeta(c *gin.Context) {
 	info.KimiMessagesCacheTTL = ""
 	info.KimiOutboundEffort = ""
 	info.KimiResponsesTopPDefaulted = false
+	info.KimiNativeTopPZero = false
+	info.KimiEffectiveTopP = nil
 	info.KimiCacheOptionsOmitted = false
 	info.FinalRequestRelayFormat = ""
 	info.RequestConversionChain = nil

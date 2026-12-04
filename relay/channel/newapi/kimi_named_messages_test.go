@@ -112,5 +112,6 @@ func TestKimiMessagesNormalizesFixedTopP(t *testing.T) {
 	out, ok := converted.(*dto.ClaudeRequest)
 	require.True(t, ok)
 	require.NotNil(t, out.TopP)
-	require.Equal(t, 0.95, *out.TopP)
+	require.Zero(t, *out.TopP)
+	require.True(t, info.KimiNativeTopPZero)
 }

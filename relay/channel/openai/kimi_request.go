@@ -58,6 +58,10 @@ func NormalizeKimiTopP(info *relaycommon.RelayInfo, topP **float64) {
 	if info == nil || topP == nil || *topP == nil || **topP != 0 {
 		return
 	}
+	if info.IsKimiStructuredRequestChannel() {
+		info.KimiNativeTopPZero = true
+		return
+	}
 	isKimiRequest := info.IsKimiPromptCacheChannel()
 	if !isKimiRequest && info.RelayFormat == types.RelayFormatClaude && info.IsKimiStructuredRequestChannel() {
 		// Native Messages requests use a different relay mode from Chat
