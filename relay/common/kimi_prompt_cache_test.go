@@ -1,6 +1,7 @@
 package common
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
@@ -15,7 +16,7 @@ func TestKimiMessagesAutomaticCacheBreakpoint(t *testing.T) {
 	for _, ttl := range []string{"5m", "1h"} {
 		body := []byte(`{"cache_control":{"type":"ephemeral","ttl":"` + ttl + `"},"messages":[{"role":"user","content":[{"type":"text","text":"x"},{"type":"text","text":"question","extra":"preserved"}]}]}`)
 		out, err := info.MaterializeKimiMessagesCacheControl(body)
-		if err != nil || ojson.GetBytes(out, "cache_control").Exists() || ojson.GetBytes(out, "messages.0.content.0.cache_control").Exists() ||
+		if err != nil || ojson.GetBytes(out, "cache_control").Exists() != (ttl == "1h") || ojson.GetBytes(out, "messages.0.content.0.cache_control").Exists() ||
 			ojson.GetBytes(out, "messages.0.content.1.cache_control.ttl").String() != ttl ||
 			ojson.GetBytes(out, "messages.0.content.1.extra").String() != "preserved" {
 			t.Fatalf("wrong outbound breakpoint %s: %s, %v", ttl, out, err)
@@ -29,6 +30,47 @@ func TestKimiMessagesAutomaticCacheBreakpoint(t *testing.T) {
 	out, err := info.MaterializeKimiMessagesCacheControl([]byte(conflict))
 	if err != nil || string(out) != conflict {
 		t.Fatalf("existing explicit control changed: %s, %v", out, err)
+	}
+}
+
+func TestKimiMessagesTerminalHourCacheControl(t *testing.T) {
+	t.Setenv("KIMI_STRUCTURED_REQUEST_CHANNELS", "11")
+	info := &RelayInfo{ChannelMeta: &ChannelMeta{ChannelType: constant.ChannelTypeSub2API, ChannelId: 11, UpstreamModelName: "kimi-k3.1-pro"}, RelayFormat: types.RelayFormatClaude}
+	const hour = `{"type":"text","text":"x","cache_control":{"type":"ephemeral","ttl":"1h"}}`
+	const five = `{"type":"text","text":"x","cache_control":{"type":"ephemeral","ttl":"5m"}}`
+	const text = `{"type":"text","text":"tail"}`
+	for _, tc := range []struct {
+		name, extra, blocks string
+		promote             bool
+	}{
+		{"single", "", hour, true},
+		{"mixed", "", five + "," + hour, false},
+		{"earlier", "", hour + "," + text, false},
+		{"four", "", strings.Repeat(hour+",", 3) + hour, false},
+		{"system", `"system":[` + hour + `],`, hour, false},
+		{"tool", `"tools":[{"name":"f","cache_control":{"type":"ephemeral"}}],`, hour, false},
+		{"five", "", five, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body := []byte(`{` + tc.extra + `"messages":[{"role":"user","content":[` + tc.blocks + `]}]}`)
+			out, err := info.MaterializeKimiMessagesCacheControl(body)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !tc.promote {
+				if string(out) != string(body) {
+					t.Fatalf("changed breakpoints: %s", out)
+				}
+				return
+			}
+			if ojson.GetBytes(out, "cache_control.ttl").String() != "1h" || ojson.GetBytes(out, "messages.0.content.0.cache_control.ttl").String() != "1h" {
+				t.Fatalf("wrong outbound controls: %s", out)
+			}
+			again, err := info.MaterializeKimiMessagesCacheControl(out)
+			if err != nil || string(again) != string(out) {
+				t.Fatalf("second serialization changed controls: %s, %v", again, err)
+			}
+		})
 	}
 }
 

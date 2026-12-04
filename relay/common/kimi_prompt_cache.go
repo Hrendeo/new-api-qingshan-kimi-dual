@@ -16,11 +16,12 @@ func (info *RelayInfo) MaterializeKimiMessagesCacheControl(body []byte) ([]byte,
 	if !info.IsKimiStructuredRequestChannel() || info.GetFinalRequestRelayFormat() != types.RelayFormatClaude {
 		return body, nil
 	}
-	control := ojson.GetBytes(body, "cache_control")
-	if control.Get("type").String() != "ephemeral" {
+	root := ojson.ParseBytes(body)
+	control := root.Get("cache_control")
+	if control.Exists() && control.Get("type").String() != "ephemeral" {
 		return body, nil
 	}
-	messages := ojson.GetBytes(body, "messages").Array()
+	messages := root.Get("messages").Array()
 	if len(messages) == 0 {
 		return body, nil
 	}
@@ -29,13 +30,21 @@ func (info *RelayInfo) MaterializeKimiMessagesCacheControl(body []byte) ([]byte,
 		return body, nil
 	}
 	last := blocks[len(blocks)-1]
-	if last.Get("cache_control").Exists() {
-		// Leave duplicate/conflicting controls to the provider's validation.
-		return body, nil
-	}
 	switch last.Get("type").String() {
 	case "text", "image", "document", "tool_result", "tool_use":
 	default:
+		return body, nil
+	}
+	explicit := last.Get("cache_control")
+	if !control.Exists() {
+		// This provider honors a single terminal 1h breakpoint when it is
+		// also present in the native Messages automatic cache control.
+		if explicit.Get("type").String() == "ephemeral" && explicit.Get("ttl").String() == "1h" && kimiMessagesBlockControlCount(root) == 1 {
+			return ojson.SetRawBytes(body, "cache_control", []byte(explicit.Raw))
+		}
+		return body, nil
+	}
+	if explicit.Exists() {
 		return body, nil
 	}
 	path := fmt.Sprintf("messages.%d.content.%d.cache_control", len(messages)-1, len(blocks)-1)
@@ -43,7 +52,31 @@ func (info *RelayInfo) MaterializeKimiMessagesCacheControl(body []byte) ([]byte,
 	if err != nil {
 		return nil, err
 	}
+	if control.Get("ttl").String() == "1h" && kimiMessagesBlockControlCount(root) == 0 {
+		return updated, nil
+	}
 	return ojson.DeleteBytes(updated, "cache_control")
+}
+
+func kimiMessagesBlockControlCount(root ojson.Result) int {
+	count := 0
+	countBlocks := func(blocks ojson.Result) {
+		if blocks.IsArray() {
+			blocks.ForEach(func(_, block ojson.Result) bool {
+				if block.Get("cache_control").Exists() {
+					count++
+				}
+				return true
+			})
+		}
+	}
+	countBlocks(root.Get("tools"))
+	countBlocks(root.Get("system"))
+	root.Get("messages").ForEach(func(_, message ojson.Result) bool {
+		countBlocks(message.Get("content"))
+		return true
+	})
+	return count
 }
 
 func (info *RelayInfo) IsKimiPromptCacheChannel() bool {
