@@ -55,7 +55,16 @@ func NormalizeKimiRequest(info *relaycommon.RelayInfo, request *dto.GeneralOpenA
 // Kimi fixes top_p at 0.95. Treat an explicit zero as the provider default so
 // otherwise valid OpenAI-compatible requests do not fail upstream validation.
 func NormalizeKimiTopP(info *relaycommon.RelayInfo, topP **float64) {
-	if info == nil || !info.IsKimiPromptCacheChannel() || *topP == nil || **topP != 0 {
+	if info == nil || topP == nil || *topP == nil || **topP != 0 {
+		return
+	}
+	isKimiRequest := info.IsKimiPromptCacheChannel()
+	if !isKimiRequest && info.RelayFormat == types.RelayFormatClaude && info.IsKimiStructuredRequestChannel() {
+		// Native Messages requests use a different relay mode from Chat
+		// Completions, but the configured Kimi proxy still fixes top_p at 0.95.
+		isKimiRequest = true
+	}
+	if !isKimiRequest {
 		return
 	}
 	value := 0.95
