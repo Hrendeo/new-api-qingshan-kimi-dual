@@ -114,15 +114,20 @@ func normalizeKimiCacheWriteSplit(usage *dto.Usage, header http.Header, rawBody 
 	if total < 0 {
 		return nil, false
 	}
-	// The typed OpenAI token details omit zero on the wire. Read both keys
-	// from the original Responses object to retain their presence.
-	if usage.CacheCreation == nil && ojson.GetBytes(rawBody, "usage.input_tokens").Exists() {
-		const p = "usage.input_tokens_details.cache_write_tokens_details."
+	// The typed OpenAI fields collapse zero and absence. Keep the presence
+	// of each native tier before converting either Chat or Responses usage.
+	if usage.CacheCreation == nil {
+		p := "usage.prompt_tokens_details.cache_write_tokens_details."
+		if ojson.GetBytes(rawBody, "usage.input_tokens").Exists() {
+			p = "usage.input_tokens_details.cache_write_tokens_details."
+		}
 		five, hasFive := kimiCacheCounter(rawBody, []string{p + "ttl_5m_tokens"})
 		hour, hasHour := kimiCacheCounter(rawBody, []string{p + "ttl_1h_tokens"})
-		if hasFive && hasHour && (!measured || int64(five)+int64(hour) == int64(total)) {
+		sum := int64(five) + int64(hour)
+		if (hasFive || hasHour) && five >= 0 && hour >= 0 && (!measured ||
+			sum == int64(total) || sum < int64(total) && (!hasFive || !hasHour)) {
 			usage.CacheCreation = &dto.ClaudeCacheCreationUsage{
-				Ephemeral5mInputTokens: five, Ephemeral1hInputTokens: hour, Has5m: true, Has1h: true,
+				Ephemeral5mInputTokens: five, Ephemeral1hInputTokens: hour, Has5m: hasFive, Has1h: hasHour,
 			}
 		}
 	}

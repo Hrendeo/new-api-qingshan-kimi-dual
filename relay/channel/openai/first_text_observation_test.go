@@ -176,7 +176,10 @@ func TestKimiDisabledThinkingFiltersClientResponseAfterMetering(t *testing.T) {
 			t.Run(fmt.Sprintf("stream=%t/%s", stream, thinking), func(t *testing.T) {
 				body := `{"choices":[{"index":0,"message":` + msg + `,"internal_content":[{"token_ids":[987654321]}],"finish_reason":"tool_calls"}],"usage":` + usage + `}`
 				if stream {
-					body = "data: " + `{"choices":[{"index":0,"delta":` + msg + `,"internal_content":[{"token_ids":[987654321]}],"finish_reason":"tool_calls"}]}` + "\n\n" +
+					// The first increment carries valid native reasoning annotations.
+					// The mixed terminal frame has no probabilities or token-to-field alignment.
+					body = "data: " + `{"choices":[{"index":0,"delta":{"reasoning_content":"think"},"internal_content":[{"token_ids":[39964],"logprobs":[-0.75]}]}]}` + "\n\n" +
+						"data: " + `{"choices":[{"index":0,"delta":` + msg + `,"internal_content":[{"token_ids":[987654321]}],"finish_reason":"tool_calls"}]}` + "\n\n" +
 						"data: " + `{"choices":[],"usage":` + usage + `}` + "\n\ndata: [DONE]\n\n"
 				}
 				c, recorder, response, info := newResponsesChatTestContext(t, body, stream)
@@ -198,9 +201,16 @@ func TestKimiDisabledThinkingFiltersClientResponseAfterMetering(t *testing.T) {
 				if thinking == "disabled" {
 					require.NotContains(t, out, "private")
 					require.NotContains(t, out, "987654321")
+					require.NotContains(t, out, "39964")
 				} else {
 					require.Contains(t, out, "private")
-					require.Contains(t, out, "987654321")
+					if stream {
+						require.Contains(t, out, `"token_ids":[39964]`)
+						require.Contains(t, out, `"logprobs":[-0.75]`)
+						require.NotContains(t, out, "987654321")
+					} else {
+						require.Contains(t, out, "987654321")
+					}
 				}
 			})
 		}
@@ -210,40 +220,62 @@ func TestKimiDisabledThinkingFiltersClientResponseAfterMetering(t *testing.T) {
 func TestKimiChatStreamDoesNotInventPerChoiceUsage(t *testing.T) {
 	for _, test := range []struct {
 		name   string
+		n      int
 		frames []string
 		want   []int64
 	}{
-		{"multiple candidates aggregate only", []string{
+		{"multiple candidates aggregate only", 2, []string{
 			`{"choices":[{"index":0,"delta":{},"finish_reason":"stop"},{"index":1,"delta":{},"finish_reason":"stop"}]}`,
 			`{"choices":[],"usage":{"prompt_tokens":80,"completion_tokens":6,"total_tokens":86}}`,
 		}, nil},
-		{"provider candidate counts", []string{
+		{"requested multiple but only one observed", 2, []string{
+			`{"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`,
+			`{"choices":[],"usage":{"prompt_tokens":80,"completion_tokens":6,"total_tokens":86}}`,
+		}, nil},
+		{"provider candidate counts", 2, []string{
 			`{"choices":[{"index":0,"delta":{},"finish_reason":"stop","usage":{"prompt_tokens":80,"completion_tokens":2,"total_tokens":82}},{"index":1,"delta":{},"finish_reason":"stop","usage":{"prompt_tokens":80,"completion_tokens":4,"total_tokens":84}}]}`,
 			`{"choices":[],"usage":{"prompt_tokens":80,"completion_tokens":6,"total_tokens":86}}`,
 		}, []int64{82, 84}},
-		{"missing usage", []string{
+		{"missing usage", 1, []string{
 			`{"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`,
 		}, nil},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			c, recorder, _, info := newResponsesChatTestContext(t, "", true)
 			info.ShouldIncludeUsage = false
+			info.Request = &dto.GeneralOpenAIRequest{N: &test.n}
 			state := &kimiChatStream{choices: make(map[int]struct{})}
 			for _, frame := range test.frames {
 				var chunk dto.ChatCompletionsStreamResponse
 				require.NoError(t, common.UnmarshalJsonStr(frame, &chunk))
 				require.NoError(t, state.forward(c, info, frame, &chunk))
 			}
-			require.Empty(t, recorder.Body.String())
+			openings := recorder.Body.String()
+			require.NotContains(t, openings, `"usage"`)
+			require.Equal(t, len(state.choices), strings.Count(openings, `"role":"assistant"`))
 			require.NoError(t, state.finish(c, info))
-			frame := strings.TrimSpace(strings.TrimPrefix(recorder.Body.String(), "data: "))
-			if test.want == nil {
-				assert.NotContains(t, frame, `"usage"`)
-				return
+			seen := make(map[int64]bool)
+			for line := range strings.SplitSeq(strings.TrimPrefix(recorder.Body.String(), openings), "\n") {
+				frame, ok := strings.CutPrefix(line, "data: ")
+				if !ok {
+					continue
+				}
+				choices := ojson.Get(frame, "choices").Array()
+				require.Len(t, choices, 1)
+				index := choices[0].Get("index").Int()
+				require.False(t, seen[index])
+				seen[index] = true
+				require.Equal(t, "stop", choices[0].Get("finish_reason").String())
+				require.False(t, ojson.Get(frame, "usage").Exists())
+				if test.want == nil {
+					assert.False(t, choices[0].Get("usage").Exists())
+				} else {
+					require.GreaterOrEqual(t, index, int64(0))
+					require.Less(t, index, int64(len(test.want)))
+					assert.Equal(t, test.want[index], choices[0].Get("usage.total_tokens").Int())
+				}
 			}
-			for i, expected := range test.want {
-				assert.Equal(t, expected, ojson.Get(frame, fmt.Sprintf("choices.%d.usage.total_tokens", i)).Int())
-			}
+			require.Len(t, seen, len(state.choices))
 		})
 	}
 }

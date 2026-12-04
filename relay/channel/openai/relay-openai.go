@@ -359,14 +359,16 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 	}
 
 	applyUsagePostProcessing(info, usage, common.StringToByteSlice(usageFrame))
+	var writeSplit *dto.ClaudeCacheCreationUsage
 	if info.IsKimiPromptCacheChannel() {
-		normalizeKimiCacheWriteSplit(usage, resp.Header, common.StringToByteSlice(usageFrame), info)
+		writeSplit, _ = normalizeKimiCacheWriteSplit(usage, resp.Header, common.StringToByteSlice(usageFrame), info)
 	}
 	if kimiStream != nil && containStreamUsage {
 		body := common.StringToByteSlice(usageFrame)
-		if total, known := kimiCacheWriteTotal(body); known {
+		if total, known := kimiCacheWriteTotal(body); known || writeSplit != nil {
 			headers := &http.Response{Header: make(http.Header)}
-			kimiCacheResponseHeaders(headers, usage, info.PromptCacheRequestedTTL, total > 0, body)
+			positive := total > 0 || writeSplit != nil && (writeSplit.Ephemeral5mInputTokens > 0 || writeSplit.Ephemeral1hInputTokens > 0)
+			kimiCacheResponseHeaders(headers, usage, info.PromptCacheRequestedTTL, positive, body)
 			for _, name := range []string{mshCacheWrite5m, mshCacheWrite1h, "X-Prompt-Cache-Requested-TTL"} {
 				if value := headers.Header.Get(name); value != "" {
 					if clientWriter.Written() {
@@ -425,11 +427,15 @@ type kimiChatStream struct {
 
 // A completed single candidate accounts for the whole request only when there
 // is no upstream aggregate. A partial multi-candidate stream cannot establish it.
+func (s *kimiChatStream) hasSingleCandidate(info *relaycommon.RelayInfo) bool {
+	request, _ := info.Request.(*dto.GeneralOpenAIRequest)
+	return len(s.choices) == 1 && (request == nil || request.N == nil || *request.N == 1)
+}
+
 func (s *kimiChatStream) settlementUsage(info *relaycommon.RelayInfo) (*dto.Usage, string) {
 	raw := s.summary["usage"]
 	if len(raw) == 0 {
-		request, _ := info.Request.(*dto.GeneralOpenAIRequest)
-		if (request != nil && request.N != nil && *request.N != 1) || len(s.choices) != 1 || len(s.terminal) != 1 {
+		if !s.hasSingleCandidate(info) || len(s.terminal) != 1 {
 			return nil, ""
 		}
 		candidate := ojson.GetBytes(s.terminal[0]["choices"], "0.usage")
@@ -1006,7 +1012,7 @@ func (s *kimiChatStream) finish(c *gin.Context, info *relaycommon.RelayInfo) err
 		for _, choice := range choices {
 			usage := choice["usage"]
 			// Aggregate usage cannot establish per-candidate counts for n > 1.
-			if (len(usage) == 0 || string(usage) == "null") && len(s.choices) == 1 && s.summary != nil {
+			if (len(usage) == 0 || string(usage) == "null") && s.hasSingleCandidate(info) && s.summary != nil {
 				usage = s.summary["usage"]
 			}
 			if len(usage) == 0 || string(usage) == "null" {
@@ -1049,7 +1055,9 @@ func (s *kimiChatStream) finish(c *gin.Context, info *relaycommon.RelayInfo) err
 func (s *kimiChatStream) cacheWriteUsage(info *relaycommon.RelayInfo, raw json.RawMessage) json.RawMessage {
 	body := []byte(`{"usage":` + string(raw) + `}`)
 	total, measured := kimiCacheWriteTotal(body)
-	if !measured || total <= 0 {
+	// A normalized summary may have had contradictory tiers removed. Its
+	// zero aggregate must not recreate them when the summary is reused.
+	if total < 0 || measured && total == 0 {
 		return raw
 	}
 	var counters dto.Usage
@@ -1057,7 +1065,8 @@ func (s *kimiChatStream) cacheWriteUsage(info *relaycommon.RelayInfo, raw json.R
 		return raw
 	}
 	body = normalizeKimiResponseUsage(info, s.upstreamHeader, &counters, body, "usage")
-	if info.PromptCacheRequestedTTL != "" {
+	if info.PromptCacheRequestedTTL != "" && (total > 0 || counters.CacheCreation != nil &&
+		(counters.CacheCreation.Ephemeral5mInputTokens > 0 || counters.CacheCreation.Ephemeral1hInputTokens > 0)) {
 		if updated, err := ojson.SetBytes(body, "usage.prompt_cache_requested_ttl", info.PromptCacheRequestedTTL); err == nil {
 			body = updated
 		}

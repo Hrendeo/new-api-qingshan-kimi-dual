@@ -80,6 +80,54 @@ func TestKimiChatStreamWriteTTLOnCandidateAndSummary(t *testing.T) {
 	}
 }
 
+func TestKimiChatNativeWriteTierPresence(t *testing.T) {
+	t.Setenv("KIMI_STREAM_USAGE_HEADER_CHANNELS", "11")
+	old := constant.StreamingTimeout
+	constant.StreamingTimeout = 10
+	t.Cleanup(func() { constant.StreamingTimeout = old })
+	for _, tc := range []struct{ name, details, want5, want1 string }{
+		{"explicit zeros", `"cache_write_tokens_details":{"ttl_5m_tokens":0,"ttl_1h_tokens":0}`, "0", "0"},
+		{"one hour with explicit five minute zero", `"cache_write_tokens_details":{"ttl_5m_tokens":0,"ttl_1h_tokens":32}`, "0", "32"},
+		{"one measured zero", `"cache_write_tokens_details":{"ttl_5m_tokens":0}`, "0", ""},
+		{"unreported", `"cached_tokens":0`, "", ""},
+	} {
+		for _, stream := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/stream=%t", tc.name, stream), func(t *testing.T) {
+				u := `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"prompt_tokens_details":{` + tc.details + `}}`
+				raw := `{"model":"kimi-k3.1-pro","choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":` + u + `}`
+				if stream {
+					raw = "data: " + `{"choices":[{"index":0,"delta":{"content":"ok"},"finish_reason":"stop","usage":` + u + `}]}` + "\n\ndata: [DONE]\n\n"
+				}
+				c, w, resp, info := newResponsesChatTestContext(t, raw, stream)
+				info.ChannelType, info.ChannelId, info.UpstreamModelName = constant.ChannelTypeNewAPI, 11, "kimi-k3.1-pro"
+				info.RelayMode, info.RelayFormat = relayconstant.RelayModeChatCompletions, types.RelayFormatOpenAI
+				info.PromptCacheRequestedTTL = "1h"
+				var payload []byte
+				path := "usage.cache_creation."
+				if stream {
+					_, relayErr := OaiStreamHandler(c, info, resp)
+					require.Nil(t, relayErr)
+					for line := range strings.SplitSeq(w.Body.String(), "\n") {
+						if frame, ok := strings.CutPrefix(line, "data: "); ok && ojson.Get(frame, "choices.0.usage").IsObject() {
+							payload = []byte(frame)
+						}
+					}
+					require.NotEmpty(t, payload)
+					path = "choices.0." + path
+				} else {
+					_, relayErr := OpenaiHandler(c, info, resp)
+					require.Nil(t, relayErr)
+					payload = w.Body.Bytes()
+				}
+				require.Equal(t, tc.want5, w.Result().Header.Get(mshCacheWrite5m))
+				require.Equal(t, tc.want1, w.Result().Header.Get(mshCacheWrite1h))
+				require.Equal(t, tc.want5, ojson.GetBytes(payload, path+"ephemeral_5m_input_tokens").Raw)
+				require.Equal(t, tc.want1, ojson.GetBytes(payload, path+"ephemeral_1h_input_tokens").Raw)
+			})
+		}
+	}
+}
+
 func TestNativeKimiResponsesStreamInitialHeaders(t *testing.T) {
 	t.Setenv("KIMI_STREAM_USAGE_HEADER_CHANNELS", "11")
 	old := constant.StreamingTimeout
