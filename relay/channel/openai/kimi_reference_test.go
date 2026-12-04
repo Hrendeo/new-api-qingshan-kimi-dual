@@ -1,0 +1,91 @@
+package openai
+
+import (
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/MoeForge/moego/ojson"
+	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/constant"
+	relayconstant "github.com/QuantumNous/new-api/relay/constant"
+	"github.com/stretchr/testify/require"
+)
+
+func TestKimiReferenceClientUsageAndNativeSettlement(t *testing.T) {
+	const original = `{"model":"kimi-k3.1-pro","messages":[{"role":"user","content":"text"}]}`
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		data, err := io.ReadAll(r.Body)
+		if err != nil || string(data) != original || r.URL.Path != "/count" || r.Method != "POST" {
+			http.Error(w, "wrong payload", http.StatusBadRequest)
+			return
+		}
+		fmt.Fprintf(w, `{"reference_input_tokens":36,"source":%q,"revision":%q}`, referenceSource, referenceRevision)
+	}))
+	defer server.Close()
+	t.Setenv("KIMI_REFERENCE_COUNT_URL", server.URL+"/count")
+	t.Setenv("KIMI_STRUCTURED_REQUEST_CHANNELS", "11")
+	t.Setenv("KIMI_STREAM_USAGE_HEADER_CHANNELS", "11")
+	oldTimeout := constant.StreamingTimeout
+	constant.StreamingTimeout = 20
+	t.Cleanup(func() { constant.StreamingTimeout = oldTimeout })
+	const native = `{"prompt_tokens":37,"completion_tokens":3,"total_tokens":40,"prompt_tokens_details":{"cached_tokens":0}}`
+	for _, stream := range []bool{false, true} {
+		t.Run(fmt.Sprintf("stream=%t", stream), func(t *testing.T) {
+			body := `{"id":"id","model":"kimi-k3.1-pro","choices":[{"index":0,"message":{"role":"assistant","content":"yes"},"finish_reason":"stop"}],"usage":` + native + `}`
+			if stream {
+				body = "data: " + `{"id":"id","choices":[{"index":0,"delta":{"content":"yes"},"finish_reason":null}]}` + "\n\n" +
+					"data: " + `{"id":"id","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}` + "\n\n" +
+					"data: " + `{"id":"id","choices":[],"usage":` + native + `}` + "\n\ndata: [DONE]\n\n"
+			}
+			c, recorder, resp, info := newResponsesChatTestContext(t, body, stream)
+			info.UpstreamModelName, info.OriginModelName = "kimi-k3.1-pro", "kimi-k3.1-pro"
+			info.ChannelId, info.ChannelType, info.RelayMode = 11, constant.ChannelTypeSub2API, relayconstant.RelayModeChatCompletions
+			stored := original
+			if stream {
+				c.Set(common.KeyReferenceOriginalBody, []byte(original))
+				stored = `{"messages":[]}`
+			}
+			storage, err := common.CreateBodyStorage([]byte(stored))
+			require.NoError(t, err)
+			defer storage.Close()
+			c.Set(common.KeyBodyStorage, storage)
+			handler := OpenaiHandler
+			if stream {
+				handler = OaiStreamHandler
+			}
+			usage, e := handler(c, info, resp)
+			require.Nil(t, e)
+			require.Equal(t, 37, usage.PromptTokens)
+			require.Equal(t, 40, usage.TotalTokens)
+			require.Equal(t, "36", recorder.Result().Header.Get(kimiPromptUsageHeader))
+			check := func(raw string) {
+				require.EqualValues(t, 36, ojson.Get(raw, "prompt_tokens").Int())
+				require.EqualValues(t, 39, ojson.Get(raw, "total_tokens").Int())
+				require.EqualValues(t, 37, ojson.Get(raw, "upstream_prompt_tokens").Int())
+				require.EqualValues(t, 40, ojson.Get(raw, "upstream_total_tokens").Int())
+			}
+			got := recorder.Body.String()
+			if !stream {
+				check(ojson.Get(got, "usage").Raw)
+				return
+			}
+			var summary, choice bool
+			for line := range strings.SplitSeq(got, "\n") {
+				data := strings.TrimPrefix(line, "data: ")
+				if v := ojson.Get(data, "usage"); v.Exists() {
+					check(v.Raw)
+					summary = true
+				}
+				if v := ojson.Get(data, "choices.0.usage"); v.Exists() {
+					check(v.Raw)
+					choice = true
+				}
+			}
+			require.True(t, summary && choice, got)
+		})
+	}
+}

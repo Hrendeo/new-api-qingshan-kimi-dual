@@ -21,7 +21,8 @@ import (
 )
 
 const KeyRequestBody = "key_request_body"
-const KeyBodyReplaced = "body_replaced_after_client_read"
+const KeyReferenceOriginalBody = "kimi_reference_original_body"
+const ReferenceOriginalBodyLimit = 8 << 20
 const KeyBodyStorage = "key_body_storage"
 const keyBodyReadError = "key_body_read_error"
 
