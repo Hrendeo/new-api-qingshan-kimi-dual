@@ -199,6 +199,9 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 			}
 		}
 		if len(data) > 0 {
+			if kimiStream != nil && strings.Contains(data, `"reasoning_tokens"`) {
+				data = string(normalizeKimiReasoningCounters([]byte(data)))
+			}
 			secondLastStreamData = lastRawStreamData
 			lastRawStreamData = data
 
@@ -606,10 +609,7 @@ func (s *kimiChatStream) forward(c *gin.Context, info *relaycommon.RelayInfo, da
 			// requested internal content below from the visible delta only.
 			delete(choice, "internal_content")
 			for _, field := range kimiReasoningFields {
-				if _, present := delta[field]; present {
-					delete(choice, "logprobs")
-					delete(delta, field)
-				}
+				delete(delta, field)
 			}
 		}
 		var content string
@@ -619,6 +619,17 @@ func (s *kimiChatStream) forward(c *gin.Context, info *relaycommon.RelayInfo, da
 			}
 		}
 		filteredContent, stopMatched := s.filterStopContent(index, content, reason != nil && *reason != "")
+		if raw := choice["logprobs"]; s.internalThinkingType == "disabled" && len(raw) > 0 {
+			delete(choice, "logprobs")
+			req, _ := info.Request.(*dto.GeneralOpenAIRequest)
+			if req != nil && req.LogProbs != nil && *req.LogProbs && content != "" && filteredContent == content {
+				// Mixed upstream frames can contain separate scores for reasoning and
+				// visible text. Only forward the scores paired with the visible delta.
+				if visible := ojson.GetBytes(raw, "content"); visible.IsArray() && len(visible.Array()) > 0 {
+					choice["logprobs"] = json.RawMessage(`{"content":` + visible.Raw + `}`)
+				}
+			}
+		}
 		if len(s.stopSequences) > 0 {
 			delete(delta, "content")
 			if filteredContent != "" {
@@ -1257,6 +1268,9 @@ func OpenaiHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Respo
 		}
 	}
 
+	if info.IsKimiPromptCacheChannel() && info.RelayFormat == types.RelayFormatOpenAI {
+		responseBody = normalizeKimiReasoningCounters(responseBody)
+	}
 	err = common.Unmarshal(responseBody, &simpleResponse)
 	if err != nil {
 		return nil, types.NewOpenAIError(err, types.ErrorCodeBadResponseBody, http.StatusInternalServerError)

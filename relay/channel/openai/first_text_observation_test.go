@@ -217,6 +217,40 @@ func TestKimiDisabledThinkingFiltersClientResponseAfterMetering(t *testing.T) {
 	}
 }
 
+func TestKimiDisabledThinkingPreservesVisibleStreamLogprobs(t *testing.T) {
+	const scores = `[{"token":"Hi","bytes":[72,105],"logprob":-0.08,"top_logprobs":[{"token":"Hi","bytes":[72,105],"logprob":-0.08}]}]`
+	const mixed = `{"choices":[{"index":0,"delta":{"role":"assistant","reasoning_content":"hidden","content":"Hi"},"logprobs":{"reasoning_content":[{"token":"hidden"}],"content":` + scores + `},"finish_reason":null}]}`
+	for _, requested := range []bool{false, true} {
+		t.Run(fmt.Sprint(requested), func(t *testing.T) {
+			c, recorder, _, info := newResponsesChatTestContext(t, "", true)
+			info.Request = &dto.GeneralOpenAIRequest{THINKING: []byte(`{"type":"disabled"}`), LogProbs: &requested}
+			state := &kimiChatStream{choices: make(map[int]struct{}), internalThinkingType: "disabled"}
+			var chunk dto.ChatCompletionsStreamResponse
+			require.NoError(t, common.UnmarshalJsonStr(mixed, &chunk))
+			require.NoError(t, state.forward(c, info, mixed, &chunk))
+			wire := recorder.Body.String()
+			require.NotContains(t, wire, "hidden")
+			visible := false
+			for _, line := range strings.Split(wire, "\n") {
+				if !strings.HasPrefix(line, "data: ") {
+					continue
+				}
+				choice := ojson.Get(strings.TrimPrefix(line, "data: "), "choices.0")
+				p := choice.Get("logprobs")
+				if choice.Get("delta.content").String() == "Hi" {
+					visible = true
+					if requested {
+						require.JSONEq(t, scores, p.Get("content").Raw)
+						continue
+					}
+				}
+				require.False(t, p.Exists())
+			}
+			require.True(t, visible)
+		})
+	}
+}
+
 func TestKimiChatStreamDoesNotInventPerChoiceUsage(t *testing.T) {
 	for _, test := range []struct {
 		name   string

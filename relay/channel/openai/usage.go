@@ -1,6 +1,7 @@
 package openai
 
 import (
+	"bytes"
 	"net/http"
 	"strconv"
 	"strings"
@@ -13,6 +14,46 @@ import (
 	"github.com/QuantumNous/new-api/relaykit/types"
 	"github.com/gin-gonic/gin"
 )
+
+// Some Chat backends return reasoning_tokens directly on usage. Normalize
+// the measured value before either the wire response or accounting reads it.
+func normalizeKimiReasoningCounters(body []byte) []byte {
+	if !bytes.Contains(body, []byte(`"reasoning_tokens"`)) {
+		return body
+	}
+	promote := func(usage ojson.Result, path string) {
+		alias := usage.Get("reasoning_tokens")
+		if !alias.Exists() {
+			return
+		}
+		count, err := strconv.ParseUint(alias.Raw, 10, 31)
+		if err != nil {
+			return
+		}
+		if details := usage.Get("completion_tokens_details"); details.Exists() &&
+			(!details.IsObject() || details.Get("reasoning_tokens").Exists()) {
+			return
+		}
+		if total := usage.Get("completion_tokens"); total.Exists() {
+			n, err := strconv.ParseUint(total.Raw, 10, 31)
+			if err != nil || count > n {
+				return
+			}
+		}
+		if normalized, err := ojson.SetRawBytes(body, path+".completion_tokens_details.reasoning_tokens", []byte(alias.Raw)); err == nil {
+			body = normalized
+		}
+	}
+	root := ojson.ParseBytes(body)
+	promote(root.Get("usage"), "usage")
+	root.Get("choices").ForEach(func(index, choice ojson.Result) bool {
+		if usage := choice.Get("usage"); usage.IsObject() {
+			promote(usage, "choices."+strconv.FormatInt(index.Int(), 10)+".usage")
+		}
+		return true
+	})
+	return body
+}
 
 const (
 	kimiPromptUsageHeader  = "X-Msh-Usage-Prompt-Tokens"

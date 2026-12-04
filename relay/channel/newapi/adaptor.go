@@ -28,16 +28,21 @@ type Adaptor struct {
 	claudeAdaptor         claude.Adaptor
 	geminiAdaptor         gemini.Adaptor
 	collectCustomResponse bool
+	namedMessagesViaChat  bool
 }
 
 func (a *Adaptor) Init(info *relaycommon.RelayInfo) {
 	a.collectCustomResponse = false
+	a.namedMessagesViaChat = false
 	a.openaiAdaptor.Init(info)
 	a.claudeAdaptor.Init(info)
 	a.geminiAdaptor.Init(info)
 }
 
 func (a *Adaptor) GetRequestURL(info *relaycommon.RelayInfo) (string, error) {
+	if a.namedMessagesViaChat {
+		return relaycommon.GetFullRequestURL(info.ChannelBaseUrl, "/v1/chat/completions", info.ChannelType), nil
+	}
 	if info.RelayMode == relayconstant.RelayModeAlphaSearch {
 		return relaycommon.GetFullRequestURL(info.ChannelBaseUrl, "/v1/alpha/search", info.ChannelType), nil
 	}
@@ -45,6 +50,9 @@ func (a *Adaptor) GetRequestURL(info *relaycommon.RelayInfo) (string, error) {
 }
 
 func (a *Adaptor) SetupRequestHeader(c *gin.Context, req *http.Header, info *relaycommon.RelayInfo) error {
+	if a.namedMessagesViaChat {
+		return a.openaiAdaptor.SetupRequestHeader(c, req, info)
+	}
 	channel.SetupApiRequestHeader(info, c, req)
 	if a.collectCustomResponse {
 		req.Set("Accept", "text/event-stream")
@@ -141,6 +149,28 @@ func (a *Adaptor) ConvertClaudeRequest(c *gin.Context, info *relaycommon.RelayIn
 	if request == nil {
 		return nil, errors.New("request is nil")
 	}
+	if info.IsKimiStructuredRequestChannel() {
+		choice, _ := request.ToolChoice.(map[string]any)
+		name, _ := choice["name"].(string)
+		if len(choice) == 1 && name != "" {
+			for _, item := range request.GetTools() {
+				tool, _ := item.(map[string]any)
+				if tool["name"] != name {
+					continue
+				}
+				// This proxy enforces a named function on its Chat endpoint.
+				// Convert the request and reply together, including streamed replies.
+				outbound := *request
+				outbound.ToolChoice = map[string]any{"type": "tool", "name": name}
+				converted, err := a.openaiAdaptor.ConvertClaudeRequest(c, info, &outbound)
+				if err != nil {
+					return nil, err
+				}
+				a.namedMessagesViaChat = true
+				return converted, nil
+			}
+		}
+	}
 	// The configured Kimi processor applies automatic cache breakpoints to
 	// text blocks. Messages permits equivalent string shorthand for text.
 	if info.IsKimiStructuredRequestChannel() && len(request.CacheControl) > 0 {
@@ -201,6 +231,9 @@ func (a *Adaptor) DoRequest(c *gin.Context, info *relaycommon.RelayInfo, request
 }
 
 func (a *Adaptor) DoResponse(c *gin.Context, resp *http.Response, info *relaycommon.RelayInfo) (usage any, err *types.NewAPIError) {
+	if a.namedMessagesViaChat {
+		return a.openaiAdaptor.DoResponse(c, resp, info)
+	}
 	if a.collectCustomResponse {
 		return collectKimiCustomResponse(c, resp, info)
 	}
