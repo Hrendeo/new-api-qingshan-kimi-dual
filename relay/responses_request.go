@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 
+	"github.com/MoeForge/moego/ojson"
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/logger"
 	relaychannel "github.com/QuantumNous/new-api/relay/channel"
@@ -108,6 +109,11 @@ func PrepareResponsesRequest(c *gin.Context, info *relaycommon.RelayInfo, req *d
 
 	logger.LogDebug(c, "requestBody: %s", jsonData)
 	info.ReadKimiPromptCacheBody(jsonData)
+	if info.IsKimiPromptCacheChannel() && req.TopP != nil && *req.TopP == 0 {
+		// Capture the actual outbound value after plugins and channel overrides.
+		sent := ojson.GetBytes(jsonData, "top_p")
+		info.KimiResponsesTopPDefaulted = sent.Type == ojson.Number && sent.Float() == 0.95
+	}
 	body, closer, err := relaycommon.NewOutboundJSONBody(jsonData)
 	if err != nil {
 		return nil, nil, nil, types.NewError(err, types.ErrorCodeConvertRequestFailed, types.ErrOptionWithSkipRetry())

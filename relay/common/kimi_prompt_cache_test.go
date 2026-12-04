@@ -16,7 +16,7 @@ func TestKimiMessagesAutomaticCacheBreakpoint(t *testing.T) {
 	for _, ttl := range []string{"5m", "1h"} {
 		body := []byte(`{"cache_control":{"type":"ephemeral","ttl":"` + ttl + `"},"messages":[{"role":"user","content":[{"type":"text","text":"x"},{"type":"text","text":"question","extra":"preserved"}]}]}`)
 		out, err := info.MaterializeKimiMessagesCacheControl(body)
-		if err != nil || ojson.GetBytes(out, "cache_control").Exists() != (ttl == "1h") || ojson.GetBytes(out, "messages.0.content.0.cache_control").Exists() ||
+		if err != nil || ojson.GetBytes(out, "cache_control.ttl").String() != ttl || ojson.GetBytes(out, "messages.0.content.0.cache_control").Exists() ||
 			ojson.GetBytes(out, "messages.0.content.1.cache_control.ttl").String() != ttl ||
 			ojson.GetBytes(out, "messages.0.content.1.extra").String() != "preserved" {
 			t.Fatalf("wrong outbound breakpoint %s: %s, %v", ttl, out, err)
@@ -33,7 +33,7 @@ func TestKimiMessagesAutomaticCacheBreakpoint(t *testing.T) {
 	}
 }
 
-func TestKimiMessagesTerminalHourCacheControl(t *testing.T) {
+func TestKimiMessagesTerminalCacheControl(t *testing.T) {
 	t.Setenv("KIMI_STRUCTURED_REQUEST_CHANNELS", "11")
 	info := &RelayInfo{ChannelMeta: &ChannelMeta{ChannelType: constant.ChannelTypeSub2API, ChannelId: 11, UpstreamModelName: "kimi-k3.1-pro"}, RelayFormat: types.RelayFormatClaude}
 	const hour = `{"type":"text","text":"x","cache_control":{"type":"ephemeral","ttl":"1h"}}`
@@ -49,7 +49,8 @@ func TestKimiMessagesTerminalHourCacheControl(t *testing.T) {
 		{"four", "", strings.Repeat(hour+",", 3) + hour, false},
 		{"system", `"system":[` + hour + `],`, hour, false},
 		{"tool", `"tools":[{"name":"f","cache_control":{"type":"ephemeral"}}],`, hour, false},
-		{"five", "", five, false},
+		{"five", "", five, true},
+		{"default", "", `{"type":"text","text":"x","cache_control":{"type":"ephemeral"}}`, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			body := []byte(`{` + tc.extra + `"messages":[{"role":"user","content":[` + tc.blocks + `]}]}`)
@@ -63,7 +64,8 @@ func TestKimiMessagesTerminalHourCacheControl(t *testing.T) {
 				}
 				return
 			}
-			if ojson.GetBytes(out, "cache_control.ttl").String() != "1h" || ojson.GetBytes(out, "messages.0.content.0.cache_control.ttl").String() != "1h" {
+			want := ojson.GetBytes(body, "messages.0.content.0.cache_control").Raw
+			if ojson.GetBytes(out, "cache_control").Raw != want || ojson.GetBytes(out, "messages.0.content.0.cache_control").Raw != want {
 				t.Fatalf("wrong outbound controls: %s", out)
 			}
 			again, err := info.MaterializeKimiMessagesCacheControl(out)

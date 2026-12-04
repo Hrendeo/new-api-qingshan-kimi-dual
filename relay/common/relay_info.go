@@ -94,17 +94,18 @@ type RelayInfo struct {
 	FirstResponseTime time.Time
 	isFirstResponse   bool
 	//SendLastReasoningResponse bool
-	IsStream                bool
-	IsGeminiBatchEmbedding  bool
-	IsPlayground            bool
-	UsePrice                bool
-	RelayMode               int
-	OriginModelName         string
-	PromptCacheRequestedTTL string
-	KimiMessagesCacheTTL    string
-	KimiOutboundEffort      string
-	KimiCacheOptionsOmitted bool
-	ResponseModel           *ResponseModel
+	IsStream                   bool
+	IsGeminiBatchEmbedding     bool
+	IsPlayground               bool
+	UsePrice                   bool
+	RelayMode                  int
+	OriginModelName            string
+	PromptCacheRequestedTTL    string
+	KimiMessagesCacheTTL       string
+	KimiOutboundEffort         string
+	KimiResponsesTopPDefaulted bool
+	KimiCacheOptionsOmitted    bool
+	ResponseModel              *ResponseModel
 
 	// BillingModelName is the pricing identity for this request. It is kept
 	// separate from OriginModelName and UpstreamModelName so virtual pricing
@@ -288,6 +289,7 @@ func (info *RelayInfo) InitChannelMeta(c *gin.Context) {
 	info.PromptCacheRequestedTTL = ""
 	info.KimiMessagesCacheTTL = ""
 	info.KimiOutboundEffort = ""
+	info.KimiResponsesTopPDefaulted = false
 	info.KimiCacheOptionsOmitted = false
 	info.FinalRequestRelayFormat = ""
 	info.RequestConversionChain = nil

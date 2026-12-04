@@ -37,9 +37,10 @@ func (info *RelayInfo) MaterializeKimiMessagesCacheControl(body []byte) ([]byte,
 	}
 	explicit := last.Get("cache_control")
 	if !control.Exists() {
-		// This provider honors a single terminal 1h breakpoint when it is
-		// also present in the native Messages automatic cache control.
-		if explicit.Get("type").String() == "ephemeral" && explicit.Get("ttl").String() == "1h" && kimiMessagesBlockControlCount(root) == 1 {
+		// The native root control and a sole terminal breakpoint cover the
+		// same prefix. Some backends read only the root control.
+		ttl := explicit.Get("ttl")
+		if explicit.Get("type").String() == "ephemeral" && (!ttl.Exists() || ttl.String() == "5m" || ttl.String() == "1h") && kimiMessagesBlockControlCount(root) == 1 {
 			return ojson.SetRawBytes(body, "cache_control", []byte(explicit.Raw))
 		}
 		return body, nil
@@ -52,7 +53,7 @@ func (info *RelayInfo) MaterializeKimiMessagesCacheControl(body []byte) ([]byte,
 	if err != nil {
 		return nil, err
 	}
-	if control.Get("ttl").String() == "1h" && kimiMessagesBlockControlCount(root) == 0 {
+	if kimiMessagesBlockControlCount(root) == 0 {
 		return updated, nil
 	}
 	return ojson.DeleteBytes(updated, "cache_control")

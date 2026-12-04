@@ -41,6 +41,7 @@ func OaiResponsesHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http
 		kimiCacheResponseHeaders(resp, responsesResponse.Usage, info.PromptCacheRequestedTTL, ok && total > 0, responseBody)
 	}
 	info.ObserveResponseModel(responsesResponse.Model)
+	responseBody = echoKimiResponsesTopP(info, responseBody, "")
 	responseBody = rewriteSGLangResponsesCreatedAt(info, responseBody, "created_at", responsesResponse.CreatedAt)
 
 	// 写入新的 response body
@@ -100,6 +101,7 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 			return
 		}
 		if streamResponse.Response != nil {
+			data = string(echoKimiResponsesTopP(info, []byte(data), "response."))
 			u := streamResponse.Response.Usage
 			if u != nil && inputSplit != nil && measuredID != "" && measuredID == streamResponse.Response.ID && info.IsKimiPromptCacheChannel() {
 				// Earlier input usage belongs to the same response. Only carry a
@@ -169,6 +171,27 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 		return nil, types.NewOpenAIError(err, types.ErrorCodeBadResponseBody, http.StatusBadGateway, types.ErrOptionWithSkipRetry())
 	}
 	return accumulator.Finish(), nil
+}
+
+// The client contract echoes its request. Keep the value sent to the
+// fixed-sampler backend next to it so both values are observable.
+func echoKimiResponsesTopP(info *relaycommon.RelayInfo, payload []byte, prefix string) []byte {
+	if !info.KimiResponsesTopPDefaulted {
+		return payload
+	}
+	current := ojson.GetBytes(payload, prefix+"top_p")
+	if current.Exists() && (current.Type != ojson.Number || (current.Float() != 0.95 && current.Float() != 0)) {
+		return payload
+	}
+	body, err := ojson.SetBytes(payload, prefix+"upstream_top_p", 0.95)
+	if err != nil {
+		return payload
+	}
+	body, err = ojson.SetBytes(body, prefix+"top_p", 0)
+	if err != nil {
+		return payload
+	}
+	return body
 }
 
 func rewriteSGLangResponsesCreatedAt(info *relaycommon.RelayInfo, payload []byte, path string, createdAt dto.IntValue) []byte {
