@@ -514,6 +514,7 @@ func TestKimiResponsesTerminalWriteMeasurements(t *testing.T) {
 			c, w, resp, info := newResponsesChatTestContext(t, event("in_progress", tc.initial)+event("completed", "")+"data: [DONE]\n\n", true)
 			info.ChannelType, info.ChannelId, info.UpstreamModelName = constant.ChannelTypeNewAPI, 11, "kimi-k3.1-pro"
 			info.RelayMode, info.RelayFormat = relayconstant.RelayModeResponses, types.RelayFormatOpenAIResponses
+			info.PromptCacheRequestedTTL = "1h"
 			if tc.header5 != "" {
 				resp.Header.Set(mshCacheWrite5m, tc.header5)
 				resp.Header.Set(mshCacheWrite1h, tc.header1)
@@ -527,6 +528,7 @@ func TestKimiResponsesTerminalWriteMeasurements(t *testing.T) {
 				raw := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
 				if ojson.Get(raw, "type").String() == "response.completed" {
 					found = true
+					require.JSONEq(t, ojson.Get(raw, "response.usage").Raw, ojson.Get(raw, "usage").Raw)
 					const p = "response.usage.input_tokens_details.cache_write_tokens_details."
 					require.Equal(t, tc.want5, ojson.Get(raw, p+"ttl_5m_tokens").Raw)
 					require.Equal(t, tc.want1, ojson.Get(raw, p+"ttl_1h_tokens").Raw)

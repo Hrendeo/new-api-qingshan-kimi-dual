@@ -131,6 +131,18 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 				body := []byte(ojson.Get(data, "response").Raw)
 				total, measured := kimiCacheWriteTotal(body)
 				kimiCacheResponseHeaders(&http.Response{Header: buffer.Header()}, streamResponse.Response.Usage, info.PromptCacheRequestedTTL, measured && total > 0, body)
+				// Cross-protocol cache clients also read usage on the event itself.
+				// Copy the finalized native snapshot, preserving provider extensions.
+				if info.PromptCacheRequestedTTL != "" && !ojson.Get(data, "usage").Exists() {
+					if usage := ojson.Get(data, "response.usage"); usage.IsObject() {
+						updated, err := ojson.SetRaw(data, "usage", usage.Raw)
+						if err != nil {
+							sr.Stop(err)
+							return
+						}
+						data = updated
+					}
+				}
 			}
 			if err := buffer.FlushToClient(); err != nil {
 				sr.Stop(err)
