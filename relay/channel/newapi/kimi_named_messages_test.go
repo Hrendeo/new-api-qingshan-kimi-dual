@@ -94,3 +94,21 @@ func TestKimiNamedMessagesUsesNamedChatFunction(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "https://upstream.example/v1/messages", url)
 }
+
+func TestKimiMessagesNormalizesFixedTopP(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", nil)
+	request := &dto.ClaudeRequest{}
+	require.NoError(t, common.Unmarshal([]byte(`{"model":"kimi-k3.1-pro","max_tokens":8,"top_p":0,"messages":[{"role":"user","content":"hi"}]}`), request))
+	info := &relaycommon.RelayInfo{
+		ChannelMeta: &relaycommon.ChannelMeta{ChannelType: constant.ChannelTypeSub2API, ChannelId: 11, UpstreamModelName: request.Model},
+		RelayFormat: types.RelayFormatClaude, RelayMode: relayconstant.RelayModeChatCompletions,
+	}
+	converted, err := (&Adaptor{}).ConvertClaudeRequest(c, info, request)
+	require.NoError(t, err)
+	out, ok := converted.(*dto.ClaudeRequest)
+	require.True(t, ok)
+	require.NotNil(t, out.TopP)
+	require.Equal(t, 0.95, *out.TopP)
+}

@@ -126,6 +126,7 @@ func (a *Adaptor) ConvertOpenAIRequest(c *gin.Context, info *relaycommon.RelayIn
 }
 
 func (a *Adaptor) ConvertOpenAIResponsesRequest(c *gin.Context, info *relaycommon.RelayInfo, request dto.OpenAIResponsesRequest) (any, error) {
+	openai.NormalizeKimiTopP(info, &request.TopP)
 	// Kimi proxy backends can serve custom tools through SSE while rejecting
 	// the synchronous transport. Keep the caller's synchronous response shape.
 	if info.IsKimiPromptCacheChannel() && !info.IsStream {
@@ -149,6 +150,7 @@ func (a *Adaptor) ConvertClaudeRequest(c *gin.Context, info *relaycommon.RelayIn
 	if request == nil {
 		return nil, errors.New("request is nil")
 	}
+	openai.NormalizeKimiTopP(info, &request.TopP)
 	if info.IsKimiStructuredRequestChannel() {
 		choice, _ := request.ToolChoice.(map[string]any)
 		name, _ := choice["name"].(string)
