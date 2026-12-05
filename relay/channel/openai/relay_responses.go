@@ -34,6 +34,10 @@ func OaiResponsesHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http
 	if oaiError := responsesResponse.GetOpenAIError(); oaiError != nil && oaiError.Type != "" {
 		return nil, types.WithOpenAIError(*oaiError, resp.StatusCode)
 	}
+	responseBody, err = info.KimiResponsesCalls.PatchResponse(responseBody, "", true)
+	if err != nil {
+		return nil, types.NewOpenAIError(err, types.ErrorCodeBadResponseBody, http.StatusBadGateway, types.ErrOptionWithSkipRetry())
+	}
 
 	responseBody = normalizeKimiResponseUsage(info, resp.Header, responsesResponse.Usage, responseBody, "usage")
 	if info.IsKimiPromptCacheChannel() {
@@ -100,6 +104,12 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 			sr.Error(err)
 			return
 		}
+		patched, err := info.KimiResponsesCalls.PatchEvent(data, streamResponse.Type)
+		if err != nil {
+			sr.Stop(err)
+			return
+		}
+		data = patched
 		if streamResponse.Response != nil {
 			data = string(echoKimiResponsesTopP(info, []byte(data), "response."))
 			u := streamResponse.Response.Usage

@@ -1388,6 +1388,12 @@ func OpenaiHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Respo
 			return nil, types.NewError(err, types.ErrorCodeBadResponseBody)
 		}
 		responseBody = claudeRespStr
+		if converted, ok := convertResult.Value.(*dto.ClaudeResponse); ok {
+			responseBody, err = info.KimiMessageToolIDs(responseBody, converted.Content)
+			if err != nil {
+				return nil, types.NewError(err, types.ErrorCodeBadResponseBody)
+			}
+		}
 	case types.RelayFormatGemini:
 		convertResult, err := service.ConvertResponse(c, info, types.RelayFormatGemini, &simpleResponse)
 		if err != nil {

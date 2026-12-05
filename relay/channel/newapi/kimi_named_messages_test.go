@@ -50,6 +50,7 @@ func TestKimiNamedMessagesUsesNamedChatFunction(t *testing.T) {
 	require.NoError(t, common.Unmarshal(rec.Body.Bytes(), &reply))
 	require.Equal(t, "tool_use", reply["stop_reason"])
 	blocks := reply["content"].([]any)
+	require.Equal(t, "lookup_0", blocks[len(blocks)-1].(map[string]any)["id"])
 	require.Equal(t, "lookup", blocks[len(blocks)-1].(map[string]any)["name"])
 	require.Equal(t, map[string]any{"name": "lookup"}, req.ToolChoice)
 	t.Run("stream", func(t *testing.T) {
@@ -82,6 +83,7 @@ func TestKimiNamedMessagesUsesNamedChatFunction(t *testing.T) {
 		used, relayErr := a.DoResponse(ctx, resp, streamInfo)
 		require.Nil(t, relayErr)
 		require.Equal(t, 100, used.(*dto.Usage).PromptTokens)
+		require.Contains(t, w.Body.String(), `"id":"lookup_0"`)
 		for _, part := range []string{"event: message_start", "event: content_block_start", `"name":"lookup"`, `"partial_json":"{}"`, `"stop_reason":"tool_use"`, "event: message_stop"} {
 			require.Contains(t, w.Body.String(), part)
 		}

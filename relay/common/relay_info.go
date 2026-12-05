@@ -107,6 +107,8 @@ type RelayInfo struct {
 	KimiNativeTopPZero         bool
 	KimiEffectiveTopP          *float64
 	KimiCacheOptionsOmitted    bool
+	kimiMessagesSequence       *KimiToolSequence
+	KimiResponsesCalls         *KimiResponsesCalls
 	ResponseModel              *ResponseModel
 
 	// BillingModelName is the pricing identity for this request. It is kept
@@ -301,6 +303,7 @@ func (info *RelayInfo) InitChannelMeta(c *gin.Context) {
 	// Per-attempt only. Do not clear StreamStatus, conversion diagnostics,
 	// LastError, or billing accumulators — those are request-scoped.
 	info.SendResponseCount = 0
+	info.kimiMessagesSequence = nil
 	info.ClaudeToChatStreamState = nil
 	info.ChatToGeminiStreamState = nil
 	info.RequestPluginHeaders = nil

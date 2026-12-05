@@ -142,6 +142,14 @@ func handleClaudeStreamResponseData(c *gin.Context, info *relaycommon.RelayInfo,
 		info.StreamStatus.MarkCompleted()
 	}
 	if info.RelayFormat == types.RelayFormatClaude {
+		if claudeResponse.Type == "content_block_start" {
+			if id := info.NextKimiMessageToolID(claudeResponse.ContentBlock); id != "" {
+				data, err = ojson.Set(data, "content_block.id", id)
+				if err != nil {
+					return types.NewError(err, types.ErrorCodeBadResponseBody)
+				}
+			}
+		}
 		FormatClaudeResponseInfo(&claudeResponse, nil, claudeInfo)
 		if info.KimiMessagesCacheTTL != "" {
 			switch claudeResponse.Type {
@@ -499,6 +507,10 @@ func HandleClaudeResponseData(c *gin.Context, info *relaycommon.RelayInfo, claud
 		if info.KimiMessagesCacheTTL != "" {
 			body := kimiMessagesZeroWriteSplit(string(data), "usage", nil)
 			responseData = []byte(kimiMessagesWriteSplit(body, "usage", info.KimiMessagesCacheTTL, claudeResponse.Usage, nil))
+		}
+		responseData, err = info.KimiMessageToolIDs(responseData, claudeResponse.Content)
+		if err != nil {
+			return types.NewError(err, types.ErrorCodeBadResponseBody)
 		}
 		if nativeKimiMessages(info) && httpResp != nil {
 			var headers kimiMessagesUsageHeaders

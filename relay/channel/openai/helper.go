@@ -52,6 +52,11 @@ func handleClaudeFormat(c *gin.Context, data string, info *relaycommon.RelayInfo
 		return fmt.Errorf("expected Claude stream responses, got %T", result.Value)
 	}
 	for _, resp := range claudeResponses {
+		if resp.Type == "content_block_start" {
+			if id := info.NextKimiMessageToolID(resp.ContentBlock); id != "" {
+				resp.ContentBlock.Id = id
+			}
+		}
 		helper.ClaudeData(c, *resp)
 	}
 	return nil
@@ -219,6 +224,11 @@ func HandleFinalResponse(c *gin.Context, info *relaycommon.RelayInfo, lastStream
 			return
 		}
 		for _, resp := range claudeResponses {
+			if resp.Type == "content_block_start" {
+				if id := info.NextKimiMessageToolID(resp.ContentBlock); id != "" {
+					resp.ContentBlock.Id = id
+				}
+			}
 			_ = helper.ClaudeData(c, *resp)
 		}
 		info.ClaudeConvertInfo.Done = true

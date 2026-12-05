@@ -3,7 +3,6 @@ package openai
 import (
 	"encoding/json"
 	"maps"
-	"math/big"
 	"strings"
 
 	"github.com/QuantumNous/new-api/common"
@@ -12,7 +11,7 @@ import (
 )
 
 type kimiToolCallIDs struct {
-	next  big.Int
+	relaycommon.KimiToolSequence
 	calls map[[2]int]*kimiStreamToolCall
 	order [][2]int
 }
@@ -32,39 +31,12 @@ func newKimiToolCallIDs(info *relaycommon.RelayInfo) *kimiToolCallIDs {
 		return ids
 	}
 	for _, message := range request.Messages {
-		ids.observeHistory(message.ToolCallId)
+		ids.ObserveID(message.ToolCallId)
 		for _, call := range message.ParseToolCalls() {
-			ids.observeHistory(call.ID)
+			ids.ObserveID(call.ID)
 		}
 	}
 	return ids
-}
-
-func (ids *kimiToolCallIDs) observeHistory(id string) {
-	i := strings.LastIndexByte(id, '_')
-	if i <= 0 || i == len(id)-1 {
-		return
-	}
-	for i, ch := range id[:i] {
-		if ch != '_' && !(ch >= 'a' && ch <= 'z') && !(ch >= 'A' && ch <= 'Z') && !(i > 0 && ch >= '0' && ch <= '9') {
-			return
-		}
-	}
-	for _, ch := range id[i+1:] {
-		if ch < '0' || ch > '9' {
-			return
-		}
-	}
-	var suffix big.Int
-	if _, ok := suffix.SetString(id[i+1:], 10); ok && suffix.Cmp(&ids.next) >= 0 {
-		ids.next.Add(&suffix, big.NewInt(1))
-	}
-}
-
-func (ids *kimiToolCallIDs) reserve() string {
-	sequence := ids.next.String()
-	ids.next.Add(&ids.next, big.NewInt(1))
-	return sequence
 }
 
 func (ids *kimiToolCallIDs) response(body []byte) ([]byte, error) {
@@ -100,7 +72,7 @@ func (ids *kimiToolCallIDs) response(body []byte) ([]byte, error) {
 			if function.Name == "" {
 				continue
 			}
-			encoded, err := common.Marshal(function.Name + "_" + ids.reserve())
+			encoded, err := common.Marshal(ids.NextID(function.Name))
 			if err != nil {
 				return nil, err
 			}
@@ -147,7 +119,7 @@ func (ids *kimiToolCallIDs) stream(choiceIndex int, delta map[string]json.RawMes
 		key := [2]int{choiceIndex, index}
 		state := ids.calls[key]
 		if state == nil {
-			state = &kimiStreamToolCall{sequence: ids.reserve(), pending: make(map[string]json.RawMessage), function: make(map[string]json.RawMessage)}
+			state = &kimiStreamToolCall{sequence: ids.Reserve(), pending: make(map[string]json.RawMessage), function: make(map[string]json.RawMessage)}
 			ids.calls[key] = state
 			ids.order = append(ids.order, key)
 		}
