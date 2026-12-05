@@ -232,9 +232,21 @@ func (a *Adaptor) DoRequest(c *gin.Context, info *relaycommon.RelayInfo, request
 		} else {
 			response.Body = &kimiResponseBody{ReadCloser: response.Body, cancel: cancel}
 		}
+		setKimiReasoningFallbackHeaders(c, info, response)
 		return response, err
 	}
-	return a.doKimiRequest(c, info, requestBody)
+	response, err := a.doKimiRequest(c, info, requestBody)
+	setKimiReasoningFallbackHeaders(c, info, response)
+	return response, err
+}
+
+func setKimiReasoningFallbackHeaders(c *gin.Context, info *relaycommon.RelayInfo, response *http.Response) {
+	if c == nil || info == nil || response == nil || response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices ||
+		info.KimiReasoningEffortFallbackFrom == "" || info.KimiReasoningEffortFallbackTo == "" {
+		return
+	}
+	c.Header("X-Kimi-Reasoning-Effort-Fallback", info.KimiReasoningEffortFallbackFrom+"-to-"+info.KimiReasoningEffortFallbackTo)
+	c.Header("X-Kimi-Effective-Reasoning-Effort", info.KimiReasoningEffortFallbackTo)
 }
 
 func (a *Adaptor) DoResponse(c *gin.Context, resp *http.Response, info *relaycommon.RelayInfo) (usage any, err *types.NewAPIError) {

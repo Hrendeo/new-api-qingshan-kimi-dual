@@ -27,7 +27,7 @@ func TestKimiChatContentCompatibility(t *testing.T) {
 		{"missing text", `"messages":[{"role":"user","content":[{"type":"text"}]}]`, "", "", true},
 		{"null text", `"messages":[{"role":"user","content":[{"type":"text","text":null}]}]`, "", "", true},
 		{"empty text", `"messages":[{"role":"user","content":[{"type":"text","text":""}]}]`, "messages.0.content.0.text", "", false},
-		{"medium", `"reasoning_effort":"medium"`, "reasoning_effort", "medium", false},
+		{"medium", `"reasoning_effort":"medium"`, "reasoning_effort", "high", false},
 		{"unexpected effort", `"reasoning_effort":"other"`, "", "", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -47,7 +47,10 @@ func TestKimiChatContentCompatibility(t *testing.T) {
 			require.Equal(t, tc.expected, result.String())
 			if tc.name == "medium" {
 				info.ReadKimiPromptCacheBody(raw)
-				require.Equal(t, "medium", info.KimiOutboundEffort)
+				require.Equal(t, "high", info.KimiOutboundEffort)
+				require.Equal(t, "high", info.ReasoningEffort)
+				require.Equal(t, "medium", info.KimiReasoningEffortFallbackFrom)
+				require.Equal(t, "high", info.KimiReasoningEffortFallbackTo)
 			}
 		})
 	}

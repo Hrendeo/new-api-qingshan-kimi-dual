@@ -182,7 +182,11 @@ func normalizeKimiThinking(info *relaycommon.RelayInfo, request *dto.GeneralOpen
 	if len(request.THINKING) == 0 && info.RelayFormat == types.RelayFormatOpenAI &&
 		info.RelayMode == relayconstant.RelayModeChatCompletions && info.IsKimiStructuredRequestChannel() {
 		if request.ReasoningEffort == "medium" && info.ChannelId == 11 {
-			info.SetReasoningEffort("medium")
+			request.ReasoningEffort = "high"
+			info.SetReasoningEffort("high")
+			info.KimiOutboundEffort = "high"
+			info.KimiReasoningEffortFallbackFrom = "medium"
+			info.KimiReasoningEffortFallbackTo = "high"
 			return nil
 		}
 		switch request.ReasoningEffort {
