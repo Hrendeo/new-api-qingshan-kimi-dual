@@ -80,3 +80,61 @@ func TestKimiNativeTopPProbe(t *testing.T) {
 		})
 	}
 }
+
+func TestKimiExplicitCacheNegotiation(t *testing.T) {
+	t.Setenv("KIMI_STRUCTURED_REQUEST_CHANNELS", "11")
+	const denied = `{"error":{"message":"prompt_cache_options.mode only supports \"implicit\"","param":"prompt_cache_options.mode","type":"invalid_request_error","code":null}}`
+	const model = `"model":"kimi-k3.1-pro"`
+	const short = `"messages":[{"role":"user","content":"OK?"}]`
+	const opts = `"prompt_cache_options":{"mode":"explicit"}`
+	for _, tc := range []struct {
+		name, messages, options string
+		native                  bool
+		expect                  []string
+	}{
+		{"native", short, opts, true, []string{"explicit"}},
+		{"markerless", short, opts, false, []string{"explicit", "implicit"}},
+		{"ttl", short, `"prompt_cache_options":{"mode":"explicit","ttl":"1h"}`, false, []string{"explicit"}},
+		{"reference", `"messages":[{"role":"cache","content":"cache-id"}]`, opts, false, []string{"explicit"}},
+		{"breakpoint", `"messages":[{"role":"user","content":[{"type":"text","text":"x","cache_control":{"type":"ephemeral"}}]}]`, opts, false, []string{"explicit"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls []string
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				b, err := io.ReadAll(r.Body)
+				require.NoError(t, err)
+				mode := ojson.GetBytes(b, "prompt_cache_options.mode").String()
+				calls = append(calls, mode)
+				if mode == "explicit" && !tc.native {
+					w.WriteHeader(400)
+					io.WriteString(w, denied)
+					return
+				}
+				io.WriteString(w, `{"choices":[{"message":{"role":"assistant","content":"OK"}}],"usage":{"prompt_tokens":7,"completion_tokens":1}}`)
+			}))
+			defer srv.Close()
+			w := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(w)
+			c.Request = httptest.NewRequest("POST", "/v1/chat/completions", nil)
+			info := &relaycommon.RelayInfo{ChannelMeta: &relaycommon.ChannelMeta{ChannelId: 11, ChannelType: constant.ChannelTypeSub2API, UpstreamModelName: "kimi-k3.1-pro", ChannelBaseUrl: srv.URL},
+				RelayFormat: types.RelayFormatOpenAI, RequestURLPath: "/v1/chat/completions"}
+			data := []byte("{" + strings.Join([]string{model, tc.messages, tc.options}, ",") + "}")
+			reader, cl, err := relaycommon.NewOutboundJSONBody(data)
+			require.NoError(t, err)
+			defer cl.Close()
+			resp, err := (&Adaptor{}).doKimiRequest(c, info, reader)
+			require.NoError(t, err)
+			defer resp.Body.Close()
+			require.Equal(t, tc.expect, calls)
+			if len(calls) == 2 {
+				require.Equal(t, 200, resp.StatusCode)
+				require.Equal(t, "implicit", w.Header().Get("X-Kimi-Effective-Prompt-Cache-Mode"))
+			} else {
+				require.Empty(t, w.Header().Get("X-Kimi-Effective-Prompt-Cache-Mode"))
+				if !tc.native {
+					require.Equal(t, 400, resp.StatusCode)
+				}
+			}
+		})
+	}
+}

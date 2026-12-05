@@ -123,7 +123,7 @@ func (info *RelayInfo) ReadKimiPromptCacheBody(body []byte) {
 			effort = ojson.GetBytes(body, "reasoning_effort").String()
 		}
 		switch effort {
-		case "low", "high", "max":
+		case "low", "medium", "high", "max":
 			info.KimiOutboundEffort = effort
 		default:
 			info.KimiOutboundEffort = ""

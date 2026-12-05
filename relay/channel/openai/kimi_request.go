@@ -181,6 +181,10 @@ func normalizeKimiThinking(info *relaycommon.RelayInfo, request *dto.GeneralOpen
 	// from its thinking object, which changes the actual prompt token count.
 	if len(request.THINKING) == 0 && info.RelayFormat == types.RelayFormatOpenAI &&
 		info.RelayMode == relayconstant.RelayModeChatCompletions && info.IsKimiStructuredRequestChannel() {
+		if request.ReasoningEffort == "medium" && info.ChannelId == 11 {
+			info.SetReasoningEffort("medium")
+			return nil
+		}
 		switch request.ReasoningEffort {
 		case "none", "low", "high", "max":
 			info.SetReasoningEffort(request.ReasoningEffort)

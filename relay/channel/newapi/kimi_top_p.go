@@ -21,28 +21,72 @@ type peekableResponseBody struct {
 	io.Closer
 }
 
-func fixedTopPValidationError(resp *http.Response) bool {
+func kimiUnsupportedOption(resp *http.Response) string {
 	if resp == nil || resp.StatusCode != http.StatusBadRequest || resp.Body == nil {
-		return false
+		return ""
 	}
 	const limit = 8192
 	reader := bufio.NewReaderSize(resp.Body, limit)
 	resp.Body = &peekableResponseBody{reader, resp.Body}
 	raw, err := reader.Peek(limit)
 	if err != io.EOF || !json.Valid(raw) {
-		return false
+		return ""
 	}
 	root := ojson.ParseBytes(raw)
-	return len(root.Map()) == 1 && root.Get("error.type").String() == "invalid_request_error" &&
-		root.Get("error.param").String() == "top_p" &&
-		root.Get("error.message").String() == "top_p is fixed at 0.95 for this model"
+	if len(root.Map()) != 1 || root.Get("error.type").String() != "invalid_request_error" {
+		return ""
+	}
+	param, message := root.Get("error.param").String(), root.Get("error.message").String()
+	if param == "top_p" && message == "top_p is fixed at 0.95 for this model" ||
+		param == "prompt_cache_options.mode" && message == `prompt_cache_options.mode only supports "implicit"` {
+		return param
+	}
+	return ""
+}
+
+// An explicit cache reference or breakpoint cannot be represented on an
+// implicit-only channel. Limit fallback to ordinary text conversations without
+// resource references, cache lifetimes, tools, or extensions.
+func markerlessExplicitChat(raw []byte) bool {
+	root := ojson.ParseBytes(raw)
+	opts := root.Get("prompt_cache_options")
+	if !opts.IsObject() || len(opts.Map()) != 1 || opts.Get("mode").String() != "explicit" {
+		return false
+	}
+	for key := range root.Map() {
+		switch key {
+		case "model", "messages", "prompt_cache_options", "max_tokens", "max_completion_tokens", "temperature", "top_p", "n", "stream", "stream_options", "reasoning_effort", "thinking", "stop", "user":
+		default:
+			return false
+		}
+	}
+	messages := root.Get("messages").Array()
+	if len(messages) == 0 {
+		return false
+	}
+	for _, msg := range messages {
+		if !msg.IsObject() || len(msg.Map()) != 2 || msg.Get("content").Type != ojson.String {
+			return false
+		}
+		switch msg.Get("role").String() {
+		case "user", "system", "assistant", "developer":
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 func (a *Adaptor) doKimiRequest(c *gin.Context, info *relaycommon.RelayInfo, body io.Reader) (*http.Response, error) {
 	resp, err := channel.DoApiRequest(a, c, info, body)
-	if err != nil || !info.KimiNativeTopPZero || info.KimiEffectiveTopP == nil || *info.KimiEffectiveTopP != 0 ||
-		c.Writer.Written() || c.Request.Context().Err() != nil || len(info.RequestPluginSteps) != 0 || !fixedTopPValidationError(resp) {
+	if err != nil || resp == nil || resp.StatusCode != http.StatusBadRequest ||
+		(!info.KimiNativeTopPZero && !info.IsKimiStructuredRequestChannel()) ||
+		c.Writer.Written() || c.Request.Context().Err() != nil || len(info.RequestPluginSteps) != 0 {
 		return resp, err
+	}
+	option := kimiUnsupportedOption(resp)
+	if option == "" {
+		return resp, nil
 	}
 	replay, ok := body.(common.ReplayableBody)
 	if !ok {
@@ -57,27 +101,57 @@ func (a *Adaptor) doKimiRequest(c *gin.Context, info *relaycommon.RelayInfo, bod
 	if err != nil {
 		return resp, nil
 	}
-	originalSampler := ojson.GetBytes(original, "top_p")
-	if originalSampler.Type != ojson.Number || originalSampler.Float() != 0 {
-		return resp, nil
-	}
-	next, err := ojson.SetBytes(original, "top_p", 0.95)
-	if err != nil {
-		return resp, nil
-	}
-	if len(info.ParamOverride) > 0 {
-		// Evaluate the candidate against the channel's body and header policy.
-		// Non-idempotent transformations cannot safely be replayed here.
-		ctx := relaycommon.BuildParamOverrideContext(info)
-		originalCtx := relaycommon.BuildParamOverrideContext(info)
-		checked, err := relaycommon.ApplyParamOverride(bytes.Clone(next), info.ParamOverride, ctx)
-		if err != nil || !bytes.Equal(checked, next) || !reflect.DeepEqual(ctx, originalCtx) {
+	usedImplicit := false
+	for attempt := 0; attempt < 2; attempt++ {
+		var next []byte
+		switch option {
+		case "top_p":
+			originalSampler := ojson.GetBytes(original, "top_p")
+			if !info.KimiNativeTopPZero || info.KimiEffectiveTopP == nil || *info.KimiEffectiveTopP != 0 || originalSampler.Type != ojson.Number || originalSampler.Float() != 0 {
+				return resp, nil
+			}
+			next, err = ojson.SetBytes(original, "top_p", 0.95)
+		case "prompt_cache_options.mode":
+			if !info.IsKimiStructuredRequestChannel() || c.Request.URL.Path != "/v1/chat/completions" || !markerlessExplicitChat(original) {
+				return resp, nil
+			}
+			next, err = ojson.SetBytes(original, "prompt_cache_options.mode", "implicit")
+		default:
 			return resp, nil
 		}
+		if err != nil || c.Writer.Written() || c.Request.Context().Err() != nil {
+			return resp, nil
+		}
+		if len(info.ParamOverride) > 0 {
+			// Evaluate the candidate against the channel's body and header policy.
+			// Non-idempotent transformations cannot safely be replayed here.
+			ctx := relaycommon.BuildParamOverrideContext(info)
+			originalCtx := relaycommon.BuildParamOverrideContext(info)
+			checked, err := relaycommon.ApplyParamOverride(bytes.Clone(next), info.ParamOverride, ctx)
+			if err != nil || !bytes.Equal(checked, next) || !reflect.DeepEqual(ctx, originalCtx) {
+				return resp, nil
+			}
+		}
+		resp.Body.Close()
+		if option == "top_p" {
+			value := 0.95
+			info.KimiEffectiveTopP = &value
+			info.KimiResponsesTopPDefaulted = true
+		} else {
+			usedImplicit = true
+		}
+		resp, err = channel.DoApiRequest(a, c, info, bytes.NewReader(next))
+		if err != nil || resp == nil {
+			return resp, err
+		}
+		if resp.StatusCode != http.StatusBadRequest {
+			if usedImplicit && resp.StatusCode >= 200 && resp.StatusCode < 300 {
+				c.Header("X-Kimi-Effective-Prompt-Cache-Mode", "implicit")
+			}
+			return resp, nil
+		}
+		option = kimiUnsupportedOption(resp)
+		original = next
 	}
-	resp.Body.Close()
-	value := 0.95
-	info.KimiEffectiveTopP = &value
-	info.KimiResponsesTopPDefaulted = true
-	return channel.DoApiRequest(a, c, info, bytes.NewReader(next))
+	return resp, nil
 }

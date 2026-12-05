@@ -77,9 +77,25 @@ func TextHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *types
 	adaptor.Init(info)
 
 	passThroughGlobal := model_setting.GetGlobalSettings().PassThroughRequestEnabled && !info.IsKimiStructuredRequestChannel()
-	multi := info.ChannelId == 11 &&
+	dualKimiChat := info.ChannelId == 11 &&
 		info.IsKimiStructuredRequestChannel() && info.RelayFormat == types.RelayFormatOpenAI &&
-		info.RelayMode == relayconstant.RelayModeChatCompletions && request.N != nil && *request.N == 2
+		info.RelayMode == relayconstant.RelayModeChatCompletions
+	multi := false
+	if dualKimiChat {
+		if request.Temperature != nil && *request.Temperature != 1 {
+			return types.NewErrorWithStatusCode(fmt.Errorf("temperature must equal 1 for this model"), types.ErrorCodeInvalidRequest, http.StatusBadRequest, types.ErrOptionWithSkipRetry())
+		}
+		const maxCompletionTokens = 1 << 20
+		if request.MaxCompletionTokens != nil && *request.MaxCompletionTokens > maxCompletionTokens {
+			request.MaxCompletionTokens = lo.ToPtr(uint(maxCompletionTokens))
+		}
+		if request.N != nil && *request.N == 2 {
+			multi = info.IsStream || c.GetHeader("X-Kimi-Multi-Candidate") == "1"
+			if !multi {
+				return types.NewErrorWithStatusCode(fmt.Errorf("n must equal 1 for a standard non-streaming request; set X-Kimi-Multi-Candidate: 1 to enable two candidates"), types.ErrorCodeInvalidRequest, http.StatusBadRequest, types.ErrOptionWithSkipRetry())
+			}
+		}
+	}
 	if multi {
 		request.N = lo.ToPtr(1)
 		if info.IsStream && info.SupportStreamOptions {

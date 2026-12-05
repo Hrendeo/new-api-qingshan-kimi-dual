@@ -119,7 +119,12 @@ func (a *Adaptor) ConvertOpenAIRequest(c *gin.Context, info *relaycommon.RelayIn
 			}
 		}
 		if outbound != nil {
-			return outbound, nil
+			request = outbound
+		}
+		if info.ChannelId == 11 && info.RelayMode == relayconstant.RelayModeChatCompletions {
+			if err := normalizeKimiChatContent(request); err != nil {
+				return nil, err
+			}
 		}
 	}
 	return request, nil
