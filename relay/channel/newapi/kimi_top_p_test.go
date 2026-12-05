@@ -156,6 +156,26 @@ func TestKimiMediumEffortFallbackRequiresExactUpstreamRejection(t *testing.T) {
 	}
 }
 
+func TestKimiUnsupportedOptionReadsLargeCompleteErrorAndPreservesBody(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		padding int
+		want    string
+	}{
+		{"large complete error", 16 << 10, "reasoning_effort"},
+		{"over bound", (64 << 10) + 1, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body := `{"error":{"type":"invalid_request_error","param":"reasoning_effort","message":"kimi-k3.1-pro does not support reasoning_effort=medium.","details":"` + strings.Repeat("x", tc.padding) + `"}}`
+			resp := &http.Response{StatusCode: http.StatusBadRequest, Body: io.NopCloser(strings.NewReader(body))}
+			require.Equal(t, tc.want, kimiUnsupportedOption(resp))
+			remaining, err := io.ReadAll(resp.Body)
+			require.NoError(t, err)
+			require.Equal(t, body, string(remaining))
+		})
+	}
+}
+
 func TestKimiExplicitCacheNegotiation(t *testing.T) {
 	t.Setenv("KIMI_STRUCTURED_REQUEST_CHANNELS", "11")
 	const denied = `{"error":{"message":"prompt_cache_options.mode only supports \"implicit\"","param":"prompt_cache_options.mode","type":"invalid_request_error","code":null}}`

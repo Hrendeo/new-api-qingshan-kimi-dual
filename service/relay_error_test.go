@@ -13,6 +13,7 @@ import (
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/dto"
 	"github.com/QuantumNous/new-api/model"
+	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	kitdto "github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/QuantumNous/new-api/relaykit/types"
 	"github.com/QuantumNous/new-api/setting/system_setting"
@@ -277,4 +278,20 @@ func TestRequestPolicyEventsReachLogAdminInfo(t *testing.T) {
 	other := model.NewLogOther()
 	AppendRelayLogAdminInfo(untouched, nil, other)
 	assert.NotContains(t, other.Snapshot()["admin_info"], "request_policy", "requests without decisions do not carry an empty record")
+}
+
+func TestKimiReasoningEffortFallbackLogsEffectiveValue(t *testing.T) {
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	info := &relaycommon.RelayInfo{
+		ReasoningEffort:                 "high",
+		KimiOutboundEffort:              "high",
+		KimiReasoningEffortFallbackFrom: "medium",
+		KimiReasoningEffortFallbackTo:   "high",
+	}
+	other := model.NewLogOther()
+	AppendRelayLogAdminInfo(c, info, other)
+	snapshot := other.Snapshot()
+	admin := snapshot["admin_info"].(map[string]any)
+	require.Equal(t, "high", admin["outbound_thinking_effort"])
+	require.Equal(t, map[string]string{"requested": "medium", "effective": "high"}, admin["reasoning_effort_fallback"])
 }

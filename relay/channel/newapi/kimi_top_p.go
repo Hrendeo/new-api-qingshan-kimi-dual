@@ -25,7 +25,10 @@ func kimiUnsupportedOption(resp *http.Response) string {
 	if resp == nil || resp.StatusCode != http.StatusBadRequest || resp.Body == nil {
 		return ""
 	}
-	const limit = 8192
+	// Upstream error envelopes can include substantial diagnostic detail. Only
+	// inspect a complete JSON body within this bound; peek keeps the body
+	// readable for normal relay error handling when it is rejected or unmatched.
+	const limit = 64 << 10
 	reader := bufio.NewReaderSize(resp.Body, limit)
 	resp.Body = &peekableResponseBody{reader, resp.Body}
 	raw, err := reader.Peek(limit)
