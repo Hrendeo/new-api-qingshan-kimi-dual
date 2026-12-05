@@ -82,6 +82,16 @@ func TextHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *types
 		info.RelayMode == relayconstant.RelayModeChatCompletions
 	multi := false
 	if dualKimiChat {
+		for i, message := range request.Messages {
+			if message.Role == "tool" && strings.TrimSpace(message.ToolCallId) == "" {
+				param := fmt.Sprintf("messages[%d].tool_call_id", i)
+				message := param + " is required for a tool message"
+				if requestID := c.GetString(common.RequestIdKey); requestID != "" {
+					message = common.MessageWithRequestId(message, requestID)
+				}
+				return types.WithOpenAIError(types.OpenAIError{Message: message, Type: "invalid_request_error", Param: param, Code: string(types.ErrorCodeInvalidRequest)}, http.StatusBadRequest, types.ErrOptionWithSkipRetry())
+			}
+		}
 		if request.Temperature != nil && *request.Temperature != 1 {
 			return types.NewErrorWithStatusCode(fmt.Errorf("temperature must equal 1 for this model"), types.ErrorCodeInvalidRequest, http.StatusBadRequest, types.ErrOptionWithSkipRetry())
 		}
