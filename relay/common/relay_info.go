@@ -94,22 +94,24 @@ type RelayInfo struct {
 	FirstResponseTime time.Time
 	isFirstResponse   bool
 	//SendLastReasoningResponse bool
-	IsStream                   bool
-	IsGeminiBatchEmbedding     bool
-	IsPlayground               bool
-	UsePrice                   bool
-	RelayMode                  int
-	OriginModelName            string
-	PromptCacheRequestedTTL    string
-	KimiMessagesCacheTTL       string
-	KimiOutboundEffort         string
-	KimiResponsesTopPDefaulted bool
-	KimiNativeTopPZero         bool
-	KimiEffectiveTopP          *float64
-	KimiCacheOptionsOmitted    bool
-	kimiMessagesSequence       *KimiToolSequence
-	KimiResponsesCalls         *KimiResponsesCalls
-	ResponseModel              *ResponseModel
+	IsStream                        bool
+	IsGeminiBatchEmbedding          bool
+	IsPlayground                    bool
+	UsePrice                        bool
+	RelayMode                       int
+	OriginModelName                 string
+	PromptCacheRequestedTTL         string
+	KimiMessagesCacheTTL            string
+	KimiOutboundEffort              string
+	KimiReasoningEffortFallbackFrom string
+	KimiReasoningEffortFallbackTo   string
+	KimiResponsesTopPDefaulted      bool
+	KimiNativeTopPZero              bool
+	KimiEffectiveTopP               *float64
+	KimiCacheOptionsOmitted         bool
+	kimiMessagesSequence            *KimiToolSequence
+	KimiResponsesCalls              *KimiResponsesCalls
+	ResponseModel                   *ResponseModel
 
 	// BillingModelName is the pricing identity for this request. It is kept
 	// separate from OriginModelName and UpstreamModelName so virtual pricing
@@ -293,6 +295,8 @@ func (info *RelayInfo) InitChannelMeta(c *gin.Context) {
 	info.PromptCacheRequestedTTL = ""
 	info.KimiMessagesCacheTTL = ""
 	info.KimiOutboundEffort = ""
+	info.KimiReasoningEffortFallbackFrom = ""
+	info.KimiReasoningEffortFallbackTo = ""
 	info.KimiResponsesTopPDefaulted = false
 	info.KimiNativeTopPZero = false
 	info.KimiEffectiveTopP = nil

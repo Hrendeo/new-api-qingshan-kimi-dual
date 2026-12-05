@@ -41,6 +41,9 @@ func kimiUnsupportedOption(resp *http.Response) string {
 		param == "prompt_cache_options.mode" && message == `prompt_cache_options.mode only supports "implicit"` {
 		return param
 	}
+	if (param == "" || param == "reasoning_effort") && message == "kimi-k3.1-pro does not support reasoning_effort=medium." {
+		return "reasoning_effort"
+	}
 	return ""
 }
 
@@ -102,6 +105,7 @@ func (a *Adaptor) doKimiRequest(c *gin.Context, info *relaycommon.RelayInfo, bod
 		return resp, nil
 	}
 	usedImplicit := false
+	usedEffortFallback := false
 	for attempt := 0; attempt < 2; attempt++ {
 		var next []byte
 		switch option {
@@ -116,6 +120,12 @@ func (a *Adaptor) doKimiRequest(c *gin.Context, info *relaycommon.RelayInfo, bod
 				return resp, nil
 			}
 			next, err = ojson.SetBytes(original, "prompt_cache_options.mode", "implicit")
+		case "reasoning_effort":
+			if !info.IsKimiStructuredRequestChannel() || info.ChannelId != 11 || c.Request.URL.Path != "/v1/chat/completions" ||
+				ojson.GetBytes(original, "reasoning_effort").String() != "medium" || ojson.GetBytes(original, "thinking").Exists() {
+				return resp, nil
+			}
+			next, err = ojson.SetBytes(original, "reasoning_effort", "high")
 		default:
 			return resp, nil
 		}
@@ -138,15 +148,29 @@ func (a *Adaptor) doKimiRequest(c *gin.Context, info *relaycommon.RelayInfo, bod
 			info.KimiEffectiveTopP = &value
 			info.KimiResponsesTopPDefaulted = true
 		} else {
-			usedImplicit = true
+			if option == "prompt_cache_options.mode" {
+				usedImplicit = true
+			} else if option == "reasoning_effort" {
+				usedEffortFallback = true
+				info.KimiReasoningEffortFallbackFrom = "medium"
+				info.KimiReasoningEffortFallbackTo = "high"
+				info.KimiOutboundEffort = "high"
+				info.SetReasoningEffort("high")
+			}
 		}
 		resp, err = channel.DoApiRequest(a, c, info, bytes.NewReader(next))
 		if err != nil || resp == nil {
 			return resp, err
 		}
 		if resp.StatusCode != http.StatusBadRequest {
-			if usedImplicit && resp.StatusCode >= 200 && resp.StatusCode < 300 {
-				c.Header("X-Kimi-Effective-Prompt-Cache-Mode", "implicit")
+			if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+				if usedImplicit {
+					c.Header("X-Kimi-Effective-Prompt-Cache-Mode", "implicit")
+				}
+				if usedEffortFallback {
+					c.Header("X-Kimi-Reasoning-Effort-Fallback", "medium-to-high")
+					c.Header("X-Kimi-Effective-Reasoning-Effort", "high")
+				}
 			}
 			return resp, nil
 		}

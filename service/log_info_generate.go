@@ -79,6 +79,12 @@ func AppendRelayLogAdminInfo(ctx *gin.Context, relayInfo *relaycommon.RelayInfo,
 		if relayInfo.KimiOutboundEffort != "" {
 			other.SetAdmin("outbound_thinking_effort", relayInfo.KimiOutboundEffort)
 		}
+		if relayInfo.KimiReasoningEffortFallbackFrom != "" && relayInfo.KimiReasoningEffortFallbackTo != "" {
+			other.SetAdmin("reasoning_effort_fallback", map[string]string{
+				"requested": relayInfo.KimiReasoningEffortFallbackFrom,
+				"effective": relayInfo.KimiReasoningEffortFallbackTo,
+			})
+		}
 		if billingModel := relayInfo.GetBillingModelName(); billingModel != "" && billingModel != relayInfo.OriginModelName {
 			other.SetAdmin("billing_model", billingModel)
 		}

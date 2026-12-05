@@ -81,6 +81,81 @@ func TestKimiNativeTopPProbe(t *testing.T) {
 	}
 }
 
+func TestKimiMediumEffortFallbackRequiresExactUpstreamRejection(t *testing.T) {
+	const rejected = `{"error":{"type":"invalid_request_error","param":"reasoning_effort","message":"kimi-k3.1-pro does not support reasoning_effort=medium."}}`
+	const success = `{"id":"r","choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":4,"completion_tokens":1,"total_tokens":5}}`
+	t.Setenv("KIMI_STRUCTURED_REQUEST_CHANNELS", "11")
+	for _, tc := range []struct {
+		name, path, body, firstResponse string
+		override                        map[string]any
+		wantCalls                       int
+		wantFallback                    bool
+	}{
+		{"exact rejection", "/v1/chat/completions", `{"model":"kimi-k3.1-pro","reasoning_effort":"medium","messages":[{"role":"user","content":"ok"}]}`, rejected, nil, 2, true},
+		{"exact rejection without param", "/v1/chat/completions", `{"model":"kimi-k3.1-pro","reasoning_effort":"medium","messages":[{"role":"user","content":"ok"}]}`, strings.ReplaceAll(rejected, `"param":"reasoning_effort",`, `"param":"",`), nil, 2, true},
+		{"wrong message", "/v1/chat/completions", `{"model":"kimi-k3.1-pro","reasoning_effort":"medium","messages":[{"role":"user","content":"ok"}]}`, strings.ReplaceAll(rejected, "does not support", "unsupported"), nil, 1, false},
+		{"wrong parameter", "/v1/chat/completions", `{"model":"kimi-k3.1-pro","reasoning_effort":"medium","messages":[{"role":"user","content":"ok"}]}`, strings.ReplaceAll(rejected, `"param":"reasoning_effort"`, `"param":"other"`), nil, 1, false},
+		{"other effort", "/v1/chat/completions", `{"model":"kimi-k3.1-pro","reasoning_effort":"high","messages":[{"role":"user","content":"ok"}]}`, rejected, nil, 1, false},
+		{"nested thinking", "/v1/chat/completions", `{"model":"kimi-k3.1-pro","reasoning_effort":"medium","thinking":{"type":"enabled"},"messages":[{"role":"user","content":"ok"}]}`, rejected, nil, 1, false},
+		{"wrong route", "/v1/responses", `{"model":"kimi-k3.1-pro","reasoning_effort":"medium","input":"ok"}`, rejected, nil, 1, false},
+		{"channel override changes body", "/v1/chat/completions", `{"model":"kimi-k3.1-pro","reasoning_effort":"medium","messages":[{"role":"user","content":"ok"}]}`, rejected, map[string]any{"temperature": 0.5}, 1, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var sent [][]byte
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				data, err := io.ReadAll(r.Body)
+				require.NoError(t, err)
+				sent = append(sent, data)
+				if len(sent) == 1 {
+					w.WriteHeader(http.StatusBadRequest)
+					_, _ = io.WriteString(w, tc.firstResponse)
+					return
+				}
+				_, _ = io.WriteString(w, success)
+			}))
+			defer srv.Close()
+
+			recorder := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(recorder)
+			c.Request = httptest.NewRequest(http.MethodPost, tc.path, nil)
+			info := &relaycommon.RelayInfo{
+				ChannelMeta: &relaycommon.ChannelMeta{
+					ChannelId: 11, ChannelType: constant.ChannelTypeSub2API,
+					UpstreamModelName: "kimi-k3.1-pro", ChannelBaseUrl: srv.URL,
+					ParamOverride: tc.override,
+				},
+				RelayFormat: types.RelayFormatOpenAI, RequestURLPath: tc.path,
+			}
+			body, closer, err := relaycommon.NewOutboundJSONBody([]byte(tc.body))
+			require.NoError(t, err)
+			defer closer.Close()
+
+			resp, err := (&Adaptor{}).doKimiRequest(c, info, body)
+			require.NoError(t, err)
+			defer resp.Body.Close()
+			require.Len(t, sent, tc.wantCalls)
+			if tc.wantFallback {
+				require.Equal(t, http.StatusOK, resp.StatusCode)
+				require.Equal(t, "medium-to-high", recorder.Header().Get("X-Kimi-Reasoning-Effort-Fallback"))
+				require.Equal(t, "high", recorder.Header().Get("X-Kimi-Effective-Reasoning-Effort"))
+				require.Equal(t, "high", info.KimiOutboundEffort)
+				require.Equal(t, "medium", info.KimiReasoningEffortFallbackFrom)
+				require.Equal(t, "high", info.KimiReasoningEffortFallbackTo)
+				require.Equal(t, "high", ojson.GetBytes(sent[1], "reasoning_effort").String())
+				require.Equal(t, "medium", ojson.GetBytes(sent[0], "reasoning_effort").String())
+				result, readErr := io.ReadAll(resp.Body)
+				require.NoError(t, readErr)
+				require.Equal(t, success, string(result))
+				return
+			}
+			require.Empty(t, recorder.Header().Get("X-Kimi-Reasoning-Effort-Fallback"))
+			if tc.name == "wrong route" || tc.name == "other effort" || tc.name == "nested thinking" || tc.name == "channel override changes body" {
+				require.Equal(t, http.StatusBadRequest, resp.StatusCode)
+			}
+		})
+	}
+}
+
 func TestKimiExplicitCacheNegotiation(t *testing.T) {
 	t.Setenv("KIMI_STRUCTURED_REQUEST_CHANNELS", "11")
 	const denied = `{"error":{"message":"prompt_cache_options.mode only supports \"implicit\"","param":"prompt_cache_options.mode","type":"invalid_request_error","code":null}}`
