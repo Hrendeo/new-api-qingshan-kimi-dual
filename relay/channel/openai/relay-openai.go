@@ -193,7 +193,11 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 		// Headers are committed on the first SSE write. A channel promising
 		// measured initial headers must wait even when cache options are omitted.
 		waitForWriteSplit := requireMeasuredHeaders && info.PromptCacheRequestedTTL != ""
-		if waitForWriteSplit || (!(hasPrompt && hasCached) && (requireMeasuredHeaders || (!info.KimiCacheOptionsOmitted && info.ShouldIncludeUsage))) {
+		waitForUsage := waitForWriteSplit || (!(hasPrompt && hasCached) && (requireMeasuredHeaders || (!info.KimiCacheOptionsOmitted && info.ShouldIncludeUsage)))
+		realtime := info.ChannelId == 11 && info.IsKimiStructuredRequestChannel() && c.GetHeader("X-Kimi-Stream-Mode") == "realtime"
+		if realtime {
+			clientWriter.Header().Set("X-Kimi-Stream-Mode", "realtime")
+		} else if waitForUsage {
 			usageBuffer = helper.NewKimiUsageBufferWriter(clientWriter)
 			c.Writer = usageBuffer
 			defer func() { c.Writer = clientWriter }()
