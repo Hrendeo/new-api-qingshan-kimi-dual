@@ -1,0 +1,22 @@
+{
+  "image": "miaoyou/new-api:enterprise-kimi-dual-20261210-r51",
+  "image_id": "sha256:af722880b598755707f3d20408da14f66414749b8cfd714c7ebb843c4541804b",
+  "date": "2026-12-10",
+  "source_archive_sha256": "e8b93d39ae146879aa8187504399967180384877688c41d471711c7872814ab3",
+  "binary_archive_sha256": "5630caf631491b35edfb2e6f49d7a2b92c1de53176e7f329c06b334bf05edbe4",
+  "retry_times": 1,
+  "retry_status_codes": "403,429,500,502-503",
+  "verified": {
+    "go_targeted_test": "passed",
+    "compose_config": "passed",
+    "local_api_status": 200,
+    "public_api_status": 200,
+    "postgres_health": "healthy",
+    "reference_socket": "passed"
+  },
+  "customer_full_report_rerun": false,
+  "started": "2026-12-10T13:26:59Z",
+  "version": "r51",
+  "source_archive": "source2-live-r51.tar.gz",
+  "source_archive_sha256_verified": "e8b93d39ae146879aa8187504399967180384877688c41d471711c7872814ab3"
+}

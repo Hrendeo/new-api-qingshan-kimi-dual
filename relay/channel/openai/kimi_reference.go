@@ -29,8 +29,20 @@ var referenceSlots = make(chan struct{}, 8)
 // A plugin may have replaced body storage before the upstream attempt.
 func kimiReferenceCount(c *gin.Context, info *relaycommon.RelayInfo) int {
 	endpoint := os.Getenv("KIMI_REFERENCE_COUNT_URL")
-	if endpoint == "" || info == nil || !info.IsKimiStructuredRequestChannel() || info.ChannelId != 11 ||
+	if endpoint == "" || info == nil || !info.IsKimiPromptCacheChannel() ||
 		info.OriginModelName != "kimi-k3.1-pro" || info.RelayFormat != types.RelayFormatOpenAI {
+		return 0
+	}
+
+	channelID := strconv.Itoa(info.ChannelId)
+	configured := false
+	for id := range strings.SplitSeq(os.Getenv("KIMI_REFERENCE_COUNT_CHANNELS"), ",") {
+		if strings.TrimSpace(id) == channelID {
+			configured = true
+			break
+		}
+	}
+	if !configured {
 		return 0
 	}
 	u, err := url.Parse(endpoint)
