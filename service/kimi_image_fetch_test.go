@@ -5,11 +5,13 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
@@ -71,7 +73,9 @@ func TestKimiImageReaderPreservesBytes(t *testing.T) {
 	require.Equal(t, base64.StdEncoding.EncodeToString(wire), data)
 	code = 404
 	requests = 0
-	_, _, err = FetchKimiImage(context.Background(), "https://images.example/foo?signature=private")
+	// A successful response for the same URL is intentionally cached. Use a
+	// distinct URL to exercise the origin error and retry behavior.
+	_, _, err = FetchKimiImage(context.Background(), "https://images.example/missing?signature=private")
 	require.ErrorContains(t, err, "404")
 	require.Equal(t, 2, requests)
 	require.NotContains(t, err.Error(), "signature")
@@ -93,6 +97,31 @@ func TestKimiImageFetchRetriesOneTransientNetworkError(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 2, attempts)
 	resp.Body.Close()
+}
+
+func TestKimiImageURLCacheAvoidsRepeatedOriginFetches(t *testing.T) {
+	original := kimiImageClient.Transport
+	t.Cleanup(func() { kimiImageClient.Transport = original })
+	data, err := base64.StdEncoding.DecodeString("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
+	require.NoError(t, err)
+	requests := 0
+	kimiImageClient.Transport = kimiFixtureRoundTripper(func(req *http.Request) (*http.Response, error) {
+		requests++
+		return &http.Response{
+			StatusCode:    http.StatusOK,
+			Body:          io.NopCloser(bytes.NewReader(data)),
+			Header:        make(http.Header),
+			ContentLength: int64(len(data)),
+		}, nil
+	})
+	imageURL := "https://cache-test-" + fmt.Sprint(time.Now().UnixNano()) + ".example/image.png"
+	firstMime, firstData, err := FetchKimiImage(context.Background(), imageURL)
+	require.NoError(t, err)
+	secondMime, secondData, err := FetchKimiImage(context.Background(), imageURL)
+	require.NoError(t, err)
+	require.Equal(t, firstMime, secondMime)
+	require.Equal(t, firstData, secondData)
+	require.Equal(t, 1, requests)
 }
 
 func TestKimiBulkURLTokenCountNeedsNoDownload(t *testing.T) {

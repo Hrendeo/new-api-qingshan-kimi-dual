@@ -1,0 +1,11 @@
+{
+  "version": "r63",
+  "source_archive": "source-r63.tar.gz",
+  "source_archive_sha256": "d3591cefb8f5d398e7aa4119d8773b4ca93b569bc0a810d8ebc12f0065b7a180",
+  "source_file_count": 3004,
+  "duplicate_tar_entries": 0,
+  "snapshot_reconstructed": true,
+  "image": "miaoyou/new-api:enterprise-kimi-dual-20261212-r63",
+  "image_id": "sha256:58ff62deb697f5295abe944552d9e2a2639ce5f40b01e855b82a2d1048e27787",
+  "image_created": "2026-12-11 20:19:56 +0000 UTC"
+}

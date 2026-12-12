@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"mime"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -149,7 +150,9 @@ func TestGeminiResponsesStreamHandlerReturnsOpenAIResponsesSSE(t *testing.T) {
 	assert.Equal(t, 5, usage.TotalTokens)
 
 	got := recorder.Body.String()
-	assert.Equal(t, "text/event-stream", recorder.Header().Get("Content-Type"))
+	contentType, _, err := mime.ParseMediaType(recorder.Header().Get("Content-Type"))
+	require.NoError(t, err)
+	assert.Equal(t, "text/event-stream", contentType)
 	assert.Contains(t, got, `event: response.created`)
 	assert.Contains(t, got, `event: response.output_text.delta`)
 	assert.Contains(t, got, `"delta":"hello"`)

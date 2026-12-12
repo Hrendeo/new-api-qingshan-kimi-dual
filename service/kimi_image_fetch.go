@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -44,6 +46,90 @@ var kimiImageClient = http.Client{
 	},
 }
 
+const (
+	kimiImageCacheTTL       = 2 * time.Minute
+	kimiImageCacheEntrySize = 2 << 20
+	kimiImageCacheTotalSize = 16 << 20
+)
+
+type cachedKimiImage struct {
+	mime      string
+	data      string
+	storedAt  time.Time
+	expiresAt time.Time
+}
+
+type kimiImageURLCache struct {
+	mutex   sync.Mutex
+	entries map[[32]byte]cachedKimiImage
+}
+
+var kimiImageCache = kimiImageURLCache{entries: make(map[[32]byte]cachedKimiImage)}
+
+func (c *kimiImageURLCache) get(key [32]byte) (string, string, bool) {
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+
+	entry, ok := c.entries[key]
+	if !ok {
+		return "", "", false
+	}
+	if time.Now().After(entry.expiresAt) {
+		delete(c.entries, key)
+		return "", "", false
+	}
+	return entry.mime, entry.data, true
+}
+
+func (c *kimiImageURLCache) set(key [32]byte, mime, data string) {
+	entrySize := len(mime) + len(data)
+	if entrySize > kimiImageCacheEntrySize {
+		return
+	}
+	now := time.Now()
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+
+	for cachedKey, entry := range c.entries {
+		if now.After(entry.expiresAt) {
+			delete(c.entries, cachedKey)
+		}
+	}
+	delete(c.entries, key)
+	for len(c.entries) >= 16 || c.totalSize()+entrySize > kimiImageCacheTotalSize {
+		oldestKey, oldestAt := findOldestCachedKimiImage(c.entries)
+		if oldestAt.IsZero() {
+			break
+		}
+		delete(c.entries, oldestKey)
+	}
+	c.entries[key] = cachedKimiImage{
+		mime:      mime,
+		data:      data,
+		storedAt:  now,
+		expiresAt: now.Add(kimiImageCacheTTL),
+	}
+}
+
+func (c *kimiImageURLCache) totalSize() int {
+	total := 0
+	for _, entry := range c.entries {
+		total += len(entry.mime) + len(entry.data)
+	}
+	return total
+}
+
+func findOldestCachedKimiImage(entries map[[32]byte]cachedKimiImage) ([32]byte, time.Time) {
+	var oldestKey [32]byte
+	var oldestAt time.Time
+	for key, entry := range entries {
+		if oldestAt.IsZero() || entry.storedAt.Before(oldestAt) {
+			oldestKey, oldestAt = key, entry.storedAt
+		}
+	}
+	return oldestKey, oldestAt
+}
+
 type rotatingKimiImageResolver struct {
 	resolver ssrfResolver
 	sequence atomic.Uint64
@@ -69,6 +155,10 @@ func FetchKimiImage(ctx context.Context, rawURL string) (mime, encoded string, e
 	u, err := url.Parse(rawURL)
 	if err != nil || !validImageURL(u) {
 		return "", "", errors.New("invalid HTTP image URL")
+	}
+	cacheKey := sha256.Sum256([]byte(u.String()))
+	if mime, encoded, ok := kimiImageCache.get(cacheKey); ok {
+		return mime, encoded, nil
 	}
 	resp, err := fetchKimiImageResponse(ctx, u.String(), kimiImageClient.Do)
 	if err != nil {
@@ -106,7 +196,9 @@ func FetchKimiImage(ctx context.Context, rawURL string) (mime, encoded string, e
 			return "", "", errors.New("URL did not return a supported raster image")
 		}
 	}
-	return mime, base64.StdEncoding.EncodeToString(raw), nil
+	encoded = base64.StdEncoding.EncodeToString(raw)
+	kimiImageCache.set(cacheKey, mime, encoded)
+	return mime, encoded, nil
 }
 
 func fetchKimiImageResponse(ctx context.Context, rawURL string, do func(*http.Request) (*http.Response, error)) (*http.Response, error) {
