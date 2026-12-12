@@ -3,8 +3,6 @@ package openai
 import (
 	"bufio"
 	"fmt"
-	"github.com/MoeForge/moego/ojson"
-	"github.com/QuantumNous/new-api/relay/helper"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -12,9 +10,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MoeForge/moego/ojson"
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
 	relayconstant "github.com/QuantumNous/new-api/relay/constant"
+	"github.com/QuantumNous/new-api/relay/helper"
 	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/QuantumNous/new-api/relaykit/types"
 	"github.com/gin-gonic/gin"
@@ -290,4 +290,110 @@ func TestKimiChatWithInitialMeasurementsStreamsBeforeFinalUsage(t *testing.T) {
 	require.Contains(t, string(end), `"cached_tokens":7`)
 	require.Contains(t, string(end), "[DONE]")
 	require.Nil(t, <-done)
+}
+
+func TestKimiSingleChoiceCacheCounters(t *testing.T) {
+	t.Setenv("KIMI_STREAM_USAGE_HEADER_CHANNELS", "11")
+	oldTimeout := constant.StreamingTimeout
+	constant.StreamingTimeout = 10
+	t.Cleanup(func() { constant.StreamingTimeout = oldTimeout })
+	const candidate = `{"prompt_tokens":2644,"completion_tokens":3,"total_tokens":2647,"cached_tokens":128,"prompt_tokens_details":{"cache_write_tokens":2304,"cache_write_tokens_details":{"ttl_5m_tokens":0,"ttl_1h_tokens":2304}}}`
+	const summary = `{"prompt_tokens":2644,"completion_tokens":5,"total_tokens":2649,"completion_tokens_details":{"reasoning_tokens":1}}`
+	for _, tc := range []struct {
+		name                         string
+		stream, include, withSummary bool
+	}{
+		{"plain choice only", false, false, false},
+		{"plain totals", false, false, true},
+		{"stream totals", true, true, true},
+		{"stream hidden totals", true, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body := `{"choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":"ok"},"usage":` + candidate + `}]}`
+			if tc.stream {
+				body = "data: " + strings.Replace(body, `"message"`, `"delta"`, 1) + "\n\ndata: " + `{"choices":[],"usage":` + summary + `}` + "\n\ndata: [DONE]\n\n"
+			} else if tc.withSummary {
+				body = strings.TrimSuffix(body, "}") + `,"usage":` + summary + `}`
+			}
+			c, recorder, upstream, info := newResponsesChatTestContext(t, body, tc.stream)
+			info.ChannelType, info.ChannelId, info.UpstreamModelName = constant.ChannelTypeSub2API, 11, "kimi-k3.1-pro"
+			info.RelayMode, info.ShouldIncludeUsage = relayconstant.RelayModeChatCompletions, tc.include
+			info.ReadKimiPromptCacheBody([]byte(`{"prompt_cache_options":{"mode":"implicit","ttl":"1h"}}`))
+			handler := OpenaiHandler
+			if tc.stream {
+				handler = OaiStreamHandler
+			}
+			usage, relayErr := handler(c, info, upstream)
+			require.Nil(t, relayErr)
+			require.Equal(t, 128, usage.PromptTokensDetails.CachedTokens)
+			require.Equal(t, 2304, usage.PromptTokensDetails.CacheCreationTokensTotal())
+			require.Equal(t, 2644, usage.PromptTokens)
+			if tc.withSummary {
+				require.Equal(t, 5, usage.CompletionTokens)
+				require.Equal(t, 2649, usage.TotalTokens)
+				require.Equal(t, 1, usage.CompletionTokenDetails.ReasoningTokens)
+			}
+			headers := recorder.Result().Header
+			require.Equal(t, "128", headers.Get(kimiCachedUsageHeader))
+			require.Equal(t, "2304", headers.Get(mshCacheWrite1h))
+			require.Equal(t, "0", headers.Get(mshCacheWrite5m))
+			response := recorder.Body.String()
+			if tc.stream {
+				require.Equal(t, tc.include, strings.Contains(response, `"choices":[]`))
+				if !tc.include {
+					return
+				}
+				for line := range strings.SplitSeq(response, "\n") {
+					if strings.Contains(line, `"choices":[]`) {
+						response = strings.TrimPrefix(line, "data: ")
+					}
+				}
+			}
+			require.Equal(t, "128", ojson.Get(response, "usage.cached_tokens").Raw)
+			require.Equal(t, "2304", ojson.Get(response, "usage.prompt_tokens_details.cache_write_tokens").Raw)
+			require.Equal(t, "2304", ojson.Get(response, "usage.prompt_tokens_details.cache_write_tokens_details.ttl_1h_tokens").Raw)
+		})
+	}
+}
+
+func TestKimiRejectInconsistentChoiceCache(t *testing.T) {
+	const candidate = `{"prompt_tokens":100,"completion_tokens":3,"cached_tokens":30,"cache_write_tokens":60}`
+	for _, tc := range []struct{ name, aggregate, choice string }{
+		{"explicit zero", `{"prompt_tokens":100,"cached_tokens":0,"cache_write_tokens":0}`, candidate},
+		{"prompt mismatch", `{"prompt_tokens":101}`, candidate},
+		{"read exceeds input", `{"prompt_tokens":100}`, `{"prompt_tokens":100,"cached_tokens":101}`},
+		{"read plus write exceeds input", `{"prompt_tokens":100,"cached_tokens":50}`, `{"prompt_tokens":100,"cache_write_tokens":60}`},
+		{"conflicting aliases", `{"prompt_tokens":100}`, `{"prompt_tokens":100,"cached_tokens":30,"prompt_tokens_details":{"cached_tokens":31}}`},
+		{"negative", `{"prompt_tokens":100}`, `{"prompt_tokens":100,"cache_write_tokens":-1}`},
+		{"tiers exceed input", `null`, `{"prompt_tokens":100,"completion_tokens":3,"cache_creation":{"ephemeral_5m_input_tokens":101}}`},
+		{"tiers disagree with total", `{"prompt_tokens":100}`, `{"prompt_tokens":100,"cache_write_tokens":90,"cache_creation":{"ephemeral_5m_input_tokens":40,"ephemeral_1h_input_tokens":45}}`},
+		{"wrong total", `null`, `{"prompt_tokens":100,"completion_tokens":3,"total_tokens":110}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			require.Nil(t, kimiCandidateUsage(ojson.Parse(tc.aggregate), ojson.Parse(tc.choice)))
+		})
+	}
+}
+
+func TestKimiPlainChoiceCacheRespectsAggregate(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		n      int
+		fields string
+	}{
+		{"explicit zero", 1, `,"cached_tokens":0,"cache_write_tokens":0`},
+		{"one of two requested choices", 2, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body := `{"choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":"ok"},"usage":{"prompt_tokens":100,"completion_tokens":3,"cached_tokens":30,"cache_write_tokens":60}}],"usage":{"prompt_tokens":100,"completion_tokens":3,"total_tokens":103` + tc.fields + `}}`
+			c, _, upstream, info := newResponsesChatTestContext(t, body, false)
+			info.ChannelType, info.ChannelId, info.UpstreamModelName = constant.ChannelTypeMoonshot, 11, "kimi-k3.1-pro"
+			info.RelayMode = relayconstant.RelayModeChatCompletions
+			info.Request = &dto.GeneralOpenAIRequest{N: &tc.n}
+			usage, relayErr := OpenaiHandler(c, info, upstream)
+			require.Nil(t, relayErr)
+			require.Zero(t, usage.PromptTokensDetails.CachedTokens)
+			require.Zero(t, usage.PromptTokensDetails.CacheCreationTokensTotal())
+		})
+	}
 }

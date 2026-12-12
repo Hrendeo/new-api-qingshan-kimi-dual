@@ -1,57 +1,64 @@
 package dto
 
 import (
-	"encoding/json"
-
 	"github.com/MoeForge/moego/ojson"
+	"github.com/QuantumNous/new-api/relaykit/relayconvert/kitutil"
 )
 
-// RequestsOneHourPromptCache detects a uniform explicit 1h policy for Kimi's
-// implicit caching API. Mixed breakpoints cannot be represented by one TTL.
-func (c *ClaudeRequest) RequestsOneHourPromptCache() bool {
-	seen := false
+// PromptCacheTTL returns a uniform ephemeral policy. Mixed or invalid
+// breakpoints cannot be represented by one implicit cache lifetime.
+func (c *ClaudeRequest) PromptCacheTTL() string {
+	if c == nil {
+		return ""
+	}
+	ttl := ""
 	valid := true
-	visit := func(raw []byte) {
-		if len(raw) == 0 || string(raw) == "null" {
+	visit := func(control ojson.Result) {
+		if !control.Exists() || control.Type == ojson.Null {
 			return
 		}
-		seen = true
-		if ojson.GetBytes(raw, "type").String() != "ephemeral" || ojson.GetBytes(raw, "ttl").String() != "1h" {
-			valid = false
+		value := control.Get("ttl")
+		lifetime := "5m"
+		if value.Exists() {
+			lifetime = value.String()
 		}
+		if !control.IsObject() || control.Get("type").String() != "ephemeral" ||
+			(lifetime != "5m" && lifetime != "1h") || (ttl != "" && ttl != lifetime) {
+			valid = false
+			return
+		}
+		ttl = lifetime
 	}
-	visit(c.CacheControl)
+	if len(c.CacheControl) != 0 {
+		visit(ojson.ParseBytes(c.CacheControl))
+	}
 	inspect := func(content any) {
-		switch parts := content.(type) {
-		case []ClaudeMediaMessage:
-			for _, part := range parts {
-				visit(part.CacheControl)
-			}
-		case []any:
-			for _, part := range parts {
-				if obj, ok := part.(map[string]any); ok && obj["cache_control"] != nil {
-					raw, err := json.Marshal(obj["cache_control"])
-					if err != nil {
-						valid = false
-						continue
-					}
-					visit(raw)
-				}
-			}
+		raw, err := kitutil.Marshal(content)
+		if err != nil {
+			valid = false
+			return
+		}
+		parts := ojson.ParseBytes(raw)
+		if parts.IsArray() {
+			parts.ForEach(func(_, part ojson.Result) bool {
+				visit(part.Get("cache_control"))
+				return valid
+			})
 		}
 	}
 	inspect(c.System)
 	for _, message := range c.Messages {
 		inspect(message.Content)
 	}
-	switch tools := c.Tools.(type) {
-	case json.RawMessage:
-		ojson.ParseBytes(tools).ForEach(func(_, tool ojson.Result) bool {
-			visit([]byte(tool.Get("cache_control").Raw))
-			return valid
-		})
-	default:
-		inspect(tools)
+	inspect(c.Tools)
+	if !valid {
+		return ""
 	}
-	return seen && valid
+	return ttl
+}
+
+// RequestsOneHourPromptCache preserves the explicit one-hour query used by
+// existing callers.
+func (c *ClaudeRequest) RequestsOneHourPromptCache() bool {
+	return c.PromptCacheTTL() == "1h"
 }

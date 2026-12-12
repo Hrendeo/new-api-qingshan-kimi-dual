@@ -411,6 +411,99 @@ func kimiCacheReadTotal(body []byte) (int, bool) {
 		"usage.input_tokens_details.cached_tokens", "usage.prompt_cache_hit_tokens", "usage.cache_read_input_tokens"})
 }
 
+// A completed choice can account for the whole request only for n=1. Some
+// providers put the cache counters there and only the totals in the summary.
+// Keep the original JSON to distinguish an explicit zero from a missing field.
+func kimiCandidateUsage(aggregate, candidate ojson.Result) []byte {
+	if !candidate.IsObject() {
+		return nil
+	}
+	frame := []byte(`{"usage":` + candidate.Raw + `}`)
+	prompt, hasPrompt := kimiCacheCounter(frame, []string{"usage.prompt_tokens", "usage.input_tokens"})
+	read, hasRead := kimiCacheReadTotal(frame)
+	write, hasWrite := kimiCacheWriteTotal(frame)
+	if !hasPrompt || !candidate.Get("prompt_tokens").Exists() || read < 0 || write < 0 || read > prompt || write > prompt-read {
+		return nil
+	}
+	for _, usage := range []ojson.Result{candidate, aggregate} {
+		if details := usage.Get("prompt_tokens_details"); details.Exists() && !details.IsObject() {
+			return nil
+		}
+	}
+	var split *dto.ClaudeCacheCreationUsage
+	if kimiBodyHasCacheCreationSplit(frame) {
+		var usage dto.Usage
+		if common.Unmarshal([]byte(candidate.Raw), &usage) != nil {
+			return nil
+		}
+		// Parse native zero tiers from the raw JSON before DTO conversion.
+		var ok bool
+		split, ok = normalizeKimiCacheWriteSplit(&usage, nil, frame, &relaycommon.RelayInfo{})
+		if !ok || split == nil {
+			return nil
+		}
+		sum := split.Ephemeral5mInputTokens + split.Ephemeral1hInputTokens
+		if sum > prompt-read || hasWrite && sum != write {
+			return nil
+		}
+		if split.Has5m && split.Has1h {
+			write, hasWrite = sum, true
+		}
+	}
+	if !aggregate.Exists() || aggregate.Raw == "null" {
+		completion, present := kimiCacheCounter(frame, []string{"usage.completion_tokens"})
+		total, measured := kimiCacheCounter(frame, []string{"usage.total_tokens"})
+		if !present || total < 0 || measured && total-prompt != completion {
+			return nil
+		}
+		var usage dto.Usage
+		if common.Unmarshal([]byte(candidate.Raw), &usage) != nil {
+			return nil
+		}
+		return []byte(ojson.GetBytes(kimiChatCacheAliases(frame), "usage").Raw)
+	}
+	body := []byte(`{"usage":` + aggregate.Raw + `}`)
+	input, known := kimiCacheCounter(body, []string{"usage.prompt_tokens", "usage.input_tokens"})
+	if !known || input != prompt || !aggregate.Get("prompt_tokens").Exists() {
+		return nil
+	}
+	currentRead, readKnown := kimiCacheReadTotal(body)
+	currentWrite, writeKnown := kimiCacheWriteTotal(body)
+	if currentRead < 0 || currentWrite < 0 || hasRead && readKnown && currentRead != read || hasWrite && writeKnown && currentWrite != write {
+		return nil
+	}
+	if max(currentRead, read) > input-max(currentWrite, write) {
+		return nil
+	}
+	copyRead := hasRead && !readKnown
+	hasSplit := kimiBodyHasCacheCreationSplit(body)
+	copyWrite := hasWrite && !writeKnown && !hasSplit
+	copySplit := split != nil && hasWrite && !hasSplit
+	if !copyRead && !copyWrite && !copySplit {
+		return nil
+	}
+	var err error
+	if copyRead {
+		body, err = ojson.SetBytes(body, "usage.prompt_tokens_details.cached_tokens", read)
+		if err != nil {
+			return nil
+		}
+	}
+	if copyWrite {
+		body, err = ojson.SetBytes(body, "usage.prompt_tokens_details.cache_write_tokens", write)
+		if err != nil {
+			return nil
+		}
+	}
+	if copySplit {
+		body, err = ojson.SetBytes(body, "usage.cache_creation", split)
+		if err != nil {
+			return nil
+		}
+	}
+	return []byte(ojson.GetBytes(kimiChatCacheAliases(body), "usage").Raw)
+}
+
 // The client's Chat protocol defines an omitted cached_tokens as zero.
 // Only a complete upstream usage object is eligible for this wire default.
 func kimiCanDefaultCachedTokens(frame []byte) bool {
@@ -565,6 +658,10 @@ func applyUsagePostProcessing(info *relaycommon.RelayInfo, usage *dto.Usage, res
 			}
 		}
 	case constant.ChannelTypeMoonshot:
+		if info.IsKimiPromptCacheChannel() && info.RelayFormat == types.RelayFormatOpenAI {
+			// Chat already validated candidate counts against the aggregate.
+			return
+		}
 		// Moonshot的cached_tokens在非标准位置: choices[].usage.cached_tokens
 		if usage.PromptTokensDetails.CachedTokens == 0 {
 			if usage.InputTokensDetails != nil && usage.InputTokensDetails.CachedTokens > 0 {

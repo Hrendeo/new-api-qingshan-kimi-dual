@@ -103,14 +103,13 @@ func ClaudeHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *typ
 		if newAPIError = requestplugin.PassThrough(c, info, storage); newAPIError != nil {
 			return newAPIError
 		}
-		if info.IsKimiPromptCacheChannel() {
-			values, err := common.ReadBodyJSONFields(storage, "prompt_cache_options")
-			if err == nil && len(values) == 1 {
-				info.ReadKimiPromptCacheOptions([]byte(values[0].Raw))
-			}
+		raw, err := storage.Bytes()
+		if err != nil {
+			return types.NewErrorWithStatusCode(err, types.ErrorCodeReadRequestBodyFailed, http.StatusBadRequest, types.ErrOptionWithSkipRetry())
 		}
+		info.ReadKimiPromptCacheBody(raw)
 		requestBody = common.NewReplayableBodyReader(storage)
-		if raw, readErr := storage.Bytes(); readErr == nil && kimiVideoFallbackEnabled(info, raw) {
+		if kimiVideoFallbackEnabled(info, raw) {
 			outboundVideoBody = append([]byte(nil), raw...)
 		}
 	} else {

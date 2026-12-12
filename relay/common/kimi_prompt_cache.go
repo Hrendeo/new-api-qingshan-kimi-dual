@@ -91,10 +91,12 @@ func (info *RelayInfo) IsKimiPromptCacheChannel() bool {
 	case constant.ChannelTypeOpenAI:
 		return true
 	case constant.ChannelTypeSub2API, constant.ChannelTypeNewAPI, constant.ChannelTypeMoonshot:
-		// Claude Messages is converted to an OpenAI Chat request for these channels.
-		return (info.RelayFormat == types.RelayFormatOpenAI && info.RelayMode == relayconstant.RelayModeChatCompletions) ||
-			(info.RelayFormat == types.RelayFormatClaude && info.RelayMode == relayconstant.RelayModeChatCompletions) ||
-			(info.RelayFormat == types.RelayFormatOpenAIResponses && info.RelayMode == relayconstant.RelayModeResponses)
+		if info.RelayFormat != types.RelayFormatOpenAI && info.RelayFormat != types.RelayFormatClaude && info.RelayFormat != types.RelayFormatOpenAIResponses {
+			return false
+		}
+		format := info.GetFinalRequestRelayFormat()
+		return (info.RelayMode == relayconstant.RelayModeChatCompletions && (format == types.RelayFormatOpenAI || format == types.RelayFormatClaude)) ||
+			(info.RelayMode == relayconstant.RelayModeResponses && format == types.RelayFormatOpenAIResponses)
 	default:
 		return false
 	}
@@ -120,11 +122,27 @@ func (info *RelayInfo) NormalizeKimiMessagesTTLOnly(body []byte) ([]byte, error)
 	if !info.IsKimiMessagesTTLOnlyChannel() {
 		return body, nil
 	}
+	return NormalizeKimiMessagesCacheControlTypes(body)
+}
+
+// NormalizeKimiMessagesCacheControlTypes adapts protocol cache controls for
+// upstreams that accept TTL-only policies. Tool schemas remain untouched.
+func NormalizeKimiMessagesCacheControlTypes(body []byte) ([]byte, error) {
 	root := ojson.ParseBytes(body)
 	var err error
 	removeType := func(path string, control ojson.Result) {
-		if err != nil || !control.IsObject() || !control.Get("type").Exists() {
+		if err != nil || !control.IsObject() || control.Get("type").String() != "ephemeral" {
 			return
+		}
+		lifetime := control.Get("ttl")
+		if lifetime.Exists() && lifetime.String() != "5m" && lifetime.String() != "1h" {
+			return
+		}
+		if !lifetime.Exists() {
+			body, err = ojson.SetBytes(body, path+".ttl", "5m")
+			if err != nil {
+				return
+			}
 		}
 		errValue, setErr := ojson.DeleteBytes(body, path+".type")
 		if setErr != nil {
@@ -203,7 +221,9 @@ func kimiMessagesCacheTTL(body []byte) string {
 		if lifetime.Exists() {
 			value = lifetime.String()
 		}
-		if control.Get("type").Exists() && control.Get("type").String() != "ephemeral" || (value != "5m" && value != "1h") || (ttl != "" && ttl != value) {
+		if !control.IsObject() || (!control.Get("type").Exists() && !lifetime.Exists()) ||
+			(control.Get("type").Exists() && control.Get("type").String() != "ephemeral") ||
+			(value != "5m" && value != "1h") || (ttl != "" && ttl != value) {
 			valid = false
 			return false
 		}

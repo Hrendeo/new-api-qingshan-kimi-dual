@@ -338,9 +338,14 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 			}
 		}
 	}
-	if !containStreamUsage && kimiStream != nil {
-		if measured, frame := kimiStream.settlementUsage(info); measured != nil {
+	if kimiStream != nil {
+		var aggregate ojson.Result
+		if containStreamUsage {
+			aggregate = ojson.Get(usageFrame, "usage")
+		}
+		if measured, frame := kimiStream.settlementUsage(info, aggregate); measured != nil {
 			usage, usageFrame, containStreamUsage = measured, frame, true
+			writeKimiStreamUsage(clientWriter, []byte(frame))
 		}
 	}
 	if allowCachedDefault && info.StreamStatus.EndReason == relaycommon.StreamEndReasonDone {
@@ -448,24 +453,33 @@ type kimiChatStream struct {
 	visibleReasoning       kimiVisibleReasoning
 }
 
-// A completed single candidate accounts for the whole request only when there
-// is no upstream aggregate. A partial multi-candidate stream cannot establish it.
-func (s *kimiChatStream) hasSingleCandidate(info *relaycommon.RelayInfo) bool {
+func kimiSingleChoiceRequest(info *relaycommon.RelayInfo) bool {
 	request, _ := info.Request.(*dto.GeneralOpenAIRequest)
-	return len(s.choices) == 1 && (request == nil || request.N == nil || *request.N == 1)
+	return request == nil || request.N == nil || *request.N == 1
 }
 
-func (s *kimiChatStream) settlementUsage(info *relaycommon.RelayInfo) (*dto.Usage, string) {
+func (s *kimiChatStream) hasSingleCandidate(info *relaycommon.RelayInfo) bool {
+	return len(s.choices) == 1 && kimiSingleChoiceRequest(info)
+}
+
+func (s *kimiChatStream) settlementUsage(info *relaycommon.RelayInfo, aggregate ojson.Result) (*dto.Usage, string) {
 	raw := s.summary["usage"]
-	if len(raw) == 0 {
-		if !s.hasSingleCandidate(info) || len(s.terminal) != 1 {
-			return nil, ""
-		}
+	if s.hasSingleCandidate(info) && len(s.terminal) == 1 {
 		candidate := ojson.GetBytes(s.terminal[0]["choices"], "0.usage")
-		if !candidate.IsObject() {
+		summary := aggregate
+		if !summary.Exists() && len(raw) > 0 {
+			summary = ojson.ParseBytes(raw)
+		}
+		if merged := kimiCandidateUsage(summary, candidate); merged != nil {
+			raw = merged
+		} else if aggregate.Exists() {
 			return nil, ""
 		}
-		raw = json.RawMessage(candidate.Raw)
+	} else if aggregate.Exists() {
+		return nil, ""
+	}
+	if len(raw) == 0 {
+		return nil, ""
 	}
 	frame := `{"usage":` + string(raw) + `}`
 	_, hasPrompt := kimiCacheCounter([]byte(frame), []string{"usage.prompt_tokens"})
@@ -477,8 +491,8 @@ func (s *kimiChatStream) settlementUsage(info *relaycommon.RelayInfo) (*dto.Usag
 	if s.summary == nil {
 		s.summary = maps.Clone(s.metadata)
 		s.summary["choices"] = json.RawMessage("[]")
-		s.summary["usage"] = raw
 	}
+	s.summary["usage"] = raw
 	return &measured, frame
 }
 
@@ -1302,6 +1316,16 @@ func OpenaiHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Respo
 
 	if info.IsKimiPromptCacheChannel() && info.RelayFormat == types.RelayFormatOpenAI {
 		responseBody = normalizeKimiReasoningCounters(responseBody)
+		if info.RelayMode == relayconstant.RelayModeChatCompletions && kimiSingleChoiceRequest(info) {
+			root := ojson.ParseBytes(responseBody)
+			if root.Get("choices.#").Int() == 1 && root.Get("choices.0.finish_reason").String() != "" {
+				if merged := kimiCandidateUsage(root.Get("usage"), root.Get("choices.0.usage")); merged != nil {
+					if updated, err := ojson.SetRawBytes(responseBody, "usage", merged); err == nil {
+						responseBody = updated
+					}
+				}
+			}
+		}
 	}
 	err = common.Unmarshal(responseBody, &simpleResponse)
 	if err != nil {

@@ -78,8 +78,10 @@ func (a *Adaptor) ConvertClaudeRequest(c *gin.Context, info *relaycommon.RelayIn
 	if !ok {
 		return nil, fmt.Errorf("expected OpenAI chat completions request, got %T", result.Value)
 	}
-	if info.IsKimiPromptCacheChannel() && request.RequestsOneHourPromptCache() {
-		aiRequest.PromptCacheOptions = []byte(`{"mode":"implicit","ttl":"1h"}`)
+	if info.IsKimiPromptCacheChannel() {
+		if ttl := request.PromptCacheTTL(); ttl != "" {
+			aiRequest.PromptCacheOptions = []byte(fmt.Sprintf(`{"mode":"implicit","ttl":%q}`, ttl))
+		}
 	}
 	//if common.DebugEnabled {
 	//	println(fmt.Sprintf("convert claude to openai request result: %s", common.GetJsonString(aiRequest)))

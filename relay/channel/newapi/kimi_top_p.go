@@ -121,6 +121,7 @@ func (a *Adaptor) doKimiRequest(c *gin.Context, info *relaycommon.RelayInfo, bod
 		return resp, nil
 	}
 	usedImplicit := false
+	usedCacheFallback := false
 	usedEffortFallback := false
 	for attempt := 0; attempt < 3; attempt++ {
 		var next []byte
@@ -131,13 +132,13 @@ func (a *Adaptor) doKimiRequest(c *gin.Context, info *relaycommon.RelayInfo, bod
 			}
 			next, err = removeKimiMessagesCacheControls(original)
 		case "cache_control.type":
-			control := ojson.GetBytes(original, "cache_control")
-			ttl := control.Get("ttl").String()
-			if !info.IsKimiPromptCacheChannel() || c.Request.URL.Path != "/v1/messages" || len(control.Map()) != 2 ||
-				control.Get("type").String() != "ephemeral" || (ttl != "5m" && ttl != "1h") {
+			if !info.IsKimiPromptCacheChannel() || c.Request.URL.Path != "/v1/messages" {
 				return resp, nil
 			}
-			next, err = ojson.DeleteBytes(original, "cache_control.type")
+			next, err = relaycommon.NormalizeKimiMessagesCacheControlTypes(original)
+			if err == nil && bytes.Equal(next, original) {
+				return resp, nil
+			}
 		case "top_p":
 			originalSampler := ojson.GetBytes(original, "top_p")
 			if !info.KimiNativeTopPZero || info.KimiEffectiveTopP == nil || *info.KimiEffectiveTopP != 0 || originalSampler.Type != ojson.Number || originalSampler.Float() != 0 {
@@ -171,6 +172,10 @@ func (a *Adaptor) doKimiRequest(c *gin.Context, info *relaycommon.RelayInfo, bod
 				return resp, nil
 			}
 		}
+		info.ReadKimiPromptCacheBody(next)
+		if option == "cache_control.ttl" {
+			usedCacheFallback = true
+		}
 		resp.Body.Close()
 		if option == "top_p" {
 			value := 0.95
@@ -196,9 +201,7 @@ func (a *Adaptor) doKimiRequest(c *gin.Context, info *relaycommon.RelayInfo, bod
 				if usedImplicit {
 					c.Header("X-Kimi-Effective-Prompt-Cache-Mode", "implicit")
 				}
-				if option == "cache_control.ttl" {
-					info.PromptCacheRequestedTTL = ""
-					info.KimiMessagesCacheTTL = ""
+				if usedCacheFallback {
 					c.Header("X-Kimi-Cache-Fallback", "upstream-cache-control-unsupported")
 				}
 				if usedEffortFallback {

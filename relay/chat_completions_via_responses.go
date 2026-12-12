@@ -115,6 +115,11 @@ func textRequestViaResponses(c *gin.Context, info *relaycommon.RelayInfo, adapto
 	if !ok {
 		return nil, types.NewError(fmt.Errorf("expected OpenAI responses request, got %T", result.Value), types.ErrorCodeConvertRequestFailed, types.ErrOptionWithSkipRetry())
 	}
+	if claudeRequest, ok := request.(*dto.ClaudeRequest); ok && info.IsKimiPromptCacheChannel() {
+		if ttl := claudeRequest.PromptCacheTTL(); ttl != "" {
+			responsesReq.PromptCacheOptions = []byte(fmt.Sprintf(`{"mode":"implicit","ttl":%q}`, ttl))
+		}
+	}
 	return relayResponsesRequest(c, info, adaptor, responsesReq, outboundApplied)
 }
 
@@ -168,6 +173,7 @@ func relayResponsesRequest(c *gin.Context, info *relaycommon.RelayInfo, adaptor 
 		outboundVideoBody = append([]byte(nil), jsonData...)
 	}
 
+	info.ReadKimiPromptCacheBody(jsonData)
 	body, closer, err := relaycommon.NewOutboundJSONBody(jsonData)
 	if err != nil {
 		return nil, types.NewError(err, types.ErrorCodeConvertRequestFailed, types.ErrOptionWithSkipRetry())
