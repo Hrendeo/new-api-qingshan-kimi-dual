@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -58,6 +59,20 @@ func TestKimiImageReaderPreservesBytes(t *testing.T) {
 	payload = []byte("not raster data")
 	_, _, err = FetchKimiImage(context.Background(), "https://images.example/p")
 	require.Error(t, err)
+}
+
+func TestKimiImageFetchRetriesOneTransientNetworkError(t *testing.T) {
+	attempts := 0
+	resp, err := fetchKimiImageResponse(context.Background(), "https://images.example/p.png", func(req *http.Request) (*http.Response, error) {
+		attempts++
+		if attempts == 1 {
+			return nil, errors.New("temporary connection failure")
+		}
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(bytes.NewReader([]byte("ok"))), Header: make(http.Header)}, nil
+	})
+	require.NoError(t, err)
+	require.Equal(t, 2, attempts)
+	resp.Body.Close()
 }
 
 func TestKimiBulkURLTokenCountNeedsNoDownload(t *testing.T) {

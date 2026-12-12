@@ -98,10 +98,16 @@ func fetchKimiImageResponse(ctx context.Context, rawURL string, do func(*http.Re
 			return nil, errors.New("invalid image URL")
 		}
 		resp, err := do(req)
-		if err != nil || resp == nil || resp.StatusCode != http.StatusNotFound || attempt == 1 {
+		if ctx.Err() != nil {
+			if err != nil {
+				return nil, ctx.Err()
+			}
+			return resp, ctx.Err()
+		}
+		if attempt == 1 || !retryableKimiImageFetch(resp, err) {
 			return resp, err
 		}
-		if resp.Body != nil {
+		if resp != nil && resp.Body != nil {
 			resp.Body.Close()
 		}
 		kimiImageClient.CloseIdleConnections()
@@ -112,4 +118,11 @@ func fetchKimiImageResponse(ctx context.Context, rawURL string, do func(*http.Re
 		}
 	}
 	return nil, errors.New("image URL unavailable")
+}
+
+func retryableKimiImageFetch(resp *http.Response, err error) bool {
+	if err != nil || resp == nil {
+		return true
+	}
+	return resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= http.StatusInternalServerError
 }
