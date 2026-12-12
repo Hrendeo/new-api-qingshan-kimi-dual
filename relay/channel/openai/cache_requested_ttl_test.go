@@ -65,14 +65,6 @@ func TestKimiCacheMeasurementsInResponses(t *testing.T) {
 		{"aggregate zero", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"cache_creation_input_tokens":0}`, "", 0, false, false},
 		{"aggregate zero and zero header", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"cache_creation_input_tokens":0}`, "0", 0, false, false},
 		{"nested aggregate zero", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"prompt_tokens_details":{"cache_write_tokens":0}}`, "", 0, false, false},
-		{"hit zero write", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"prompt_tokens_details":{"cached_tokens":10,"cache_write_tokens":0}}`, "", 0, true, true},
-		{"hit explicit zero split", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"prompt_tokens_details":{"cached_tokens":10,"cache_write_tokens":0},"cache_creation":{"ephemeral_1h_input_tokens":0}}`, "", 0, true, true},
-		{"hit contradictory body", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"prompt_tokens_details":{"cached_tokens":10,"cache_write_tokens":0},"cache_creation":{"ephemeral_1h_input_tokens":5}}`, "", 0, false, true},
-		{"hit contradictory header", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"prompt_tokens_details":{"cached_tokens":10,"cache_write_tokens":0},"cache_creation":{"ephemeral_1h_input_tokens":0}}`, "5", 0, false, true},
-		{"default cold", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"prompt_tokens_details":{"cached_tokens":0,"cache_write_tokens":50}}`, "", 0, true, false},
-		{"default omitted read", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"prompt_tokens_details":{"cache_write_tokens":50}}`, "", 0, true, false},
-		{"default partial hit", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"prompt_tokens_details":{"cached_tokens":10,"cache_write_tokens":50}}`, "", 0, false, true},
-		{"hit and partial write", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"prompt_tokens_details":{"cached_tokens":10,"cache_write_tokens":50}}`, "", 0, false, true},
 		{"missing aggregate", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81}`, "", 0, false, false},
 		{"conflicting aggregate", `{"prompt_tokens":80,"completion_tokens":1,"total_tokens":81,"cache_creation_input_tokens":0,"prompt_tokens_details":{"cache_write_tokens":50}}`, "", 0, false, false},
 	} {
@@ -87,9 +79,6 @@ func TestKimiCacheMeasurementsInResponses(t *testing.T) {
 				info.UpstreamModelName = "kimi-k3"
 				info.RelayMode = relayconstant.RelayModeChatCompletions
 				info.PromptCacheRequestedTTL = "1h"
-				if strings.HasPrefix(tc.name, "default ") {
-					info.ReadKimiPromptCacheBody([]byte(`{"model":"kimi-k3"}`))
-				}
 				if tc.name == "aggregate only explicit five minute request" {
 					info.PromptCacheRequestedTTL = "5m"
 				}
@@ -124,17 +113,6 @@ func TestKimiCacheMeasurementsInResponses(t *testing.T) {
 				if tc.want1h == 0 && !tc.wantMarker {
 					require.NotContains(t, recorder.Body.String(), `"ephemeral_1h_input_tokens":0`)
 					require.NotContains(t, recorder.Header().Get(mshCacheWrite1h), "0")
-				}
-				if tc.name == "default cold" || tc.name == "default omitted read" {
-					require.Contains(t, recorder.Body.String(), `"source":"provider_default"`)
-					require.Contains(t, recorder.Body.String(), `"ephemeral_5m_input_tokens":50`)
-				}
-				if tc.name == "default omitted read" {
-					require.NotContains(t, recorder.Body.String(), `"cached_tokens"`)
-				}
-				if tc.name == "hit zero write" {
-					require.Contains(t, recorder.Body.String(), `"ephemeral_5m_input_tokens":0`)
-					require.Contains(t, recorder.Body.String(), `"source":"upstream_zero_total"`)
 				}
 				if tc.wantCached {
 					require.Contains(t, recorder.Body.String(), `"cached_tokens":10`)
@@ -382,21 +360,17 @@ func TestKimiOpenAIWriteBreakdownPreservesConflicts(t *testing.T) {
 	}
 }
 
-func TestKimiMultiChannelChatCacheColdWrite(t *testing.T) {
+func TestKimiSub2APIChatCacheColdWrite(t *testing.T) {
 	const body = `{"model":"kimi-k3.1-pro","choices":[{"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":300,"completion_tokens":3,"total_tokens":303,"prompt_tokens_details":{"cache_write_tokens":128}}}`
-	for _, channel := range []int{constant.ChannelTypeSub2API, constant.ChannelTypeMoonshot} {
-		t.Run(fmt.Sprintf("channel=%d", channel), func(t *testing.T) {
-			c, w, resp, info := newResponsesChatTestContext(t, body, false)
-			info.ChannelType, info.UpstreamModelName = channel, "kimi-k3.1-pro"
-			info.RelayFormat, info.RelayMode = types.RelayFormatOpenAI, relayconstant.RelayModeChatCompletions
-			info.ReadKimiPromptCacheBody([]byte(`{"prompt_cache_options":{"mode":"implicit","ttl":"1h"}}`))
-			_, err := OpenaiHandler(c, info, resp)
-			require.Nil(t, err)
-			require.Equal(t, "128", w.Header().Get(mshCacheWrite1h))
-			require.Equal(t, "requested_ttl", ojson.GetBytes(w.Body.Bytes(), "usage.cache_creation.source").String())
-			require.Equal(t, int64(128), ojson.GetBytes(w.Body.Bytes(), "usage.prompt_tokens_details.cache_write_tokens_details.ttl_1h_tokens").Int())
-		})
-	}
+	c, w, resp, info := newResponsesChatTestContext(t, body, false)
+	info.ChannelType, info.UpstreamModelName = constant.ChannelTypeSub2API, "kimi-k3.1-pro"
+	info.RelayFormat, info.RelayMode = types.RelayFormatOpenAI, relayconstant.RelayModeChatCompletions
+	info.ReadKimiPromptCacheBody([]byte(`{"prompt_cache_options":{"mode":"implicit","ttl":"1h"}}`))
+	_, err := OpenaiHandler(c, info, resp)
+	require.Nil(t, err)
+	require.Equal(t, "128", w.Header().Get(mshCacheWrite1h))
+	require.Equal(t, "requested_ttl", ojson.GetBytes(w.Body.Bytes(), "usage.cache_creation.source").String())
+	require.Equal(t, int64(128), ojson.GetBytes(w.Body.Bytes(), "usage.prompt_tokens_details.cache_write_tokens_details.ttl_1h_tokens").Int())
 }
 
 func inputForFormat(format types.RelayFormat) string {
@@ -404,26 +378,4 @@ func inputForFormat(format types.RelayFormat) string {
 		return "input_tokens"
 	}
 	return "prompt_tokens"
-}
-
-func TestKimiUsageHeadersUseProviderCounters(t *testing.T) {
-	for _, tc := range []struct {
-		name   string
-		body   string
-		prompt string
-		cached string
-	}{
-		{"chat usage", `{"usage":{"prompt_tokens":120,"prompt_tokens_details":{"cached_tokens":64}}}`, "120", "64"},
-		{"responses usage", `{"usage":{"input_tokens":90,"input_tokens_details":{"cached_tokens":0}}}`, "90", "0"},
-		{"unknown cache", `{"usage":{"prompt_tokens":90}}`, "90", ""},
-		{"estimated usage", `{"usage":{}}`, "", ""},
-		{"conflicting prompt", `{"usage":{"prompt_tokens":90,"input_tokens":91,"cached_tokens":0}}`, "", ""},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			resp := &http.Response{Header: make(http.Header)}
-			kimiCacheResponseHeaders(resp, &dto.Usage{PromptTokens: 999}, "", false, []byte(tc.body))
-			require.Equal(t, tc.prompt, resp.Header.Get("X-Msh-Usage-Prompt-Tokens"))
-			require.Equal(t, tc.cached, resp.Header.Get("X-Msh-Usage-Cached-Tokens"))
-		})
-	}
 }

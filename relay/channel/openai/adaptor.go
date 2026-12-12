@@ -442,9 +442,6 @@ func (a *Adaptor) ConvertOpenAIRequest(c *gin.Context, info *relaycommon.RelayIn
 	if capabilities.UseDeveloperRole && len(request.Messages) > 0 && request.Messages[0].Role == "system" {
 		request.Messages[0].Role = "developer"
 	}
-	if err := NormalizeKimiRequest(info, request); err != nil {
-		return nil, err
-	}
 
 	return request, nil
 }

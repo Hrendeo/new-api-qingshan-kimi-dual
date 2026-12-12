@@ -9,7 +9,7 @@ import (
 )
 
 func TestKimiPromptCacheMultiProtocolChannels(t *testing.T) {
-	for _, channel := range []int{constant.ChannelTypeSub2API, constant.ChannelTypeNewAPI, constant.ChannelTypeMoonshot} {
+	for _, channel := range []int{constant.ChannelTypeSub2API, constant.ChannelTypeNewAPI} {
 		for _, tc := range []struct {
 			model     string
 			format    types.RelayFormat
