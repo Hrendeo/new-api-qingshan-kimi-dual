@@ -1,0 +1,11 @@
+{
+  "version": "r57",
+  "source_archive": "kimi-r57-source.tar.gz",
+  "source_archive_sha256": "006f819b45bf328e58140b1ab879cc1b20c65b14d9d07c771052f48fd504c13a",
+  "source_file_count": 3004,
+  "duplicate_tar_entries": 0,
+  "snapshot_reconstructed": true,
+  "image": "miaoyou/new-api:enterprise-kimi-dual-20261211-r57",
+  "image_id": "sha256:9f9b6b7a7b4ea65d31d208c20bbcadc6bfd1800b732b055b3d7c2a8eb4e4a783",
+  "image_created": "2026-12-11 15:28:20 +0000 UTC"
+}
