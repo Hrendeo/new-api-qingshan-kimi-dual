@@ -78,6 +78,8 @@ func TestChatCompletionsRequestToResponsesRequestPreservesPromptCacheKey(t *test
 			Model:          "gpt-test",
 			Messages:       []dto.Message{{Role: "user", Content: "hello"}},
 			PromptCacheKey: key,
+		PromptCacheOptions: json.RawMessage(`{"mode":"implicit","ttl":"1h"}`),
+			PromptCacheRetention: json.RawMessage(`"24h"`),
 		})
 		require.NoError(t, err)
 
@@ -88,6 +90,8 @@ func TestChatCompletionsRequestToResponsesRequestPreservesPromptCacheKey(t *test
 		encoded, err := kitutil.Marshal(got)
 		require.NoError(t, err)
 		assert.Equal(t, key, ojson.GetBytes(encoded, "prompt_cache_key").String())
+		assert.JSONEq(t, `{"mode":"implicit","ttl":"1h"}`, ojson.GetBytes(encoded, "prompt_cache_options").Raw)
+		assert.Equal(t, "24h", ojson.GetBytes(encoded, "prompt_cache_retention").String())
 	})
 
 	t.Run("absent", func(t *testing.T) {
@@ -100,6 +104,8 @@ func TestChatCompletionsRequestToResponsesRequestPreservesPromptCacheKey(t *test
 		encoded, err := kitutil.Marshal(got)
 		require.NoError(t, err)
 		assert.False(t, ojson.GetBytes(encoded, "prompt_cache_key").Exists())
+		assert.False(t, ojson.GetBytes(encoded, "prompt_cache_options").Exists())
+		assert.False(t, ojson.GetBytes(encoded, "prompt_cache_retention").Exists())
 	})
 }
 
