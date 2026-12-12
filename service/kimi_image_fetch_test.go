@@ -38,7 +38,9 @@ func TestKimiImageReaderPreservesBytes(t *testing.T) {
 	require.NoError(t, err)
 	var code = 200
 	var payload = wire
+	requests := 0
 	kimiImageClient.Transport = kimiFixtureRoundTripper(func(req *http.Request) (*http.Response, error) {
+		requests++
 		require.Empty(t, req.Header.Get("Authorization"))
 		return &http.Response{StatusCode: code, Body: io.NopCloser(bytes.NewReader(payload)), Header: make(http.Header), ContentLength: int64(len(payload))}, nil
 	})
@@ -47,8 +49,10 @@ func TestKimiImageReaderPreservesBytes(t *testing.T) {
 	require.Equal(t, "image/png", mime)
 	require.Equal(t, base64.StdEncoding.EncodeToString(wire), data)
 	code = 404
+	requests = 0
 	_, _, err = FetchKimiImage(context.Background(), "https://images.example/foo?signature=private")
 	require.ErrorContains(t, err, "404")
+	require.Equal(t, 2, requests)
 	require.NotContains(t, err.Error(), "signature")
 	code = 200
 	payload = []byte("not raster data")

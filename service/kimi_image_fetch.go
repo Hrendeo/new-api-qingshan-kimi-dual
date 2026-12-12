@@ -52,11 +52,7 @@ func FetchKimiImage(ctx context.Context, rawURL string) (mime, encoded string, e
 	if err != nil || !validImageURL(u) {
 		return "", "", errors.New("invalid HTTP image URL")
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
-	if err != nil {
-		return "", "", errors.New("invalid image URL")
-	}
-	resp, err := kimiImageClient.Do(req)
+	resp, err := fetchKimiImageResponse(ctx, u.String(), kimiImageClient.Do)
 	if err != nil {
 		if ctx.Err() != nil {
 			return "", "", ctx.Err()
@@ -93,4 +89,27 @@ func FetchKimiImage(ctx context.Context, rawURL string) (mime, encoded string, e
 		}
 	}
 	return mime, base64.StdEncoding.EncodeToString(raw), nil
+}
+
+func fetchKimiImageResponse(ctx context.Context, rawURL string, do func(*http.Request) (*http.Response, error)) (*http.Response, error) {
+	for attempt := 0; attempt < 2; attempt++ {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+		if err != nil {
+			return nil, errors.New("invalid image URL")
+		}
+		resp, err := do(req)
+		if err != nil || resp == nil || resp.StatusCode != http.StatusNotFound || attempt == 1 {
+			return resp, err
+		}
+		if resp.Body != nil {
+			resp.Body.Close()
+		}
+		kimiImageClient.CloseIdleConnections()
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(150 * time.Millisecond):
+		}
+	}
+	return nil, errors.New("image URL unavailable")
 }
