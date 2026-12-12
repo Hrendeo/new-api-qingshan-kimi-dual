@@ -136,30 +136,25 @@ func sampleKimiVideoFile(ctx context.Context, input, dir string) ([]KimiVideoFra
 	// Sample the full timeline, including short clips. A long video still
 	// has representative frames near its end instead of only the first minutes.
 	count := min(kimiVideoMaxFrames, max(1, int(math.Ceil(duration))))
-	framePath := filepath.Join(dir, "frame.jpg")
+	framePath := filepath.Join(dir, "frame-%03d.jpg")
 	frames := make([]KimiVideoFrame, 0, count)
-	for i := range count {
-		at := float64(i) * duration / float64(count)
-		seconds := strconv.FormatFloat(at, 'f', 6, 64)
-		ffargs := append(args, "-nostdin", "-y", "-threads", "1", "-ss", seconds, "-i", input, "-map", "0:v:0", "-an", "-sn", "-dn",
-			"-filter_threads", "1", "-vf", "scale=w='min(iw,1024)':h='min(ih,1024)':force_original_aspect_ratio=decrease", "-frames:v", "1", "-threads", "1", "-q:v", "6", framePath)
-		if err := exec.CommandContext(ctx, "ffmpeg", ffargs...).Run(); err != nil {
-			if ctx.Err() != nil {
-				return nil, ctx.Err()
-			}
-			return nil, errors.New("video could not be decoded by the configured frame sampler")
-		}
-		frame, err := os.ReadFile(framePath)
-		if os.IsNotExist(err) && len(frames) > 0 {
-			continue
-		}
+	rate := strconv.FormatFloat(float64(count)/duration, 'f', 8, 64)
+	filter := "fps=" + rate + ",scale=w='min(iw,1024)':h='min(ih,1024)':force_original_aspect_ratio=decrease"
+	ffargs := append(args, "-nostdin", "-y", "-threads", "1", "-i", input, "-map", "0:v:0", "-an", "-sn", "-dn",
+		"-filter_threads", "1", "-vf", filter, "-frames:v", strconv.Itoa(count), "-threads", "1", "-q:v", "6", framePath)
+	if err := exec.CommandContext(ctx, "ffmpeg", ffargs...).Run(); err != nil {
+		if ctx.Err() != nil { return nil, ctx.Err() }
+		return nil, errors.New("video could not be decoded by the configured frame sampler")
+	}
+	files, err := filepath.Glob(filepath.Join(dir, "frame-*.jpg"))
+	if err != nil || len(files) == 0 { return nil, errors.New("video contains no decodable frames") }
+	for i, path := range files {
+		frame, err := os.ReadFile(path)
 		if err != nil || len(frame) < 2 || len(frame) > 4<<20 || frame[0] != 0xff || frame[1] != 0xd8 {
 			return nil, errors.New("video contains an invalid sampled frame")
 		}
-		if err := os.Remove(framePath); err != nil {
-			return nil, errors.New("could not release sampled frame")
-		}
-		frames = append(frames, KimiVideoFrame{Timestamp: fmt.Sprintf("%.3fs", at), Data: base64.StdEncoding.EncodeToString(frame)})
+		frames = append(frames, KimiVideoFrame{Timestamp: fmt.Sprintf("%.3fs", float64(i)*duration/float64(count)), Data: base64.StdEncoding.EncodeToString(frame)})
 	}
+
 	return frames, nil
 }

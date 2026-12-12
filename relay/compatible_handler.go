@@ -137,6 +137,7 @@ func TextHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *types
 	}
 
 	var requestBody io.Reader
+	var outboundVideoBody []byte
 	kimiChat := info.IsKimiPromptCacheChannel() && info.RelayFormat == types.RelayFormatOpenAI && info.RelayMode == relayconstant.RelayModeChatCompletions
 
 	if passThroughGlobal || info.ChannelSetting.PassThroughBodyEnabled {
@@ -159,6 +160,9 @@ func TextHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *types
 			}
 		}
 		requestBody = common.NewReplayableBodyReader(storage)
+		if raw, readErr := storage.Bytes(); readErr == nil && kimiVideoFallbackEnabled(info, raw) {
+			outboundVideoBody = append([]byte(nil), raw...)
+		}
 		if kimiChat && slices.ContainsFunc(request.Messages, func(m dto.Message) bool { return m.Role == "user" && !m.IsStringContent() }) {
 			raw, readErr := storage.Bytes()
 			if readErr != nil {
@@ -208,14 +212,14 @@ func TextHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *types
 		if kimiChat && info.GetFinalRequestRelayFormat() == types.RelayFormatOpenAI {
 			jsonData = normalizeKimiChatImageURLs(jsonData)
 		}
-		if jsonData, newAPIError = prepareKimiVideoFrames(c, info, jsonData); newAPIError != nil {
-			return newAPIError
-		}
 		if jsonData, newAPIError = prepareKimiBatchImages(c, info, jsonData); newAPIError != nil {
 			return newAPIError
 		}
 		if newAPIError = requestplugin.Egress(c, info, jsonData); newAPIError != nil {
 			return newAPIError
+		}
+		if kimiVideoFallbackEnabled(info, jsonData) {
+			outboundVideoBody = append([]byte(nil), jsonData...)
 		}
 
 		logger.LogDebug(c, "text request body: %s", jsonData)
@@ -234,7 +238,23 @@ func TextHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *types
 		return kimiCandidatePair(c, info, adaptor, request, requestBody)
 	}
 	var httpResp *http.Response
-	resp, err := adaptor.DoRequest(c, info, requestBody)
+	var resp any
+	if outboundVideoBody != nil {
+		var apiErr *types.NewAPIError
+		var requestErr error
+		var response *http.Response
+		response, requestErr, apiErr = doKimiVideoNativeFirst(c, info, adaptor, outboundVideoBody)
+		if apiErr != nil {
+			return apiErr
+		}
+		if requestErr == nil {
+			resp = response
+		} else {
+			err = requestErr
+		}
+	} else {
+		resp, err = adaptor.DoRequest(c, info, requestBody)
+	}
 	if err != nil {
 		return types.NewOpenAIError(err, types.ErrorCodeDoRequestFailed, http.StatusInternalServerError)
 	}

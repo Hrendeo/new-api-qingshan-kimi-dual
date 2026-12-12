@@ -8,6 +8,9 @@ import (
 	"testing"
 
 	"github.com/QuantumNous/new-api/relaykit/types"
+	"github.com/QuantumNous/new-api/constant"
+	relaycommon "github.com/QuantumNous/new-api/relay/common"
+	relayconstant "github.com/QuantumNous/new-api/relay/constant"
 	"github.com/QuantumNous/new-api/service"
 	"github.com/stretchr/testify/require"
 	"github.com/tidwall/gjson"
@@ -81,7 +84,7 @@ func TestKimiVideoNativeFallbackOnlyForExplicitUnsupported(t *testing.T) {
 		func(ctx context.Context, source string) ([]service.KimiVideoFrame, error) {
 			fetches++
 			return []service.KimiVideoFrame{{Timestamp: "0s", Data: "abc"}}, nil
-		}, send)
+		}, func(data []byte) ([]byte, error) { return data, nil }, send)
 	require.NoError(t, err)
 	require.Equal(t, 2, calls)
 	require.Equal(t, 1, fetches)
@@ -97,10 +100,34 @@ func TestKimiVideoFallbackLeavesOtherErrorsAlone(t *testing.T) {
 		return &http.Response{StatusCode: 400, Header: http.Header{"Content-Type": []string{"application/json"}}, Body: io.NopCloser(strings.NewReader(`{"error":"invalid model"}`))}, nil
 	}
 	actual, resp, err := sendKimiVideoWithNativeFallback(context.Background(), body, types.RelayFormatOpenAI, 4096,
-		func(context.Context, string) ([]service.KimiVideoFrame, error) { fetches++; return nil, nil }, send)
+		func(context.Context, string) ([]service.KimiVideoFrame, error) { fetches++; return nil, nil }, func(data []byte) ([]byte, error) { return data, nil }, send)
 	require.NoError(t, err)
 	require.Equal(t, 1, calls)
 	require.Zero(t, fetches)
 	require.Equal(t, 400, resp.StatusCode)
 	require.Equal(t, body, actual)
+}
+
+func TestUnsupportedVideoResponseBodyIsRestored(t *testing.T) {
+	message := `{"error":"video input is not supported"}`
+	resp := &http.Response{StatusCode: 400, Header: http.Header{"Content-Type": []string{"application/json"}}, Body: io.NopCloser(strings.NewReader(message))}
+	require.True(t, isUnsupportedKimiVideoResponse(resp))
+	restored, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	require.Equal(t, message, string(restored))
+}
+
+func TestMSVideoReferenceIsNotEligibleForFallback(t *testing.T) {
+	part := gjson.Parse(`{"type":"video_url","video_url":{"url":"ms://file-123"}}`)
+	require.True(t, isKimiMSVideoReference(part))
+}
+
+func TestKimiVideoFallbackGateLeavesMSReferencesNative(t *testing.T) {
+	t.Setenv("KIMI_STRUCTURED_REQUEST_CHANNELS","20")
+	info:=&relaycommon.RelayInfo{
+		ChannelMeta:&relaycommon.ChannelMeta{ChannelType:constant.ChannelTypeNewAPI,ChannelId:20,UpstreamModelName:"kimi-k3.1-pro"},
+		RelayFormat:types.RelayFormatOpenAI,RelayMode:relayconstant.RelayModeChatCompletions,
+	}
+	body:=[]byte(`{"messages":[{"role":"user","content":[{"type":"video_url","video_url":{"url":"https://example.com/a.mp4"}},{"type":"video_url","video_url":{"url":"ms://native-id"}}]}]}`)
+	require.False(t,kimiVideoFallbackEnabled(info,body))
 }

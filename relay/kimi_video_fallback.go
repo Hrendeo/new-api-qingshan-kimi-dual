@@ -7,8 +7,10 @@ import (
 	"net/http"
 	"strings"
 
+	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/relaykit/types"
 	"github.com/QuantumNous/new-api/service"
+	"github.com/tidwall/gjson"
 )
 
 // sendKimiVideoWithNativeFallback first submits the exact native video request.
@@ -21,6 +23,7 @@ func sendKimiVideoWithNativeFallback(
 	format types.RelayFormat,
 	maxBytes int64,
 	fetch func(context.Context, string) ([]service.KimiVideoFrame, error),
+	finalize func([]byte) ([]byte, error),
 	send func([]byte) (*http.Response, error),
 ) ([]byte, *http.Response, error) {
 	resp, err := send(body)
@@ -35,6 +38,13 @@ func sendKimiVideoWithNativeFallback(
 	}
 	if bytes.Equal(fallback, body) {
 		return body, resp, nil
+	}
+	if finalize != nil {
+		fallback, err = finalize(fallback)
+		if err != nil {
+			resp.Body.Close()
+			return nil, nil, err
+		}
 	}
 	resp.Body.Close()
 	resp, err = send(fallback)
@@ -66,4 +76,65 @@ func isUnsupportedKimiVideoResponse(resp *http.Response) bool {
 		strings.Contains(message, "does not support") ||
 		strings.Contains(message, "not accept") ||
 		strings.Contains(message, "unknown variant")
+}
+
+func kimiVideoFallbackEnabled(info *relaycommon.RelayInfo, body []byte) bool {
+	if info == nil || !info.IsKimiStructuredRequestChannel() || info.UpstreamModelName != "kimi-k3.1-pro" {
+		return false
+	}
+	format := info.GetFinalRequestRelayFormat()
+	if format != types.RelayFormatOpenAI && format != types.RelayFormatOpenAIResponses && format != types.RelayFormatClaude {
+		return false
+	}
+	key := "messages"
+	if format == types.RelayFormatOpenAIResponses {
+		key = "input"
+	}
+	if !gjson.GetBytes(body, key).IsArray() {
+		return false
+	}
+	found := false
+	hasMSReference := false
+	gjson.GetBytes(body, key).ForEach(func(_, message gjson.Result) bool {
+		if message.Get("role").String() != "user" {
+			return true
+		}
+		message.Get("content").ForEach(func(_, part gjson.Result) bool {
+			switch part.Get("type").String() {
+			case "video", "video_url", "input_video":
+				if isKimiMSVideoReference(part) {
+					hasMSReference = true
+					return false
+				}
+				found = true
+				return true
+			case "image", "document":
+				if strings.HasPrefix(part.Get("source.media_type").String(), "video/") {
+					if isKimiMSVideoReference(part) {
+						hasMSReference = true
+						return false
+					}
+					found = true
+					return true
+				}
+			}
+			return !hasMSReference
+		})
+		return !hasMSReference
+	})
+	return found && !hasMSReference
+}
+
+func isKimiMSVideoReference(part gjson.Result) bool {
+	url := part.Get("video_url.url").String()
+	if url == "" {
+		url = part.Get("video_url").String()
+	}
+	if url == "" {
+		url = part.Get("url").String()
+	}
+	if url == "" {
+		url = part.Get("source.url").String()
+	}
+	return strings.HasPrefix(url, "ms://")
 }

@@ -2,6 +2,7 @@ package relay
 
 import (
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 
@@ -53,7 +54,27 @@ func ResponsesHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *
 	defer closer.Close()
 
 	var httpResp *http.Response
-	resp, err := adaptor.DoRequest(c, info, requestBody)
+	var resp any
+	videoRequestHandled := false
+	var err error
+	if reader, readerErr := requestBody.NewReader(); readerErr == nil {
+		body, readErr := io.ReadAll(reader)
+		reader.Close()
+		if readErr == nil && kimiVideoFallbackEnabled(info, body) {
+			response, requestErr, videoErr := doKimiVideoNativeFirst(c, info, adaptor, body)
+			if videoErr != nil {
+				return videoErr
+			}
+			if requestErr != nil {
+				return types.NewOpenAIError(requestErr, types.ErrorCodeDoRequestFailed, http.StatusInternalServerError)
+			}
+			resp = response
+			videoRequestHandled = true
+		}
+	}
+	if !videoRequestHandled {
+		resp, err = adaptor.DoRequest(c, info, requestBody)
+	}
 	if err != nil {
 		return types.NewOpenAIError(err, types.ErrorCodeDoRequestFailed, http.StatusInternalServerError)
 	}

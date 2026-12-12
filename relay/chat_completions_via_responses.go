@@ -156,12 +156,16 @@ func relayResponsesRequest(c *gin.Context, info *relaycommon.RelayInfo, adaptor 
 			}
 		}
 	}
+	var outboundVideoBody []byte
 	jsonData, imageErr := prepareKimiBatchImages(c, info, jsonData)
 	if imageErr != nil {
 		return nil, imageErr
 	}
 	if apiErr := requestplugin.Egress(c, info, jsonData); apiErr != nil {
 		return nil, apiErr
+	}
+	if kimiVideoFallbackEnabled(info, jsonData) {
+		outboundVideoBody = append([]byte(nil), jsonData...)
 	}
 
 	body, closer, err := relaycommon.NewOutboundJSONBody(jsonData)
@@ -173,7 +177,23 @@ func relayResponsesRequest(c *gin.Context, info *relaycommon.RelayInfo, adaptor 
 	var requestBody io.Reader = body
 
 	var httpResp *http.Response
-	resp, err := adaptor.DoRequest(c, info, requestBody)
+	var resp any
+	if outboundVideoBody != nil {
+		var apiErr *types.NewAPIError
+		var requestErr error
+		var response *http.Response
+		response, requestErr, apiErr = doKimiVideoNativeFirst(c, info, adaptor, outboundVideoBody)
+		if apiErr != nil {
+			return nil, apiErr
+		}
+		if requestErr == nil {
+			resp = response
+		} else {
+			err = requestErr
+		}
+	} else {
+		resp, err = adaptor.DoRequest(c, info, requestBody)
+	}
 	if err != nil {
 		return nil, types.NewOpenAIError(err, types.ErrorCodeDoRequestFailed, http.StatusInternalServerError)
 	}

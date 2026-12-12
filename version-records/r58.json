@@ -1,0 +1,11 @@
+{
+  "version": "r58",
+  "source_archive": "kimi-r58-source.tar.gz",
+  "source_archive_sha256": "f32b817f6a05c1167c1ed6b00f2d67c8ba3e80a3a48fc0ded2d5bbeda64d3980",
+  "source_file_count": 3005,
+  "duplicate_tar_entries": 10262,
+  "snapshot_reconstructed": true,
+  "image": "miaoyou/new-api:enterprise-kimi-dual-20261212-r58",
+  "image_id": "sha256:fea2da047945ba084ddac3d6ebfa7e5b8d0f367b984eceedf22bcd6f083996cc",
+  "image_created": "2026-12-11 16:23:08 +0000 UTC"
+}

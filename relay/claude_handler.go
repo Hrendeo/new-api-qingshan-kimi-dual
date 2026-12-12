@@ -94,6 +94,7 @@ func ClaudeHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *typ
 	}
 
 	var requestBody io.Reader
+	var outboundVideoBody []byte
 	if passThroughGlobal || info.ChannelSetting.PassThroughBodyEnabled {
 		storage, err := common.GetBodyStorage(c)
 		if err != nil {
@@ -109,6 +110,9 @@ func ClaudeHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *typ
 			}
 		}
 		requestBody = common.NewReplayableBodyReader(storage)
+		if raw, readErr := storage.Bytes(); readErr == nil && kimiVideoFallbackEnabled(info, raw) {
+			outboundVideoBody = append([]byte(nil), raw...)
+		}
 	} else {
 		convertedRequest, err := adaptor.ConvertClaudeRequest(c, info, request)
 		if err != nil {
@@ -147,11 +151,11 @@ func ClaudeHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *typ
 		if err != nil {
 			return newConvertRequestFailedError(c, info, err)
 		}
-		if jsonData, newAPIError = prepareKimiVideoFrames(c, info, jsonData); newAPIError != nil {
-			return newAPIError
-		}
 		if newAPIError = requestplugin.Egress(c, info, jsonData); newAPIError != nil {
 			return newAPIError
+		}
+		if kimiVideoFallbackEnabled(info, jsonData) {
+			outboundVideoBody = append([]byte(nil), jsonData...)
 		}
 
 		logger.LogDebug(c, "requestBody: %s", jsonData)
@@ -167,7 +171,23 @@ func ClaudeHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *typ
 
 	statusCodeMappingStr := c.GetString("status_code_mapping")
 	var httpResp *http.Response
-	resp, err := adaptor.DoRequest(c, info, requestBody)
+	var resp any
+	if outboundVideoBody != nil {
+		var apiErr *types.NewAPIError
+		var requestErr error
+		var response *http.Response
+		response, requestErr, apiErr = doKimiVideoNativeFirst(c, info, adaptor, outboundVideoBody)
+		if apiErr != nil {
+			return apiErr
+		}
+		if requestErr == nil {
+			resp = response
+		} else {
+			err = requestErr
+		}
+	} else {
+		resp, err = adaptor.DoRequest(c, info, requestBody)
+	}
 	if err != nil {
 		return types.NewOpenAIError(err, types.ErrorCodeDoRequestFailed, http.StatusInternalServerError)
 	}
