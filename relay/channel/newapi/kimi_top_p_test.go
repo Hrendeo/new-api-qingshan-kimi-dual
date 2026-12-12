@@ -10,6 +10,7 @@ import (
 	"github.com/MoeForge/moego/ojson"
 	"github.com/QuantumNous/new-api/constant"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
+	relayconstant "github.com/QuantumNous/new-api/relay/constant"
 	"github.com/QuantumNous/new-api/relaykit/types"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
@@ -243,4 +244,50 @@ func TestKimiMessagesCacheFallbackOnlyRemovesProtocolControls(t *testing.T) {
 	require.True(t, ojson.GetBytes(got, "tools.0.input_schema.properties.cache_control").Exists())
 	require.False(t, ojson.GetBytes(got, "messages.0.content.0.cache_control").Exists())
 	require.Equal(t, "question", ojson.GetBytes(got, "messages.0.content.0.text").String())
+}
+
+func TestKimiMessagesRetriesOnlyUnsupportedCacheFields(t *testing.T) {
+	t.Setenv("KIMI_STRUCTURED_REQUEST_CHANNELS", "20")
+	t.Setenv("KIMI_MESSAGES_TTL_ONLY_CHANNELS", "20")
+	calls := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		body, err := io.ReadAll(r.Body)
+		require.NoError(t, err)
+		switch calls {
+		case 1:
+			require.Equal(t, "ephemeral", ojson.GetBytes(body, "cache_control.type").String())
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = io.WriteString(w, "{\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Failed to deserialize the JSON body into the target type: unknown field `type`, expected `ttl` at line 1 column 100\"}}")
+		case 2:
+			require.False(t, ojson.GetBytes(body, "cache_control.type").Exists())
+			require.Equal(t, "1h", ojson.GetBytes(body, "cache_control.ttl").String())
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = io.WriteString(w, `{"error":{"type":"invalid_request_error","message":"cache_control.ttl is not supported by this deployment"}}`)
+		case 3:
+			require.False(t, ojson.GetBytes(body, "cache_control").Exists())
+			_, _ = io.WriteString(w, `{"type":"message","id":"m","role":"assistant","content":[{"type":"text","text":"OK"}],"usage":{"input_tokens":3,"output_tokens":1}}`)
+		}
+	}))
+	defer server.Close()
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", nil)
+	info := &relaycommon.RelayInfo{
+		ChannelMeta: &relaycommon.ChannelMeta{ChannelId: 20, ChannelType: constant.ChannelTypeNewAPI,
+			UpstreamModelName: "kimi-k3.1-pro", ChannelBaseUrl: server.URL, ApiKey: "test"},
+		RelayFormat: types.RelayFormatClaude, RelayMode: relayconstant.RelayModeChatCompletions,
+		RequestURLPath: "/v1/messages", RequestPluginSteps: []relaycommon.RequestPluginStep{{}},
+	}
+	input := []byte(`{"model":"kimi-k3.1-pro","max_tokens":8,"cache_control":{"type":"ephemeral","ttl":"1h"},"messages":[{"role":"user","content":"question"}]}`)
+	body, closer, err := relaycommon.NewOutboundJSONBody(input)
+	require.NoError(t, err)
+	defer closer.Close()
+	resp, err := (&Adaptor{}).doKimiRequest(c, info, body)
+	require.NoError(t, err)
+	defer resp.Body.Close()
+	require.Equal(t, 3, calls)
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+	require.Equal(t, "upstream-cache-control-unsupported", recorder.Header().Get("X-Kimi-Cache-Fallback"))
+	require.Empty(t, info.PromptCacheRequestedTTL)
 }

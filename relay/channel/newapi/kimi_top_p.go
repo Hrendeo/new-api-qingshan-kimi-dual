@@ -96,11 +96,14 @@ func (a *Adaptor) doKimiRequest(c *gin.Context, info *relaycommon.RelayInfo, bod
 	resp, err := channel.DoApiRequest(a, c, info, body)
 	if err != nil || resp == nil || resp.StatusCode != http.StatusBadRequest ||
 		(!info.KimiNativeTopPZero && !info.IsKimiStructuredRequestChannel() && !(info.IsKimiPromptCacheChannel() && c.Request.URL.Path == "/v1/messages")) ||
-		c.Writer.Written() || c.Request.Context().Err() != nil || len(info.RequestPluginSteps) != 0 {
+		c.Writer.Written() || c.Request.Context().Err() != nil {
 		return resp, err
 	}
 	option := kimiUnsupportedOption(resp)
 	if option == "" {
+		return resp, nil
+	}
+	if len(info.RequestPluginSteps) != 0 && option != "cache_control.type" && option != "cache_control.ttl" {
 		return resp, nil
 	}
 	replay, ok := body.(common.ReplayableBody)
