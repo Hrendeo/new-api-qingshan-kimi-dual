@@ -22,7 +22,7 @@ func TestKimiMessagesCacheControlValidation(t *testing.T) {
 			}{
 				{"readonly", `{"type":"readonly"}`, "cache_control.type", "ephemeral"},
 				{"invalid TTL", `{"type":"ephemeral","ttl":"30m"}`, "cache_control.ttl", `"5m" or "1h"`},
-				{"missing type", `{"ttl":"1h"}`, "cache_control.type", "ephemeral"},
+				{"missing type", `{"ttl":"1h"}`, "", ""},
 				{"non-string TTL", `{"type":"ephemeral","ttl":30}`, "cache_control.ttl", `"5m" or "1h"`},
 				{"non-object control", `"readonly"`, "cache_control", "ephemeral"},
 				{"default TTL", `{"type":"ephemeral"}`, "", ""},

@@ -1,0 +1,11 @@
+{
+  "version": "r53",
+  "source_archive": "kimi-r53-source.tar.gz",
+  "source_archive_sha256": "ce53bb719ac7b16b929743763878ea9e29f2968ae6baba810876d19502ca3751",
+  "source_file_count": 3004,
+  "duplicate_tar_entries": 0,
+  "snapshot_reconstructed": true,
+  "image": "miaoyou/new-api:enterprise-kimi-dual-20261211-r53",
+  "image_id": "sha256:1ba055038011cd338d209c78a9ebdb38457b049f5e13eb42d31ee9a6e9701062",
+  "image_created": "2026-12-11 13:03:56 +0000 UTC"
+}

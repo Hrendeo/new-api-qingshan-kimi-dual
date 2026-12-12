@@ -33,6 +33,22 @@ func TestKimiMessagesAutomaticCacheBreakpoint(t *testing.T) {
 	}
 }
 
+func TestKimiMessagesTTLOnlyProviderCompatibility(t *testing.T) {
+	t.Setenv("KIMI_MESSAGES_TTL_ONLY_CHANNELS", "20")
+	info := &RelayInfo{ChannelMeta: &ChannelMeta{ChannelType: constant.ChannelTypeNewAPI, ChannelId: 20, UpstreamModelName: "kimi-k3.1-pro"}}
+	input := []byte(`{"cache_control":{"type":"ephemeral","ttl":"1h"},"messages":[{"content":[{"cache_control":{"type":"ephemeral","ttl":"1h"}}]}]}`)
+	got, err := info.NormalizeKimiMessagesTTLOnly(input)
+	if err != nil || ojson.GetBytes(got, "cache_control.ttl").String() != "1h" ||
+		ojson.GetBytes(got, "cache_control.type").Exists() || ojson.GetBytes(got, "messages.0.content.0.cache_control.type").Exists() {
+		t.Fatalf("TTL-only compatibility did not normalize cache controls: %s, %v", got, err)
+	}
+	info.ChannelMeta.ChannelType = constant.ChannelTypeOpenAI
+	got, err = info.NormalizeKimiMessagesTTLOnly(input)
+	if err != nil || string(got) != string(input) {
+		t.Fatalf("non-selected channel was changed: %s, %v", got, err)
+	}
+}
+
 func TestKimiMessagesTerminalCacheControl(t *testing.T) {
 	t.Setenv("KIMI_STRUCTURED_REQUEST_CHANNELS", "11")
 	info := &RelayInfo{ChannelMeta: &ChannelMeta{ChannelType: constant.ChannelTypeSub2API, ChannelId: 11, UpstreamModelName: "kimi-k3.1-pro"}, RelayFormat: types.RelayFormatClaude}

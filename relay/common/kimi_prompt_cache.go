@@ -3,6 +3,9 @@ package common
 import (
 	"bytes"
 	"fmt"
+	"os"
+	"strconv"
+	"strings"
 	"github.com/MoeForge/moego/ojson"
 	"github.com/QuantumNous/new-api/constant"
 	relayconstant "github.com/QuantumNous/new-api/relay/constant"
@@ -97,6 +100,56 @@ func (info *RelayInfo) IsKimiPromptCacheChannel() bool {
 	}
 }
 
+func (info *RelayInfo) IsKimiMessagesTTLOnlyChannel() bool {
+	if info == nil || info.ChannelMeta == nil || info.ChannelType != constant.ChannelTypeNewAPI ||
+		(info.UpstreamModelName != "kimi-k3" && info.UpstreamModelName != "kimi-k3.1-pro") || info.ChannelId <= 0 {
+		return false
+	}
+	want := strconv.Itoa(info.ChannelId)
+	for id := range strings.SplitSeq(os.Getenv("KIMI_MESSAGES_TTL_ONLY_CHANNELS"), ",") {
+		if strings.TrimSpace(id) == want {
+			return true
+		}
+	}
+	return false
+}
+
+// The configured Microsoft proxy accepts cache_control.ttl but rejects the
+// Kimi-specific type field. Keep the public request format unchanged.
+func (info *RelayInfo) NormalizeKimiMessagesTTLOnly(body []byte) ([]byte, error) {
+	if !info.IsKimiMessagesTTLOnlyChannel() {
+		return body, nil
+	}
+	root := ojson.ParseBytes(body)
+	var err error
+	removeType := func(path string, control ojson.Result) {
+		if err != nil || !control.IsObject() || !control.Get("type").Exists() {
+			return
+		}
+		errValue, setErr := ojson.DeleteBytes(body, path+".type")
+		if setErr != nil {
+			err = setErr
+			return
+		}
+		body = errValue
+	}
+	removeType("cache_control", root.Get("cache_control"))
+	for index, block := range root.Get("system").Array() {
+		removeType(fmt.Sprintf("system.%d.cache_control", index), block.Get("cache_control"))
+	}
+	for index, block := range root.Get("tools").Array() {
+		removeType(fmt.Sprintf("tools.%d.cache_control", index), block.Get("cache_control"))
+	}
+	root.Get("messages").ForEach(func(index, message ojson.Result) bool {
+		message.Get("content").ForEach(func(partIndex, part ojson.Result) bool {
+			removeType(fmt.Sprintf("messages.%d.content.%d.cache_control", index.Int(), partIndex.Int()), part.Get("cache_control"))
+			return err == nil
+		})
+		return err == nil
+	})
+	return body, err
+}
+
 // Called on the final outbound JSON, after the channel's parameter overrides.
 func (info *RelayInfo) ReadKimiPromptCacheBody(body []byte) {
 	if info != nil && info.KimiNativeTopPZero {
@@ -150,7 +203,7 @@ func kimiMessagesCacheTTL(body []byte) string {
 		if lifetime.Exists() {
 			value = lifetime.String()
 		}
-		if control.Get("type").String() != "ephemeral" || (value != "5m" && value != "1h") || (ttl != "" && ttl != value) {
+		if control.Get("type").Exists() && control.Get("type").String() != "ephemeral" || (value != "5m" && value != "1h") || (ttl != "" && ttl != value) {
 			valid = false
 			return false
 		}

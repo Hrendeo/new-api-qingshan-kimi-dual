@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"reflect"
+	"strings"
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/QuantumNous/new-api/common"
@@ -40,6 +41,9 @@ func kimiUnsupportedOption(resp *http.Response) string {
 		return ""
 	}
 	param, message := root.Get("error.param").String(), root.Get("error.message").String()
+	if strings.Contains(message, "unknown field `type`, expected `ttl` at line ") && strings.HasPrefix(message, "Failed to deserialize the JSON body into the target type:") {
+		return "cache_control.type"
+	}
 	if param == "top_p" && message == "top_p is fixed at 0.95 for this model" ||
 		param == "prompt_cache_options.mode" && message == `prompt_cache_options.mode only supports "implicit"` {
 		return param
@@ -86,7 +90,7 @@ func markerlessExplicitChat(raw []byte) bool {
 func (a *Adaptor) doKimiRequest(c *gin.Context, info *relaycommon.RelayInfo, body io.Reader) (*http.Response, error) {
 	resp, err := channel.DoApiRequest(a, c, info, body)
 	if err != nil || resp == nil || resp.StatusCode != http.StatusBadRequest ||
-		(!info.KimiNativeTopPZero && !info.IsKimiStructuredRequestChannel()) ||
+		(!info.KimiNativeTopPZero && !info.IsKimiStructuredRequestChannel() && !(info.IsKimiPromptCacheChannel() && c.Request.URL.Path == "/v1/messages")) ||
 		c.Writer.Written() || c.Request.Context().Err() != nil || len(info.RequestPluginSteps) != 0 {
 		return resp, err
 	}
@@ -112,6 +116,14 @@ func (a *Adaptor) doKimiRequest(c *gin.Context, info *relaycommon.RelayInfo, bod
 	for attempt := 0; attempt < 2; attempt++ {
 		var next []byte
 		switch option {
+		case "cache_control.type":
+			control := ojson.GetBytes(original, "cache_control")
+			ttl := control.Get("ttl").String()
+			if !info.IsKimiPromptCacheChannel() || c.Request.URL.Path != "/v1/messages" || len(control.Map()) != 2 ||
+				control.Get("type").String() != "ephemeral" || (ttl != "5m" && ttl != "1h") {
+				return resp, nil
+			}
+			next, err = ojson.DeleteBytes(original, "cache_control.type")
 		case "top_p":
 			originalSampler := ojson.GetBytes(original, "top_p")
 			if !info.KimiNativeTopPZero || info.KimiEffectiveTopP == nil || *info.KimiEffectiveTopP != 0 || originalSampler.Type != ojson.Number || originalSampler.Float() != 0 {

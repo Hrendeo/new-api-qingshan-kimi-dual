@@ -51,6 +51,34 @@ func TestKimiCompleteNativeWriteCountsSupplyMissingAggregate(t *testing.T) {
 	}
 }
 
+func TestKimiMeasuredHeaderWritesSupplyAggregate(t *testing.T) {
+	for _, tc := range []struct {
+		name, five, hour string
+		read, want       int
+	}{
+		{"native headers", "0", "64", 16, 64},
+		{"partial headers", "", "64", 16, 0},
+		{"reads overlap writes", "0", "64", 64, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			info := &relaycommon.RelayInfo{ChannelMeta: &relaycommon.ChannelMeta{ChannelType: constant.ChannelTypeOpenAI, UpstreamModelName: "kimi-k3.1-pro"}, RelayFormat: types.RelayFormatOpenAI}
+			raw := []byte(fmt.Sprintf(`{"usage":{"prompt_tokens":100,"prompt_tokens_details":{"cached_tokens":%d}}}`, tc.read))
+			h := http.Header{}
+			for key, value := range map[string]string{mshCacheWrite5m: tc.five, mshCacheWrite1h: tc.hour} {
+				if value != "" {
+					h.Set(key, value)
+				}
+			}
+			u := dto.Usage{PromptTokens: 100}
+			got := normalizeKimiResponseUsage(info, h, &u, raw, "usage")
+			count := ojson.GetBytes(got, "usage.prompt_tokens_details.cache_write_tokens")
+			require.Equal(t, tc.want > 0, count.Exists(), string(got))
+			require.Equal(t, tc.want, int(count.Int()))
+			require.Equal(t, tc.want, u.PromptTokensDetails.CacheWriteTokens)
+		})
+	}
+}
+
 func TestKimiChatStreamWriteTTLOnCandidateAndSummary(t *testing.T) {
 	t.Setenv("KIMI_STREAM_USAGE_HEADER_CHANNELS", "11")
 	old := constant.StreamingTimeout

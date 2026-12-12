@@ -57,6 +57,7 @@ func TestKimiChatContentCompatibility(t *testing.T) {
 }
 
 func TestKimiDynamicToolsAreFlattenedForNewAPIProxy(t *testing.T) {
+	t.Setenv("KIMI_STRUCTURED_REQUEST_CHANNELS", "20")
 	var request dto.GeneralOpenAIRequest
 	require.NoError(t, common.UnmarshalJsonStr(`{"model":"kimi-k3.1-pro","tools":[{"type":"function","function":{"name":"core","parameters":{"type":"object","properties":{}}}}],"messages":[{"role":"system","content":"keep"},{"role":"user","content":"calculate"},{"role":"system","tools":[{"type":"function","function":{"name":"calculator","description":"math","parameters":{"type":"object","properties":{}}}}]}]}`, &request))
 	info := &relaycommon.RelayInfo{ChannelMeta: &relaycommon.ChannelMeta{ChannelType: constant.ChannelTypeNewAPI, ChannelId: 20, UpstreamModelName: request.Model}, RelayFormat: types.RelayFormatOpenAI, RelayMode: relayconstant.RelayModeChatCompletions}
@@ -69,4 +70,13 @@ func TestKimiDynamicToolsAreFlattenedForNewAPIProxy(t *testing.T) {
 	require.Equal(t, "keep", ojson.GetBytes(raw, "messages.0.content").String())
 	require.Equal(t, "calculate", ojson.GetBytes(raw, "messages.1.content").String())
 	require.Equal(t, 3, len(request.Messages))
+}
+
+func TestKimiDynamicToolNameConflictIsRejected(t *testing.T) {
+	t.Setenv("KIMI_STRUCTURED_REQUEST_CHANNELS", "20")
+	var request dto.GeneralOpenAIRequest
+	require.NoError(t, common.UnmarshalJsonStr(`{"model":"kimi-k3.1-pro","tools":[{"type":"function","function":{"name":"lookup","parameters":{"type":"object"}}}],"messages":[{"role":"system","tools":[{"type":"function","function":{"name":"lookup","parameters":{"type":"object"}}}]}]}`, &request))
+	info := &relaycommon.RelayInfo{ChannelMeta: &relaycommon.ChannelMeta{ChannelType: constant.ChannelTypeNewAPI, ChannelId: 20, UpstreamModelName: request.Model}, RelayFormat: types.RelayFormatOpenAI, RelayMode: relayconstant.RelayModeChatCompletions}
+	_, err := (&Adaptor{}).ConvertOpenAIRequest(nil, info, &request)
+	require.ErrorContains(t, err, "duplicate dynamic tool name")
 }

@@ -143,6 +143,13 @@ func ClaudeHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *typ
 		if err != nil {
 			return newConvertRequestFailedError(c, info, err)
 		}
+		jsonData, err = info.NormalizeKimiMessagesTTLOnly(jsonData)
+		if err != nil {
+			return newConvertRequestFailedError(c, info, err)
+		}
+		if jsonData, newAPIError = prepareKimiVideoFrames(c, info, jsonData); newAPIError != nil {
+			return newAPIError
+		}
 		if newAPIError = requestplugin.Egress(c, info, jsonData); newAPIError != nil {
 			return newAPIError
 		}

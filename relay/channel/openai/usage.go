@@ -99,7 +99,7 @@ func writeKimiStreamUsage(w gin.ResponseWriter, frame []byte) {
 // Read upstream response headers only. A missing or malformed counter cannot
 // establish a cache lifetime; zero is a valid upstream measurement.
 func mshCacheWriteSplit(header http.Header) *dto.ClaudeCacheCreationUsage {
-	var split dto.ClaudeCacheCreationUsage
+	split := dto.ClaudeCacheCreationUsage{Source: "upstream_headers"}
 	found := false
 	for _, name := range [...]string{mshCacheWrite5m, mshCacheWrite1h} {
 		values := header.Values(name)
@@ -201,6 +201,14 @@ func normalizeKimiCacheWriteSplit(usage *dto.Usage, header http.Header, rawBody 
 	if len(header.Values(mshCacheWrite5m))+len(header.Values(mshCacheWrite1h)) > 0 {
 		usage.CacheCreation = mshCacheWriteSplit(header)
 		if split, ok := usage.ReportedCacheCreation(); ok {
+			sum := int64(split.Ephemeral5mInputTokens) + int64(split.Ephemeral1hInputTokens)
+			input, hasInput := kimiCacheCounter(rawBody, []string{"usage.prompt_tokens", "usage.input_tokens"})
+			read, _ := kimiCacheReadTotal(rawBody)
+			if read < 0 || hasInput && sum+int64(read) > int64(input) ||
+				measured && split.Has5m && split.Has1h && sum != int64(total) {
+				usage.CacheCreation = nil
+				return nil, false
+			}
 			usage.CacheCreation = &split
 			return &split, true
 		}
@@ -292,9 +300,15 @@ func addKimiOpenAIWriteBreakdown(body []byte, path string, usage *dto.Usage, spl
 		}
 		sum := split.Ephemeral5mInputTokens + split.Ephemeral1hInputTokens
 		input, hasInput := kimiCacheCounter(snapshot, []string{"usage.input_tokens", "usage.prompt_tokens"})
-		if !hasTotal && total == 0 && hasInput && sum > 0 && sum <= input && len(tiers.Map()) == 2 &&
+		reads, _ := kimiCacheReadTotal(snapshot)
+		completeSplit := len(tiers.Map()) == 2 &&
 			tiers.Get(fiveKey).Raw == strconv.Itoa(split.Ephemeral5mInputTokens) &&
-			tiers.Get(hourKey).Raw == strconv.Itoa(split.Ephemeral1hInputTokens) {
+			tiers.Get(hourKey).Raw == strconv.Itoa(split.Ephemeral1hInputTokens)
+		// Both official duration headers can be the sole write measurements.
+		// Bound their sum by the input left after measured cache reads.
+		completeHeaders := split.Source == "upstream_headers" && !tiers.Exists()
+		if !hasTotal && total == 0 && hasInput && reads >= 0 && reads <= input &&
+			sum <= input-reads && (completeHeaders || sum > 0 && completeSplit) {
 			if updated, err := ojson.SetBytes(body, path+name+".cache_write_tokens", sum); err == nil {
 				details.CacheWriteTokens = sum
 				body = updated

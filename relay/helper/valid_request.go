@@ -381,11 +381,17 @@ func validateKimiMessagesCacheControls(body []byte) *types.NewAPIError {
 		switch {
 		case !control.IsObject():
 			param, message = "cache_control", "cache_control must be an object with type \"ephemeral\" and optional ttl \"5m\" or \"1h\""
-		case control.Get("type").Type != ojson.String || control.Get("type").String() != "ephemeral":
+		case control.Get("type").Exists() && (control.Get("type").Type != ojson.String || control.Get("type").String() != "ephemeral"):
 			param, message = "cache_control.type", "cache_control.type must be \"ephemeral\" for Kimi Messages"
 		default:
+			for key := range control.Map() {
+				if key != "type" && key != "ttl" {
+					param, message = "cache_control", "cache_control supports only type and ttl for Kimi Messages"
+					break
+				}
+			}
 			ttl := control.Get("ttl")
-			if ttl.Exists() && (ttl.Type != ojson.String || (ttl.String() != "5m" && ttl.String() != "1h")) {
+			if param == "" && ttl.Exists() && (ttl.Type != ojson.String || (ttl.String() != "5m" && ttl.String() != "1h")) {
 				param, message = "cache_control.ttl", "cache_control.ttl must be \"5m\" or \"1h\" for Kimi Messages"
 			}
 		}

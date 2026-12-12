@@ -952,7 +952,13 @@ func (info *RelayInfo) IsKimiStructuredRequestChannel() bool {
 		return false
 	}
 	if info.ChannelType == constant.ChannelTypeNewAPI {
-		return true
+		want := strconv.Itoa(info.ChannelId)
+		for id := range strings.SplitSeq(os.Getenv("KIMI_STRUCTURED_REQUEST_CHANNELS"), ",") {
+			if strings.TrimSpace(id) == want {
+				return true
+			}
+		}
+		return false
 	}
 	want := strconv.Itoa(info.ChannelId)
 	for id := range strings.SplitSeq(os.Getenv("KIMI_STRUCTURED_REQUEST_CHANNELS"), ",") {
