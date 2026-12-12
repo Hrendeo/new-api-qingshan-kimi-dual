@@ -127,11 +127,13 @@ func kimiImageURLs(body []byte) []kimiImageURL {
 }
 
 func prepareKimiBatchImages(c *gin.Context, info *relaycommon.RelayInfo, body []byte) ([]byte, *types.NewAPIError) {
-	if info.ChannelType != constant.ChannelTypeSub2API || (info.UpstreamModelName != "kimi-k3" && info.UpstreamModelName != "kimi-k3.1-pro") {
+	if info == nil || info.ChannelMeta == nil ||
+		(info.ChannelType != constant.ChannelTypeSub2API && !isKimiChannel20ImageFallback(info)) ||
+		(info.UpstreamModelName != "kimi-k3" && info.UpstreamModelName != "kimi-k3.1-pro") {
 		return body, nil
 	}
 	refs := kimiImageURLs(body)
-	if len(refs) < kimiImageBatchStart || len(refs) > kimiImageBatchMax {
+	if !shouldInlineKimiImageCount(info, len(refs)) {
 		return body, nil
 	}
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 180*time.Second)
@@ -156,6 +158,26 @@ func prepareKimiBatchImages(c *gin.Context, info *relaycommon.RelayInfo, body []
 		return nil, types.NewErrorWithStatusCode(err, types.ErrorCodeInvalidRequest, status, types.ErrOptionWithSkipRetry())
 	}
 	return out, nil
+}
+
+// Channel 20 is configured as a NewAPI Kimi compatibility route whose
+// upstream rejects public image URLs. Inline even a single remote image there.
+// Keep the existing bulk threshold for other Sub2API channels.
+func isKimiChannel20ImageFallback(info *relaycommon.RelayInfo) bool {
+	return info != nil && info.ChannelMeta != nil &&
+		info.ChannelType == constant.ChannelTypeNewAPI && info.ChannelId == 20 &&
+		(info.UpstreamModelName == "kimi-k3" || info.UpstreamModelName == "kimi-k3.1-pro")
+}
+
+func shouldInlineKimiImageCount(info *relaycommon.RelayInfo, count int) bool {
+	if count > kimiImageBatchMax {
+		return false
+	}
+	if isKimiChannel20ImageFallback(info) {
+		return count > 0
+	}
+	return info != nil && info.ChannelMeta != nil && info.ChannelType == constant.ChannelTypeSub2API &&
+		(info.UpstreamModelName == "kimi-k3" || info.UpstreamModelName == "kimi-k3.1-pro") && count >= kimiImageBatchStart
 }
 
 func inlineKimiImageURLs(ctx context.Context, body []byte, refs []kimiImageURL, maxBytes int64, fetch func(context.Context, string) (string, string, error)) ([]byte, error) {

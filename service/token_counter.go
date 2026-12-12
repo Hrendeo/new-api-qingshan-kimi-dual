@@ -131,9 +131,10 @@ func CountRequestToken(c *gin.Context, meta *types.TokenCountMeta, info *relayco
 		if file.Source == nil {
 			continue
 		}
-		// Kimi uses a flat image estimate. Its typed URL images are resolved
-		// at relay time, where they can be fetched once in parallel.
-		if (model == "kimi-k3" || model == "kimi-k3.1-pro") && file.FileType == types.FileTypeImage && file.IsURL() && !tokenkit.ImageNeedsSize(model, file.Detail) {
+		// A declared image with a URL does not need a MIME probe when the
+		// selected model's estimate does not depend on image dimensions. Relay
+		// handlers fetch/inline remote image data after channel selection.
+		if file.FileType == types.FileTypeImage && file.IsURL() && !tokenkit.ImageNeedsSize(model, file.Detail) {
 			continue
 		}
 

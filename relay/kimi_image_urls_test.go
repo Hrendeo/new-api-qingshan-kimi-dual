@@ -77,6 +77,39 @@ func TestKimiChatStringImageURLAtUpstream(t *testing.T) {
 	}
 }
 
+func TestKimiChannel20InlinesSinglePublicImageURL(t *testing.T) {
+	channelInfo := func(channelType, channelID int, model string) *relaycommon.RelayInfo {
+		return &relaycommon.RelayInfo{ChannelMeta: &relaycommon.ChannelMeta{
+			ChannelType: channelType, ChannelId: channelID, UpstreamModelName: model,
+		}}
+	}
+	info := channelInfo(constant.ChannelTypeNewAPI, 20, "kimi-k3.1-pro")
+	require.True(t, isKimiChannel20ImageFallback(info))
+	require.True(t, shouldInlineKimiImageCount(info, 1))
+	require.True(t, shouldInlineKimiImageCount(info, kimiImageBatchMax))
+	require.False(t, shouldInlineKimiImageCount(info, kimiImageBatchMax+1))
+	require.False(t, isKimiChannel20ImageFallback(channelInfo(constant.ChannelTypeNewAPI, 21, "kimi-k3.1-pro")))
+	otherChannel := channelInfo(constant.ChannelTypeNewAPI, 21, "kimi-k3.1-pro")
+	require.False(t, isKimiChannel20ImageFallback(otherChannel))
+	require.False(t, shouldInlineKimiImageCount(otherChannel, 1))
+	require.False(t, shouldInlineKimiImageCount(channelInfo(constant.ChannelTypeSub2API, 20, "kimi-k3.1-pro"), 1))
+	require.True(t, shouldInlineKimiImageCount(channelInfo(constant.ChannelTypeSub2API, 20, "kimi-k3.1-pro"), kimiImageBatchStart))
+	require.False(t, isKimiChannel20ImageFallback(channelInfo(constant.ChannelTypeNewAPI, 20, "other-model")))
+
+	body := []byte(`{"messages":[{"role":"user","content":[{"type":"image_url","image_url":{"url":"https://images.example/p.png"}}]}]}`)
+	refs := kimiImageURLs(body)
+	require.Len(t, refs, 1)
+	fetched := 0
+	out, err := inlineKimiImageURLs(context.Background(), body, refs, 1<<20, func(_ context.Context, rawURL string) (string, string, error) {
+		fetched++
+		require.Equal(t, "https://images.example/p.png", rawURL)
+		return "image/png", "aGVsbG8=", nil
+	})
+	require.NoError(t, err)
+	require.Equal(t, 1, fetched)
+	require.Contains(t, string(out), `"url":"data:image/png;base64,aGVsbG8="`)
+}
+
 func TestKimiImagePair1024JPEG(t *testing.T) {
 	pic := image.NewRGBA(image.Rect(0, 0, 1024, 768))
 	for y := range 768 {

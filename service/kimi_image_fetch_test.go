@@ -12,7 +12,9 @@ import (
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
+	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/QuantumNous/new-api/relaykit/types"
+	"github.com/QuantumNous/new-api/tokenkit"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 )
@@ -69,4 +71,29 @@ func TestKimiBulkURLTokenCountNeedsNoDownload(t *testing.T) {
 	count, err := CountRequestToken(c, meta, info)
 	require.NoError(t, err)
 	require.Equal(t, 1200*520+3, count)
+}
+
+func TestTypedImageURLTokenEstimateDoesNotDownloadWhenSizeIsUnused(t *testing.T) {
+	previous := constant.GetMediaToken
+	constant.GetMediaToken = true
+	t.Cleanup(func() { constant.GetMediaToken = previous })
+
+	const body = `{"model":"kimi-public-alias","stream":true,"messages":[{"role":"user","content":[{"type":"image_url","image_url":{"url":"https://should-not-resolve.invalid/image.jpg","detail":"auto"}}]}]}`
+	var request dto.GeneralOpenAIRequest
+	require.NoError(t, common.Unmarshal([]byte(body), &request))
+	meta := request.GetTokenCountMeta()
+	require.Len(t, meta.Files, 1)
+	require.Equal(t, types.FileTypeImage, meta.Files[0].FileType)
+	require.True(t, meta.Files[0].IsURL())
+
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+	common.SetContextKey(c, constant.ContextKeyOriginalModel, request.Model)
+	info := &relaycommon.RelayInfo{RelayFormat: types.RelayFormatOpenAI, IsStream: true, OriginModelName: request.Model}
+
+	count, err := CountRequestToken(c, meta, info)
+	require.NoError(t, err)
+	want := tokenkit.Count(request.Model, meta.CombineText) + 3 + meta.MessagesCount*3 +
+		tokenkit.ImageTokens(request.Model, tokenkit.Image{Detail: "auto"})
+	require.Equal(t, want, count)
 }
