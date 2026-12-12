@@ -55,45 +55,13 @@ func NewStreamScanner(reader io.Reader, maxBytes ...int) *bufio.Scanner {
 	return scanner
 }
 
-func copyUpstreamSSEHeaders(c *gin.Context, resp *http.Response) {
+func copyCodexSSEHeaders(c *gin.Context, resp *http.Response) {
 	if c == nil || c.Writer == nil || resp == nil {
 		return
 	}
-
-	hopByHop := map[string]struct{}{
-		"Connection":          {},
-		"Keep-Alive":          {},
-		"Proxy-Authenticate":  {},
-		"Proxy-Authorization": {},
-		"Te":                  {},
-		"Trailer":             {},
-		"Transfer-Encoding":   {},
-		"Upgrade":             {},
-	}
-	for _, value := range resp.Header.Values("Connection") {
-		for _, name := range strings.Split(value, ",") {
-			if name = http.CanonicalHeaderKey(strings.TrimSpace(name)); name != "" {
-				hopByHop[name] = struct{}{}
-			}
-		}
-	}
-
-	for name, values := range resp.Header {
-		canonicalName := http.CanonicalHeaderKey(name)
-		if _, skip := hopByHop[canonicalName]; skip {
-			continue
-		}
-		// Cache write counters must agree with the final usage event, which
-		// arrives after the SSE headers have already been sent.
-		if canonicalName == "Msh-Usage-Cache-Write-Tokens-5m" || canonicalName == "Msh-Usage-Cache-Write-Tokens-1h" {
-			continue
-		}
-		if strings.EqualFold(name, "Content-Length") || strings.EqualFold(name, "Content-Type") ||
-			strings.EqualFold(name, "Cache-Control") || strings.EqualFold(name, "X-Accel-Buffering") ||
-			strings.EqualFold(name, "Set-Cookie") || strings.EqualFold(name, "Strict-Transport-Security") ||
-			strings.HasPrefix(strings.ToLower(name), "access-control-") {
-			continue
-		}
+	// codex
+	for _, name := range []string{"X-Reasoning-Included", "X-Codex-Turn-State"} {
+		values := resp.Header.Values(name)
 		if !service.ShouldCopyUpstreamHeader(c, name, values) {
 			continue
 		}
@@ -164,7 +132,6 @@ func StreamScannerHandler(c *gin.Context, resp *http.Response, info *relaycommon
 	// 无条件新建 StreamStatus
 	info.StreamStatus = relaycommon.NewStreamStatus()
 
-	clientContext := streamClientContext(c)
 	ctx, cancel := context.WithCancel(context.Background())
 
 	streamingTimeout := time.Duration(constant.StreamingTimeout) * time.Second
@@ -223,7 +190,7 @@ func StreamScannerHandler(c *gin.Context, resp *http.Response, info *relaycommon
 	defer cleanup()
 
 	scanner.Split(bufio.ScanLines)
-	copyUpstreamSSEHeaders(c, resp)
+	copyCodexSSEHeaders(c, resp)
 	SetEventStreamHeaders(c)
 
 	ctx = context.WithValue(ctx, "stop_chan", stopChan)
@@ -266,7 +233,7 @@ func StreamScannerHandler(c *gin.Context, resp *http.Response, info *relaycommon
 					return
 				case <-stopChan:
 					return
-				case <-clientContext.Done():
+				case <-c.Request.Context().Done():
 					// 监听客户端断开连接
 					return
 				case <-pingTimeout.C:
@@ -378,11 +345,9 @@ func StreamScannerHandler(c *gin.Context, resp *http.Response, info *relaycommon
 	case <-stopChan:
 		// EndReason already set by the goroutine that triggered stopChan
 	case <-c.Request.Context().Done():
-		if errors.Is(context.Cause(c.Request.Context()), context.DeadlineExceeded) {
-			info.StreamStatus.SetEndReason(relaycommon.StreamEndReasonTimeout, context.DeadlineExceeded)
-		} else {
-			info.StreamStatus.SetEndReason(relaycommon.StreamEndReasonClientGone, c.Request.Context().Err())
-		}
+		// 客户端断开：立即 cleanup 关闭上游 resp.Body，解除 scanner 阻塞并让上游停止生成，
+		// 避免为已放弃的请求继续消费上游 token。
+		info.StreamStatus.SetEndReason(relaycommon.StreamEndReasonClientGone, c.Request.Context().Err())
 	}
 
 	cleanup()

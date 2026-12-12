@@ -58,12 +58,6 @@ func PrepareResponsesRequest(c *gin.Context, info *relaycommon.RelayInfo, req *d
 		if apiErr := requestplugin.PassThrough(c, info, storage); apiErr != nil {
 			return nil, nil, nil, apiErr
 		}
-		if info.IsKimiPromptCacheChannel() {
-			values, err := common.ReadBodyJSONFields(storage, "prompt_cache_options")
-			if err == nil && len(values) == 1 {
-				info.ReadKimiPromptCacheOptions([]byte(values[0].Raw))
-			}
-		}
 		body := common.NewReplayableBodyReader(storage)
 		return adaptor, body, io.NopCloser(body), nil
 	}
@@ -103,7 +97,6 @@ func PrepareResponsesRequest(c *gin.Context, info *relaycommon.RelayInfo, req *d
 	}
 
 	logger.LogDebug(c, "requestBody: %s", jsonData)
-	info.ReadKimiPromptCacheBody(jsonData)
 	body, closer, err := relaycommon.NewOutboundJSONBody(jsonData)
 	if err != nil {
 		return nil, nil, nil, types.NewError(err, types.ErrorCodeConvertRequestFailed, types.ErrOptionWithSkipRetry())

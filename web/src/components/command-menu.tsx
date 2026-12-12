@@ -1,21 +1,3 @@
-import { useNavigate } from '@tanstack/react-router'
-import { ArrowRight, ChevronRight, Laptop, Moon, Sun } from 'lucide-react'
-import React from 'react'
-import { useTranslation } from 'react-i18next'
-
-import {
-  Command,
-  CommandDialog,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-  CommandSeparator,
-} from '@/components/ui/command'
-import { useSearch } from '@/context/search-provider'
-import { useTheme } from '@/context/theme-provider'
-import { useSidebarView } from '@/hooks/use-sidebar-view'
 /*
 Copyright (C) 2023-2026 QuantumNous
 
@@ -34,7 +16,24 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { useCanPreviewSiteTheme } from '@/hooks/use-site-theme-preview'
+import { useNavigate } from '@tanstack/react-router'
+import { ArrowRight, ChevronRight, Laptop, Moon, Sun } from 'lucide-react'
+import React from 'react'
+import { useTranslation } from 'react-i18next'
+
+import {
+  Command,
+  CommandDialog,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+  CommandSeparator,
+} from '@/components/ui/command'
+import { useSearch } from '@/context/search-provider'
+import { useTheme } from '@/context/theme-provider'
+import { useSidebarView } from '@/hooks/use-sidebar-view'
 
 import { ScrollArea } from './ui/scroll-area'
 
@@ -42,7 +41,6 @@ export function CommandMenu() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const { setTheme } = useTheme()
-  const canPreview = useCanPreviewSiteTheme()
   const { open, setOpen } = useSearch()
   // Offer the same pages as the sidebar, so search never lists pages the
   // user's role or the sidebar settings hide.
@@ -100,30 +98,22 @@ export function CommandMenu() {
                 })}
               </CommandGroup>
             ))}
-            {canPreview && (
-              <>
-                <CommandSeparator />
-                <CommandGroup heading='Theme'>
-                  <CommandItem
-                    onSelect={() => runCommand(() => setTheme('light'))}
-                  >
-                    <Sun /> <span>{t('Light')}</span>
-                  </CommandItem>
-                  <CommandItem
-                    onSelect={() => runCommand(() => setTheme('dark'))}
-                  >
-                    <Moon className='scale-90' />
-                    <span>{t('Dark')}</span>
-                  </CommandItem>
-                  <CommandItem
-                    onSelect={() => runCommand(() => setTheme('system'))}
-                  >
-                    <Laptop />
-                    <span>{t('System')}</span>
-                  </CommandItem>
-                </CommandGroup>
-              </>
-            )}
+            <CommandSeparator />
+            <CommandGroup heading='Theme'>
+              <CommandItem onSelect={() => runCommand(() => setTheme('light'))}>
+                <Sun /> <span>{t('Light')}</span>
+              </CommandItem>
+              <CommandItem onSelect={() => runCommand(() => setTheme('dark'))}>
+                <Moon className='scale-90' />
+                <span>{t('Dark')}</span>
+              </CommandItem>
+              <CommandItem
+                onSelect={() => runCommand(() => setTheme('system'))}
+              >
+                <Laptop />
+                <span>{t('System')}</span>
+              </CommandItem>
+            </CommandGroup>
           </ScrollArea>
         </CommandList>
       </Command>

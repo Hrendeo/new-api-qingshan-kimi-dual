@@ -121,21 +121,6 @@ func TestRelayErrorHandlerKeepsOpenAIErrorMessage(t *testing.T) {
 	require.Equal(t, message, newAPIError.Error())
 }
 
-func TestRelayErrorHandlerPreservesRejectedParameter(t *testing.T) {
-	response := &http.Response{
-		StatusCode: http.StatusBadRequest,
-		Body:       io.NopCloser(strings.NewReader(`{"error":{"message":"thinking.keep must be all","type":"invalid_request_error","param":"thinking.keep","code":"invalid_parameter"}}`)),
-	}
-	apiError := RelayErrorHandler(context.Background(), response, false)
-	require.NotNil(t, apiError)
-	require.Equal(t, http.StatusBadRequest, apiError.StatusCode)
-	upstream, ok := apiError.RelayError.(types.OpenAIError)
-	require.True(t, ok)
-	require.Equal(t, "thinking.keep must be all", upstream.Message)
-	require.Equal(t, "thinking.keep", upstream.Param)
-	require.Equal(t, "invalid_parameter", upstream.Code)
-}
-
 func TestRelayErrorHandlerKeepsInvalidJSONBodyInDebugLog(t *testing.T) {
 	withDebugEnabled(t, true)
 

@@ -46,14 +46,12 @@ export function AuthLayout({ children }: AuthLayoutProps) {
   if (
     preset === 'aurora-studio' ||
     preset === 'rose-cloud' ||
-    preset === 'aurora-white-pro' ||
     preset === 'orbit-pro'
   ) {
     return (
       <StudioAuthLayout
         preset={preset}
         systemName={systemName}
-        logo={logo}
         loading={loading}
       >
         {children}

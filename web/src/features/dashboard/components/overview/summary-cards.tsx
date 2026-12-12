@@ -36,7 +36,6 @@ import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
 
 import { StatCard } from '../ui/stat-card'
-import { StudioSummary, type StudioPreset } from './studio-summary'
 
 const SUMMARY_SPARKLINE_BUCKETS = 12
 
@@ -138,7 +137,7 @@ const HEALTH_CONFIG: Record<
   },
 }
 
-export function SummaryCards(props: { studioPreset?: StudioPreset }) {
+export function SummaryCards() {
   const { t } = useTranslation()
   const user = useAuthStore((state) => state.auth.user)
   const { status, loading } = useStatus()
@@ -252,27 +251,6 @@ export function SummaryCards(props: { studioPreset?: StudioPreset }) {
       sparklineVariant: 'line' as const,
     }
   })
-
-  if (props.studioPreset) {
-    return (
-      <StudioSummary
-        preset={props.studioPreset}
-        items={items}
-        balance={formatQuota(remainQuota)}
-        remainingShare={
-          remainQuota + usedQuota > 0
-            ? remainQuota / (remainQuota + usedQuota)
-            : null
-        }
-        recentUsage={todayUsageDisplay}
-        runway={runwayDisplay}
-        health={t(healthCfg.labelKey)}
-        data={usageTrendQuery.data?.data ?? []}
-        loading={loading || usageTrendQuery.isLoading}
-        error={usageTrendQuery.isError}
-      />
-    )
-  }
 
   return (
     <div className='bg-card overflow-hidden rounded-2xl border shadow-xs'>

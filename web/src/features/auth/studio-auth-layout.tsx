@@ -1,65 +1,21 @@
-import { Link, useLocation } from '@tanstack/react-router'
+import { Link } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
 import { Skeleton } from '@/components/ui/skeleton'
-import { useStatus } from '@/hooks/use-status'
 
 import '@/styles/studio-auth.css'
 
-export type StudioAuthPreset =
-  | 'aurora-white-pro'
-  | 'aurora-studio'
-  | 'rose-cloud'
-  | 'orbit-pro'
+export type StudioAuthPreset = 'aurora-studio' | 'rose-cloud' | 'orbit-pro'
 
 type StudioAuthLayoutProps = {
   children: React.ReactNode
   preset: StudioAuthPreset
   systemName: string
-  logo?: string
   loading: boolean
-}
-
-function AuroraAccountSwitch() {
-  const { t } = useTranslation()
-  const { status } = useStatus()
-  const path = useLocation({ select: (location) => location.pathname })
-  if (
-    !['/sign-in', '/sign-up'].includes(path) ||
-    !status ||
-    status.self_use_mode_enabled ||
-    status.register_enabled === false
-  ) {
-    return null
-  }
-  const transition = !window.matchMedia?.('(prefers-reduced-motion: reduce)')
-    .matches
-  return (
-    <nav
-      className='ap-auth-switch'
-      aria-label={t('Account')}
-      data-register={path === '/sign-up'}
-    >
-      <span aria-hidden='true' />
-      <Link to='/sign-in' viewTransition={transition}>
-        {t('Sign in')}
-      </Link>
-      <Link to='/sign-up' viewTransition={transition}>
-        {t('Create an account')}
-      </Link>
-    </nav>
-  )
 }
 
 export function StudioAuthLayout(props: StudioAuthLayoutProps) {
   const { t } = useTranslation()
-  const configuredLogo = props.logo?.trim()
-  const logo =
-    !configuredLogo ||
-    configuredLogo ===
-      'https://cdn.pixinvent.com/pi-assets/vuexy/admin-template/logo/logo.svg'
-      ? '/brand/login-mark.svg'
-      : configuredLogo
   const isRose = props.preset === 'rose-cloud'
   const isOrbit = props.preset === 'orbit-pro'
   let title = 'A little clarity. A fresh beginning.'
@@ -81,7 +37,7 @@ export function StudioAuthLayout(props: StudioAuthLayoutProps) {
           className='studio-auth-brand'
           aria-label={props.loading ? t('Home') : props.systemName}
         >
-          <img src={logo} alt='' width={48} height={48} />
+          <img src='/brand/login-mark.svg' alt='' width={48} height={48} />
           {props.loading ? (
             <Skeleton className='h-6 w-28' />
           ) : (
@@ -159,11 +115,15 @@ export function StudioAuthLayout(props: StudioAuthLayoutProps) {
           <div className='studio-auth-form-card'>
             <div className='studio-auth-welcome'>
               <div className='studio-auth-form-logo' aria-hidden='true'>
-                <img src={logo} alt='' width={56} height={56} />
+                <img
+                  src='/brand/login-mark.svg'
+                  alt=''
+                  width={56}
+                  height={56}
+                />
               </div>
               <span>{t('Welcome to your space')}</span>
             </div>
-            {props.preset === 'aurora-white-pro' && <AuroraAccountSwitch />}
             <div className='studio-auth-form-content'>{props.children}</div>
           </div>
           <p className='studio-auth-form-caption'>

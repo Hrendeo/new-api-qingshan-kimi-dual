@@ -25,14 +25,18 @@ import {
   useState,
 } from 'react'
 
-import { useSiteThemePreview } from '@/hooks/use-site-theme-preview'
-import { THEME_STORAGE_KEYS, writeThemePreference } from '@/lib/theme-storage'
+import {
+  readThemePreference,
+  THEME_STORAGE_KEYS,
+  writeThemePreference,
+} from '@/lib/theme-storage'
 import { useSystemConfigStore } from '@/stores/system-config-store'
 
 type Theme = 'dark' | 'light' | 'system'
 type ResolvedTheme = Exclude<Theme, 'system'>
 
 const DEFAULT_THEME = 'light'
+const THEMES = new Set<Theme>(['dark', 'light', 'system'])
 
 type ThemeProviderProps = {
   children: React.ReactNode
@@ -78,7 +82,9 @@ export function ThemeProvider({
   const siteDefaultTheme = useSystemConfigStore(
     (state) => state.config.siteTheme?.mode ?? defaultTheme
   )
-  const [preference, setTheme, resetPreview] = useSiteThemePreview<Theme>()
+  const [preference, setPreference] = useState<Theme | ''>(() =>
+    readThemePreference<Theme | ''>(storageKey, THEMES, '')
+  )
   const theme = preference || siteDefaultTheme
   const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>(() =>
     resolveTheme(theme)
@@ -102,10 +108,18 @@ export function ThemeProvider({
     return () => mediaQuery.removeEventListener('change', applyTheme)
   }, [theme])
 
+  const setTheme = useCallback(
+    (theme: Theme) => {
+      writeThemePreference(storageKey, theme)
+      setPreference(theme)
+    },
+    [storageKey]
+  )
+
   const resetTheme = useCallback(() => {
     writeThemePreference(storageKey, null)
-    resetPreview()
-  }, [storageKey, resetPreview])
+    setPreference('')
+  }, [storageKey])
 
   const contextValue = useMemo(
     () => ({

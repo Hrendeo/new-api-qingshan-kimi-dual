@@ -78,9 +78,6 @@ func (a *Adaptor) ConvertClaudeRequest(c *gin.Context, info *relaycommon.RelayIn
 	if !ok {
 		return nil, fmt.Errorf("expected OpenAI chat completions request, got %T", result.Value)
 	}
-	if info.IsKimiPromptCacheChannel() && request.RequestsOneHourPromptCache() {
-		aiRequest.PromptCacheOptions = []byte(`{"mode":"implicit","ttl":"1h"}`)
-	}
 	//if common.DebugEnabled {
 	//	println(fmt.Sprintf("convert claude to openai request result: %s", common.GetJsonString(aiRequest)))
 	//	// Save request body to file for debugging
@@ -441,9 +438,6 @@ func (a *Adaptor) ConvertOpenAIRequest(c *gin.Context, info *relaycommon.RelayIn
 	}
 	if capabilities.UseDeveloperRole && len(request.Messages) > 0 && request.Messages[0].Role == "system" {
 		request.Messages[0].Role = "developer"
-	}
-	if err := NormalizeKimiRequest(info, request); err != nil {
-		return nil, err
 	}
 
 	return request, nil

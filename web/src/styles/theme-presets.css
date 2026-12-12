@@ -429,7 +429,7 @@ For commercial licensing, please contact support@quantumnous.com
  *   - `simple-large`: keeps intentionally neutral, high-contrast surfaces. */
 [data-theme-preset]:not([data-theme-preset='default']):not(
   [data-theme-preset='anthropic']
-):not([data-theme-preset='simple-large'], [data-theme-preset='aurora-white-pro']) {
+):not([data-theme-preset='simple-large']) {
   --card: color-mix(in oklch, var(--primary) 3%, var(--background));
   --popover: color-mix(in oklch, var(--primary) 5%, var(--background));
   --muted: color-mix(in oklch, var(--primary) 7%, var(--background));
@@ -454,7 +454,7 @@ For commercial licensing, please contact support@quantumnous.com
 .dark
   [data-theme-preset]:not([data-theme-preset='default']):not(
     [data-theme-preset='anthropic']
-  ):not([data-theme-preset='simple-large'], [data-theme-preset='aurora-white-pro']) {
+  ):not([data-theme-preset='simple-large']) {
   --card: color-mix(in oklch, var(--primary) 8%, var(--background));
   --popover: color-mix(in oklch, var(--primary) 12%, var(--background));
   --muted: color-mix(in oklch, var(--primary) 12%, var(--background));
@@ -678,75 +678,6 @@ For commercial licensing, please contact support@quantumnous.com
 [data-theme-font='serif'] .text-4xl,
 [data-theme-font='serif'] .text-5xl {
   letter-spacing: -0.02em;
-}
-
-/* Aurora White Pro */
-[data-theme-preset='aurora-white-pro'] {
-  --background: #fbfaff;
-  --foreground: #1e1e32;
-  --card: #ffffff;
-  --card-foreground: var(--foreground);
-  --popover: #ffffff;
-  --popover-foreground: var(--foreground);
-  --primary: #6658d8;
-  --primary-foreground: #ffffff;
-  --secondary: #efecff;
-  --secondary-foreground: #4e408d;
-  --muted: #f2f0f9;
-  --muted-foreground: #625e76;
-  --accent: #eeebff;
-  --accent-foreground: #5347bf;
-  --border: #e3dfef;
-  --input: #d7d1e7;
-  --ring: #7367f0;
-  --chart-1: #685bd9;
-  --chart-2: #267d82;
-  --chart-3: #b15a83;
-  --chart-4: #9d681d;
-  --chart-5: #4471a2;
-  --sidebar: #f7f6fd;
-  --sidebar-foreground: #35314d;
-  --sidebar-primary: var(--primary);
-  --sidebar-primary-foreground: var(--primary-foreground);
-  --sidebar-accent: #eae6fb;
-  --sidebar-accent-foreground: var(--accent-foreground);
-  --sidebar-border: var(--border);
-  --sidebar-ring: var(--ring);
-  --studio-soft: #eeebff;
-  --studio-secondary-soft: #e7f4f4;
-  --studio-third-soft: #f9eaf2;
-  --studio-shadow: 0 8px 26px #30285309;
-  --radius: 0.875rem;
-}
-
-.dark [data-theme-preset='aurora-white-pro'] {
-  --background: #191825;
-  --foreground: #f1eff9;
-  --card: #222032;
-  --popover: #282539;
-  --primary: #b9b0ff;
-  --primary-foreground: #24203d;
-  --secondary: #35304a;
-  --secondary-foreground: #e6e0ff;
-  --muted: #302d40;
-  --muted-foreground: #bbb5ce;
-  --accent: #383149;
-  --accent-foreground: #d3caff;
-  --border: #403a52;
-  --input: #504b63;
-  --ring: #ada2fc;
-  --chart-1: #b5aafa;
-  --chart-2: #72c4c9;
-  --chart-3: #e996bb;
-  --chart-4: #e4b770;
-  --chart-5: #8cb4e6;
-  --sidebar: #201e2c;
-  --sidebar-foreground: #e9e6f4;
-  --sidebar-accent: #38324d;
-  --studio-soft: #383249;
-  --studio-secondary-soft: #233b40;
-  --studio-third-soft: #462d3b;
-  --studio-shadow: 0 8px 26px #0b09121a;
 }
 
 /* ── Border radius ────────────────────────────────────────────────────── */

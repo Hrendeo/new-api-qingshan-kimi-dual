@@ -25,11 +25,9 @@ import { HugeiconsIcon } from '@hugeicons/react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { Dialog } from '@/components/dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
-import { useStatus } from '@/hooks/use-status'
 import { ROLE } from '@/lib/roles'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
@@ -48,46 +46,7 @@ export function SystemUpdateAction(props: SystemUpdateActionProps) {
     (state) => (state.auth.user?.role ?? 0) >= ROLE.ADMIN
   )
   if (!isAdmin) return null
-  if (props.presentation === 'version') {
-    return <CurrentVersionAction />
-  }
   return <AdminSystemUpdateAction {...props} />
-}
-
-function CurrentVersionAction() {
-  const { t } = useTranslation()
-  const { status } = useStatus()
-  const [open, setOpen] = useState(false)
-  const version = status?.version?.trim() || t('Unknown version')
-
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={setOpen}
-      title={t('Current version')}
-      trigger={
-        <Button
-          type='button'
-          variant='ghost'
-          aria-label={t('Current version')}
-          title={t('Current version')}
-          className='text-muted-foreground size-8 px-0 @min-[22rem]/system-brand:h-7 @min-[22rem]/system-brand:w-auto @min-[22rem]/system-brand:gap-1.5 @min-[22rem]/system-brand:px-1.5'
-        >
-          <HugeiconsIcon
-            icon={InformationCircleIcon}
-            className='@min-[22rem]/system-brand:hidden'
-            aria-hidden='true'
-          />
-          <span className='hidden max-w-32 truncate font-mono text-xs @min-[22rem]/system-brand:inline'>
-            {version}
-          </span>
-        </Button>
-      }
-      contentClassName='sm:max-w-md'
-    >
-      <p className='text-center text-base font-semibold break-all'>{version}</p>
-    </Dialog>
-  )
 }
 
 function AdminSystemUpdateAction(props: SystemUpdateActionProps) {

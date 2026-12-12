@@ -201,22 +201,6 @@ func UpdateOption(c *gin.Context) {
 	default:
 		option.Value = fmt.Sprintf("%v", option.Value)
 	}
-	if option.Key == "SiteContactConfig" {
-		normalized, validationErr := normalizeSiteContactConfig(option.Value.(string))
-		if validationErr != nil {
-			common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Invalid site contact configuration"))
-			return
-		}
-		option.Value = normalized
-	}
-	if option.Key == "SiteThemeConfig" {
-		normalized, validationErr := publishSiteThemeConfig(option.Value.(string))
-		if validationErr != nil {
-			common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Invalid site theme configuration"))
-			return
-		}
-		option.Value = normalized
-	}
 	switch option.Key {
 	case "QuotaForInviter", "QuotaForInvitee":
 		if isPositiveOptionValue(option.Value.(string)) && !operation_setting.IsPaymentComplianceConfirmed() {

@@ -150,7 +150,7 @@ describe('administrator update entry', () => {
     const user = userEvent.setup()
     render(
       <>
-        <SystemUpdateAction />
+        <SystemUpdateAction presentation='version' />
         <UpdateCheckerSection
           currentVersion='v1.0.0-rc.35'
           startTime={1_700_000_000}
@@ -163,6 +163,11 @@ describe('administrator update entry', () => {
     })
     expect(buttons).toHaveLength(2)
     expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(within(buttons[0]).getByText('v1.0.0-rc.35')).toHaveClass('truncate')
+    expect(within(buttons[0]).getByText('Update available')).toHaveClass(
+      'hidden',
+      '@min-[22rem]/system-brand:inline-flex'
+    )
     expect(within(buttons[1]).getByText('Update available')).not.toHaveClass(
       'hidden'
     )
@@ -237,6 +242,97 @@ describe('administrator update entry', () => {
     ).toHaveLength(2)
   })
 
+  test.each(['', 'v0.0.0'])(
+    'shows an unknown current version for %s and allows ignoring the fetched release',
+    async (version) => {
+      const user = userEvent.setup()
+      client.setQueryData(STATUS_QUERY_KEY, { version })
+      render(<SystemUpdateAction presentation='version' />, {
+        wrapper: Wrapper,
+      })
+      const trigger = screen.getByRole('button', {
+        name: 'System updates, current version: Unknown version',
+      })
+      await user.click(trigger)
+      const dialog = screen.getByRole('dialog')
+      expect(within(dialog).getByText('Unknown version')).toBeInTheDocument()
+      expect(
+        await within(dialog).findByRole('link', { name: 'Go to GitHub' })
+      ).toBeInTheDocument()
+      expect(
+        within(dialog).queryByText('Unable to compare versions')
+      ).not.toBeInTheDocument()
+      expect(
+        within(dialog).queryByText('No newer version available.')
+      ).not.toBeInTheDocument()
+      await user.click(
+        within(dialog).getByRole('button', { name: 'Ignore this version' })
+      )
+      expect(
+        within(dialog).getByText('This version is ignored')
+      ).toBeInTheDocument()
+      expect(trigger).not.toHaveAttribute(
+        'title',
+        expect.stringContaining('New version available')
+      )
+    }
+  )
+
+  test('ignores and restores reminders in every entry while keeping release details open', async () => {
+    const user = userEvent.setup()
+    render(
+      <>
+        <SystemUpdateAction presentation='version' />
+        <SystemUpdateAction compact={false} />
+      </>,
+      { wrapper: Wrapper }
+    )
+    const triggers = await screen.findAllByRole('button', {
+      name: /New version available: v1\.0\.0-rc\.36/,
+    })
+    await user.click(triggers[0])
+    const dialog = screen.getByRole('dialog')
+    within(dialog).getByRole('button', { name: 'Ignore this version' }).focus()
+    await user.keyboard('{Enter}')
+    expect(dialog).toBeInTheDocument()
+    expect(
+      within(dialog).getByText('This version is ignored')
+    ).toBeInTheDocument()
+    for (const trigger of triggers) {
+      expect(
+        within(trigger).queryByText('Update available')
+      ).not.toBeInTheDocument()
+      expect(
+        within(trigger).getByRole('status', { hidden: true })
+      ).toBeEmptyDOMElement()
+      expect(trigger).not.toHaveAttribute(
+        'title',
+        expect.stringContaining('New version available')
+      )
+    }
+    expect(
+      within(dialog).getByRole('link', { name: 'Go to GitHub' })
+    ).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    )
+    expect(triggers[0]).toHaveFocus()
+    await user.keyboard('{Enter}')
+    await user.click(
+      screen.getByRole('button', { name: 'Restore notifications' })
+    )
+    expect(
+      screen.queryByText('This version is ignored')
+    ).not.toBeInTheDocument()
+    for (const trigger of triggers) {
+      expect(within(trigger).getByText('Update available')).toBeInTheDocument()
+      expect(
+        within(trigger).getByRole('status', { hidden: true })
+      ).toHaveTextContent('New version available: v1.0.0-rc.36')
+    }
+  })
+
   test('keeps the previous release on automatic failure and reports a failed manual check once', async () => {
     const user = userEvent.setup()
     const oldCheck = Date.now() - SYSTEM_UPDATE_INTERVAL - 1
@@ -274,53 +370,81 @@ describe('administrator update entry', () => {
 })
 
 describe('version label presentation', () => {
-  test('opens the site version on click and closes with Escape without requesting upstream releases', async () => {
-    const user = userEvent.setup()
-    const version = 'v1.0.0-rc.51-喵喵柚子企业版'
-    client.setQueryData(STATUS_QUERY_KEY, { version })
-    render(<SystemUpdateAction presentation='version' />, { wrapper: Wrapper })
-    const trigger = screen.getByRole('button', { name: 'Current version' })
-    expect(within(trigger).getByText(version)).toBeInTheDocument()
-    expect(trigger).toHaveAttribute('aria-haspopup', 'dialog')
-    await user.click(trigger)
-    const dialog = await screen.findByRole('dialog', {
-      name: 'Current version',
-    })
-    expect(within(dialog).getByText(version)).toBeInTheDocument()
-    expect(within(dialog).queryByText('Latest version')).not.toBeInTheDocument()
-    expect(
-      within(dialog).queryByRole('link', { name: 'Go to GitHub' })
-    ).not.toBeInTheDocument()
-    expect(
-      within(dialog).queryByRole('button', { name: 'Check again' })
-    ).not.toBeInTheDocument()
-    await user.keyboard('{Escape}')
-    await waitFor(() =>
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  test('keeps the current version visible while checking and after finding no newer version', async () => {
+    let finishRequest: ((response: Response) => void) | undefined
+    fetchMock.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishRequest = resolve
+        })
     )
-    expect(trigger).toHaveFocus()
-    expect(fetchMock).not.toHaveBeenCalled()
+    client.setQueryData(STATUS_QUERY_KEY, { version: release.tag_name })
+    render(<SystemUpdateAction presentation='version' />, { wrapper: Wrapper })
+    const trigger = screen.getByRole('button', {
+      name: 'System updates, current version: v1.0.0-rc.36',
+    })
+    expect(trigger).toHaveAttribute('aria-busy', 'true')
+    expect(within(trigger).getByText(release.tag_name)).toBeInTheDocument()
+    expect(
+      within(trigger).queryByText('Check for updates')
+    ).not.toBeInTheDocument()
+    await act(async () => {
+      finishRequest?.(new Response(JSON.stringify([release])))
+    })
+    await waitFor(() => expect(trigger).toHaveAttribute('aria-busy', 'false'))
+    expect(within(trigger).getByText(release.tag_name)).toBeInTheDocument()
+    expect(
+      within(trigger).queryByText('Update available')
+    ).not.toBeInTheDocument()
   })
 
-  test.each([undefined, '   '])(
-    'opens the unknown-version fallback by keyboard when the server version is %s',
-    async (version) => {
-      const user = userEvent.setup()
-      client.setQueryData(STATUS_QUERY_KEY, { version })
-      render(<SystemUpdateAction presentation='version' />, {
-        wrapper: Wrapper,
-      })
-      const trigger = screen.getByRole('button', { name: 'Current version' })
-      expect(within(trigger).getByText('Unknown version')).toBeInTheDocument()
-      trigger.focus()
-      await user.keyboard('{Enter}')
-      const dialog = await screen.findByRole('dialog', {
-        name: 'Current version',
-      })
-      expect(within(dialog).getByText('Unknown version')).toBeInTheDocument()
-      expect(fetchMock).not.toHaveBeenCalled()
-    }
-  )
+  test('shows an unknown-version label when the server has not supplied a version', async () => {
+    client.setQueryData(STATUS_QUERY_KEY, { version: '' })
+    render(<SystemUpdateAction presentation='version' />, { wrapper: Wrapper })
+    const trigger = screen.getByRole('button', {
+      name: 'System updates, current version: Unknown version',
+    })
+    expect(within(trigger).getByText('Unknown version')).toBeInTheDocument()
+    await waitFor(() => expect(trigger).toHaveAttribute('aria-busy', 'false'))
+    expect(
+      within(trigger).queryByText('Update available')
+    ).not.toBeInTheDocument()
+  })
+
+  test('retains the version after a failed check and exposes the error in its tooltip and details', async () => {
+    const user = userEvent.setup()
+    fetchMock.mockResolvedValue(new Response('', { status: 429 }))
+    render(<SystemUpdateAction presentation='version' />, { wrapper: Wrapper })
+    const trigger = await screen.findByRole('button', {
+      name: /System updates, current version: v1\.0\.0-rc\.35.*Failed to check for updates/s,
+    })
+    expect(within(trigger).getByText('v1.0.0-rc.35')).toBeInTheDocument()
+    expect(trigger).toHaveAttribute(
+      'title',
+      expect.stringContaining('Failed to check for updates')
+    )
+    await user.click(trigger)
+    expect(
+      screen.getByText('GitHub rate limit reached. Try again later.')
+    ).toBeInTheDocument()
+  })
+
+  test('keeps a long version accessible in the tooltip while constraining its visible label', async () => {
+    const version = 'v1.0.0+long-build-metadata-for-a-custom-deployment'
+    client.setQueryData(STATUS_QUERY_KEY, { version })
+    render(<SystemUpdateAction presentation='version' />, { wrapper: Wrapper })
+    const trigger = screen.getByRole('button', {
+      name: `System updates, current version: ${version}`,
+    })
+    expect(trigger).toHaveAttribute('title', expect.stringContaining(version))
+    expect(within(trigger).getByText(version)).toHaveClass(
+      'truncate',
+      'max-w-32',
+      'hidden',
+      '@min-[22rem]/system-brand:inline'
+    )
+    await waitFor(() => expect(trigger).toHaveAttribute('aria-busy', 'false'))
+  })
 })
 
 describe('version notification preferences', () => {

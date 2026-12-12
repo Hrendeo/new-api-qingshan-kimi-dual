@@ -7,7 +7,7 @@
   --brand-wash: #e8efeb;
   color: var(--brand-ink);
   background: var(--brand-paper);
-  font-family: var(--font-body);
+  font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
 }
 .brand-home-rose {
   --brand-paper: #fffaf9;
@@ -32,7 +32,7 @@
   --brand-line: rgb(48 40 30 / 18%);
   --brand-accent: #8a6936;
   --brand-wash: #e9dfcc;
-  font-family: var(--font-body);
+  font-family: 'Songti SC', 'Noto Serif CJK SC', 'STSong', serif;
 }
 .dark .brand-home {
   --brand-paper: #171514;
@@ -194,9 +194,6 @@
     transform 0.2s ease,
     filter 0.2s ease;
 }
-.dark .brand-action-primary {
-  color: var(--brand-paper);
-}
 .brand-action-primary:hover {
   transform: translateY(-2px);
   filter: brightness(1.08);
@@ -286,7 +283,7 @@
   position: absolute;
   bottom: 9%;
   color: var(--brand-muted);
-  font: 10px/1 var(--font-body);
+  font: 10px/1 sans-serif;
   letter-spacing: 0.22em;
 }
 .brand-art-jade {
@@ -312,7 +309,7 @@
   top: 8%;
   left: 8%;
   color: var(--brand-accent);
-  font: 11px/1 var(--font-body);
+  font: 11px/1 monospace;
   letter-spacing: 0.12em;
 }
 .jade-orbit {
@@ -402,12 +399,10 @@
 .atelier-paper span,
 .atelier-paper small {
   color: var(--brand-muted);
-  font: 9px/1.5 var(--font-body);
+  font: 9px/1.5 sans-serif;
   letter-spacing: 0.17em;
 }
 .atelier-paper b {
-  white-space: pre-line;
-  overflow-wrap: anywhere;
   color: var(--brand-ink);
   font-size: clamp(38px, 5vw, 67px);
   font-weight: 500;
@@ -429,7 +424,9 @@
   border: 1px solid var(--brand-accent);
   border-radius: 50%;
   color: var(--brand-accent);
-  font: 21px/1 var(--font-body);
+  font:
+    21px/1 Georgia,
+    serif;
 }
 .brand-scroll {
   position: absolute;
@@ -452,7 +449,7 @@
   right: 3.2vw;
   bottom: 42px;
   color: var(--brand-muted);
-  font: 10px/1 var(--font-body);
+  font: 10px/1 monospace;
   writing-mode: vertical-rl;
 }
 .brand-overview {
@@ -493,7 +490,7 @@
 }
 .brand-principle span {
   color: var(--brand-accent);
-  font: 11px/1 var(--font-body);
+  font: 11px/1 monospace;
 }
 .brand-principle strong {
   font-size: 14px;
@@ -526,9 +523,7 @@
   color: var(--brand-accent);
 }
 .brand-auth-layout {
-  font-family: var(--font-body);
-  overflow-x: clip;
-  overflow-y: auto;
+  overflow: hidden;
   color: var(--brand-ink);
   background: var(--brand-paper);
 }
@@ -558,14 +553,17 @@
 }
 .brand-auth-aside > span {
   color: var(--brand-accent);
-  font: 11px/1.5 var(--font-body);
+  font: 11px/1.5 sans-serif;
   letter-spacing: 0.16em;
 }
 .brand-auth-aside h2 {
   margin: 22px 0 16px;
   white-space: pre-line;
   color: var(--brand-ink);
-  font: 500 clamp(38px, 4vw, 58px)/1.35 var(--font-body);
+  font:
+    500 clamp(38px, 4vw, 58px)/1.35 'Noto Serif CJK SC',
+    'Songti SC',
+    serif;
 }
 .brand-auth-aside p {
   max-width: 390px;
@@ -602,7 +600,7 @@
   background: var(--brand-paper);
   box-shadow: 0 28px 80px rgb(29 35 32 / 9%);
 }
-.brand-auth-layout > .container h2 {
+.brand-auth-layout h2 {
   font-family: inherit;
   font-size: 31px !important;
   font-weight: 550 !important;
@@ -619,9 +617,6 @@
   background: var(--brand-accent);
   color: #fff;
 }
-.dark .brand-auth-layout button[type='submit'] {
-  color: var(--brand-paper);
-}
 .brand-auth-layout button[type='submit']:hover {
   filter: brightness(1.08);
 }
@@ -635,30 +630,80 @@
   outline: 2px solid var(--brand-accent);
   outline-offset: 4px;
 }
-.brand-auth-layout[data-theme-preset='porcelain-rose'] > .container > div {
+body[data-theme-preset='porcelain-rose'] .brand-auth-layout > .container > div {
   border-radius: 20px;
 }
-.brand-auth-layout[data-theme-preset='porcelain-rose'] input,
-.brand-auth-layout[data-theme-preset='porcelain-rose'] button[type='submit'] {
+body[data-theme-preset='porcelain-rose'] .brand-auth-layout input,
+body[data-theme-preset='porcelain-rose']
+  .brand-auth-layout
+  button[type='submit'] {
   border-radius: 8px;
 }
-.brand-auth-layout[data-theme-preset='nocturne-jade'] > .container > div {
+body[data-theme-preset='nocturne-jade'] .brand-auth-layout > .container > div {
   box-shadow:
     12px 12px 0 -1px var(--brand-wash),
     12px 12px 0 0 var(--brand-line);
 }
-.brand-auth-layout[data-theme-preset='nocturne-jade'] .brand-auth-aside h2 {
+body[data-theme-preset='nocturne-jade'] .brand-auth-aside h2 {
   font-family: inherit;
 }
-.brand-auth-layout[data-theme-preset='atelier-ink'] > .container > div {
+body[data-theme-preset='atelier-ink'] .brand-auth-layout > .container > div {
   border-top: 3px solid var(--brand-accent);
   box-shadow: none;
 }
-.brand-auth-layout[data-theme-preset='atelier-ink'] {
-  font-family: var(--font-body);
+body[data-theme-preset='atelier-ink'] .brand-auth-layout {
+  font-family: 'Songti SC', 'Noto Serif CJK SC', 'STSong', serif;
 }
 .brand-auth-layout .text-muted-foreground {
   color: var(--brand-muted);
+}
+body[data-theme-preset='porcelain-rose'] {
+  --brand-paper: #fffaf9;
+  --brand-ink: #382c30;
+  --brand-muted: #87777d;
+  --brand-line: rgb(81 46 59 / 13%);
+  --brand-accent: #a95870;
+  --brand-wash: #f4e5e8;
+}
+body[data-theme-preset='nocturne-jade'] {
+  --brand-paper: #f5f9f7;
+  --brand-ink: #192e2a;
+  --brand-muted: #637a73;
+  --brand-line: rgb(25 54 47 / 15%);
+  --brand-accent: #176d5d;
+  --brand-wash: #dcebe5;
+}
+body[data-theme-preset='atelier-ink'] {
+  --brand-paper: #f5f0e7;
+  --brand-ink: #28241e;
+  --brand-muted: #70685a;
+  --brand-line: rgb(48 40 30 / 18%);
+  --brand-accent: #8a6936;
+  --brand-wash: #e9dfcc;
+}
+.dark body[data-theme-preset='porcelain-rose'] {
+  --brand-paper: #171514;
+  --brand-ink: #f4eeeb;
+  --brand-muted: #b4aaa5;
+  --brand-line: rgb(245 238 235 / 17%);
+  --brand-accent: #e1a2b4;
+  --brand-wash: #302326;
+}
+.dark body[data-theme-preset='nocturne-jade'] {
+  --brand-paper: #101b18;
+  --brand-ink: #e7f1ed;
+  --brand-muted: #a4b9b0;
+  --brand-line: rgb(231 241 237 / 17%);
+  --brand-accent: #82c6b1;
+  --brand-wash: #1e332c;
+}
+.dark body[data-theme-preset='atelier-ink'] {
+  --brand-paper: #1b1915;
+  --brand-ink: #f0e8d8;
+  --brand-muted: #b8ac96;
+  --brand-line: rgb(240 232 216 / 19%);
+  --brand-accent: #d5b576;
+  --brand-wash: #30291e;
 }
 .brand-auth-layout[data-theme-preset='porcelain-rose'] {
   --brand-paper: #fffaf9;
@@ -683,30 +728,6 @@
   --brand-line: rgb(48 40 30 / 18%);
   --brand-accent: #8a6936;
   --brand-wash: #e9dfcc;
-}
-.dark .brand-auth-layout[data-theme-preset='porcelain-rose'] {
-  --brand-paper: #171514;
-  --brand-ink: #f4eeeb;
-  --brand-muted: #b4aaa5;
-  --brand-line: rgb(245 238 235 / 17%);
-  --brand-accent: #e1a2b4;
-  --brand-wash: #302326;
-}
-.dark .brand-auth-layout[data-theme-preset='nocturne-jade'] {
-  --brand-paper: #101b18;
-  --brand-ink: #e7f1ed;
-  --brand-muted: #a4b9b0;
-  --brand-line: rgb(231 241 237 / 17%);
-  --brand-accent: #82c6b1;
-  --brand-wash: #1e332c;
-}
-.dark .brand-auth-layout[data-theme-preset='atelier-ink'] {
-  --brand-paper: #1b1915;
-  --brand-ink: #f0e8d8;
-  --brand-muted: #b8ac96;
-  --brand-line: rgb(240 232 216 / 19%);
-  --brand-accent: #d5b576;
-  --brand-wash: #30291e;
 }
 @media (max-width: 800px) {
   .brand-hero {

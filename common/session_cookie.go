@@ -3,7 +3,6 @@ package common
 import (
 	"fmt"
 	"net"
-	"net/http"
 	"net/url"
 	"os"
 	"strings"
@@ -42,42 +41,14 @@ func NormalizeOrigin(raw string) (string, error) {
 	return parsedURL.Scheme + "://" + net.JoinHostPort(hostname, port), nil
 }
 
-// SessionCookieInsecureOrigins is an explicit HTTP-only exception list.
-// It does not disable the Origin guard or trust client-supplied proxy headers.
-var SessionCookieInsecureOrigins []string
-
-func SessionCookieSecureForRequest(request *http.Request) bool {
-	if !SessionCookieSecure {
-		return false
-	}
-	if request == nil || request.TLS != nil {
-		return true
-	}
-	origin, err := NormalizeOrigin("http://" + request.Host)
-	if err != nil {
-		return true
-	}
-	for _, allowedOrigin := range SessionCookieInsecureOrigins {
-		if origin == allowedOrigin {
-			return false
-		}
-	}
-	return true
-}
-
 func InitSessionCookieSettings() error {
 	secureRaw := strings.TrimSpace(os.Getenv("SESSION_COOKIE_SECURE"))
 	trustedURLsRaw := strings.TrimSpace(os.Getenv("SESSION_COOKIE_TRUSTED_URL"))
-	insecureOriginsRaw := strings.TrimSpace(os.Getenv("SESSION_COOKIE_INSECURE_ORIGINS"))
 
 	SessionCookieSecure = false
 	SessionCookieTrustedURLs = nil
-	SessionCookieInsecureOrigins = nil
 
 	if secureRaw == "" || strings.EqualFold(secureRaw, "false") {
-		if insecureOriginsRaw != "" {
-			return fmt.Errorf("SESSION_COOKIE_INSECURE_ORIGINS requires SESSION_COOKIE_SECURE=true")
-		}
 		if trustedURLsRaw != "" {
 			return fmt.Errorf("SESSION_COOKIE_TRUSTED_URL requires SESSION_COOKIE_SECURE=true")
 		}
@@ -106,16 +77,6 @@ func InitSessionCookieSettings() error {
 			return fmt.Errorf("SESSION_COOKIE_TRUSTED_URL must contain only https URLs with hosts")
 		}
 		SessionCookieTrustedURLs = append(SessionCookieTrustedURLs, normalizedOrigin)
-	}
-
-	if insecureOriginsRaw != "" {
-		for rawOrigin := range strings.SplitSeq(insecureOriginsRaw, ",") {
-			origin, err := NormalizeOrigin(rawOrigin)
-			if err != nil || !strings.HasPrefix(origin, "http://") {
-				return fmt.Errorf("SESSION_COOKIE_INSECURE_ORIGINS must contain only exact http origins")
-			}
-			SessionCookieInsecureOrigins = append(SessionCookieInsecureOrigins, origin)
-		}
 	}
 
 	SessionCookieSecure = true

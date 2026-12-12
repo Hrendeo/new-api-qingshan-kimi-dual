@@ -42,17 +42,13 @@ func MergeUsageNonZero(current *Usage, incoming *Usage) *Usage {
 		current.ClaudeCacheCreation1hTokens = incoming.ClaudeCacheCreation1hTokens
 	}
 
-	if incoming.CacheCreation != nil {
-		creation := *incoming.CacheCreation
-		current.CacheCreation = &creation
-	}
 	mergeInputTokenDetails(&current.PromptTokensDetails, incoming.PromptTokensDetails)
 	if incoming.InputTokensDetails != nil {
 		details := *incoming.InputTokensDetails
 		if details.CachedTokens > 0 ||
 			details.CachedCreationTokens > 0 ||
 			details.CacheWriteTokens > 0 ||
-			details.CacheCreationInputTokens > 0 || details.CacheCreation != nil || details.Ephemeral1hInputTokens > 0 ||
+			details.CacheCreationInputTokens > 0 ||
 			details.TextTokens > 0 ||
 			details.AudioTokens > 0 ||
 			details.ImageTokens > 0 || details.CachedTokensDetails != nil ||
@@ -325,13 +321,6 @@ func mergeInputTokenDetails(current *InputTokenDetails, incoming InputTokenDetai
 	if incoming.CacheWriteTokens > 0 {
 		current.CacheWriteTokens = incoming.CacheWriteTokens
 	}
-	if incoming.CacheCreation != nil {
-		creation := *incoming.CacheCreation
-		current.CacheCreation = &creation
-	}
-	if incoming.Ephemeral1hInputTokens > 0 {
-		current.Ephemeral1hInputTokens = incoming.Ephemeral1hInputTokens
-	}
 	if incoming.CacheCreationInputTokens > 0 {
 		current.CacheCreationInputTokens = incoming.CacheCreationInputTokens
 	}
@@ -347,12 +336,6 @@ func mergeInputTokenDetails(current *InputTokenDetails, incoming InputTokenDetai
 		}
 		if incoming.CacheWriteTokensDetails.TTL12hTokens > 0 {
 			merged.TTL12hTokens = incoming.CacheWriteTokensDetails.TTL12hTokens
-		}
-		if incoming.CacheWriteTokensDetails.TTL5mTokens > 0 {
-			merged.TTL5mTokens = incoming.CacheWriteTokensDetails.TTL5mTokens
-		}
-		if incoming.CacheWriteTokensDetails.TTL1hTokens > 0 {
-			merged.TTL1hTokens = incoming.CacheWriteTokensDetails.TTL1hTokens
 		}
 		current.CacheWriteTokensDetails = &merged
 	}

@@ -140,12 +140,9 @@ func (writer *streamKeepAliveWriter) keepAlive(ctx context.Context, interval tim
 	}()
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
-	clientDone := streamClientContext(writer.pingContext).Done()
 	for {
 		select {
 		case <-ctx.Done():
-			return
-		case <-clientDone:
 			return
 		case <-ticker.C:
 			if ctx.Err() != nil || writer.ping() != nil {

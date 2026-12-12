@@ -1,15 +1,3 @@
-import { Check, Moon, Sun } from 'lucide-react'
-import { useEffect } from 'react'
-import { useTranslation } from 'react-i18next'
-
-import { Button } from '@/components/ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
-import { useTheme } from '@/context/theme-provider'
 /*
 Copyright (C) 2023-2026 QuantumNous
 
@@ -28,11 +16,21 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { useCanPreviewSiteTheme } from '@/hooks/use-site-theme-preview'
+import { Check, Moon, Sun } from 'lucide-react'
+import { useEffect } from 'react'
+import { useTranslation } from 'react-i18next'
+
+import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { useTheme } from '@/context/theme-provider'
 import { cn } from '@/lib/utils'
 
 export function ThemeSwitch() {
-  const canPreview = useCanPreviewSiteTheme()
   const { t } = useTranslation()
   const { theme, setTheme } = useTheme()
 
@@ -43,8 +41,6 @@ export function ThemeSwitch() {
     const metaThemeColor = document.querySelector("meta[name='theme-color']")
     if (metaThemeColor) metaThemeColor.setAttribute('content', themeColor)
   }, [theme])
-
-  if (!canPreview) return null
 
   return (
     <DropdownMenu modal={false}>

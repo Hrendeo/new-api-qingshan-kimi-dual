@@ -20,11 +20,12 @@ func UsageFromOpenAI(usage *dto.Usage) *dto.ClaudeUsage {
 	if billingUsage == nil {
 		billingUsage = dto.NewOpenAIChatBillingUsage(usage)
 	}
+	cacheCreation5m, cacheCreation1h := NormalizeCacheCreationSplit(
+		usage.PromptTokensDetails.CachedCreationTokens,
+		usage.ClaudeCacheCreation5mTokens,
+		usage.ClaudeCacheCreation1hTokens,
+	)
 	cacheCreationTokens := usage.PromptTokensDetails.CacheCreationTokensTotal()
-	reported, hasSplit := usage.ReportedCacheCreation()
-	if hasSplit && cacheCreationTokens == 0 {
-		cacheCreationTokens = reported.Ephemeral5mInputTokens + reported.Ephemeral1hInputTokens
-	}
 	inputTokens := usage.PromptTokens
 	if usage.UsageSemantic != dto.BillingUsageSemanticAnthropic {
 		// OpenAI-style prompt/input totals include cache reads and writes, while
@@ -41,9 +42,11 @@ func UsageFromOpenAI(usage *dto.Usage) *dto.ClaudeUsage {
 		CacheReadInputTokens:     usage.PromptTokensDetails.CachedTokens,
 		BillingUsage:             billingUsage,
 	}
-	if hasSplit {
-		result.CacheCreation = &reported
+	if cacheCreation5m > 0 || cacheCreation1h > 0 {
+		result.CacheCreation = &dto.ClaudeCacheCreationUsage{
+			Ephemeral5mInputTokens: cacheCreation5m,
+			Ephemeral1hInputTokens: cacheCreation1h,
+		}
 	}
-
 	return result
 }

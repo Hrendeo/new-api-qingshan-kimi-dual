@@ -16,37 +16,24 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { lazy, Suspense, useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { PublicLayout } from '@/components/layout/components/public-layout'
-import { useThemeCustomization } from '@/context/theme-customization-provider'
+import { PublicLayout } from '@/components/layout'
+import { Footer } from '@/components/layout/components/footer'
+import { RichContent } from '@/components/rich-content'
 import { useTheme } from '@/context/theme-provider'
 import { isLikelyHtml } from '@/lib/content-format'
 import { useAuthStore } from '@/stores/auth-store'
 
+import { CTA, Features, Hero, HowItWorks, Stats } from './components'
 import { useHomePageContent } from './hooks'
-import { isBrandedHomePreset, isStudioHomePreset } from './lib/branded-preset'
-import StudioHome from './studio-home'
-
-const DefaultHome = lazy(() => import('./default-home'))
-const RichContent = lazy(() =>
-  import('@/components/rich-content').then((module) => ({
-    default: module.RichContent,
-  }))
-)
-const BrandedHome = lazy(() => import('./brand-home'))
 
 export function Home() {
   const { i18n, t } = useTranslation()
   const iframeRef = useRef<HTMLIFrameElement>(null)
   const { resolvedTheme } = useTheme()
   const { auth } = useAuthStore()
-  const { customization } = useThemeCustomization()
-  const isBrandedPreset = isBrandedHomePreset(customization.preset)
-  const SelectedHome = isStudioHomePreset(customization.preset)
-    ? StudioHome
-    : BrandedHome
   const isAuthenticated = !!auth.user
   const { content, isLoaded, isUrl } = useHomePageContent()
 
@@ -71,21 +58,13 @@ export function Home() {
     }
   }, [isUrl, syncIframePreferences])
 
-  if (!isLoaded && !isBrandedPreset) {
+  if (!isLoaded) {
     return (
       <PublicLayout showMainContainer={false}>
         <main className='flex min-h-screen items-center justify-center'>
           <div className='text-muted-foreground'>{t('Loading...')}</div>
         </main>
       </PublicLayout>
-    )
-  }
-
-  if (!isLoaded && isBrandedPreset) {
-    return (
-      <Suspense fallback={null}>
-        <SelectedHome isAuthenticated={isAuthenticated} />
-      </Suspense>
     )
   }
 
@@ -118,14 +97,12 @@ export function Home() {
     if (contentIsHtml) {
       return (
         <PublicLayout showMainContainer={false}>
-          <Suspense fallback={null}>
-            <RichContent
-              mode='html'
-              htmlVariant='isolated'
-              content={content}
-              className='custom-home-content'
-            />
-          </Suspense>
+          <RichContent
+            mode='html'
+            htmlVariant='isolated'
+            content={content}
+            className='custom-home-content'
+          />
         </PublicLayout>
       )
     }
@@ -133,29 +110,24 @@ export function Home() {
     return (
       <PublicLayout>
         <div className='mx-auto max-w-6xl px-4 py-8'>
-          <Suspense fallback={null}>
-            <RichContent
-              mode='markdown'
-              content={content}
-              className='custom-home-content'
-            />
-          </Suspense>
+          <RichContent
+            mode='markdown'
+            content={content}
+            className='custom-home-content'
+          />
         </div>
       </PublicLayout>
     )
   }
 
-  if (isBrandedPreset) {
-    return (
-      <Suspense fallback={null}>
-        <SelectedHome isAuthenticated={isAuthenticated} />
-      </Suspense>
-    )
-  }
-
   return (
-    <Suspense fallback={null}>
-      <DefaultHome isAuthenticated={isAuthenticated} />
-    </Suspense>
+    <PublicLayout showMainContainer={false}>
+      <Hero isAuthenticated={isAuthenticated} />
+      <Stats />
+      <Features />
+      <HowItWorks />
+      <CTA isAuthenticated={isAuthenticated} />
+      <Footer />
+    </PublicLayout>
   )
 }

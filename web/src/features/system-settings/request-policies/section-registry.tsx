@@ -1,7 +1,3 @@
-import { createSectionRegistry } from '../utils/section-registry'
-import { ChannelHealthSection } from './channel-health-section'
-import type { RequestPolicySettings } from './defaults'
-import { RoutingPolicySection } from './routing-section'
 /*
 Copyright (C) 2023-2026 QuantumNous
 
@@ -20,37 +16,34 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import {
-  POLICY_SECTION_META,
-  POLICY_DEFAULT_SECTION,
-  type PolicySectionId,
-} from './section-metadata'
+import { createSectionRegistry } from '../utils/section-registry'
+import { ChannelHealthSection } from './channel-health-section'
+import type { RequestPolicySettings } from './defaults'
+import { RoutingPolicySection } from './routing-section'
 
 const POLICY_SECTIONS = [
   {
-    ...POLICY_SECTION_META.routing,
+    id: 'routing',
+    titleKey: 'Sessions and retries',
     build: () => <RoutingPolicySection />,
   },
   {
-    ...POLICY_SECTION_META.health,
+    id: 'health',
+    titleKey: 'Channel health',
     build: (settings: RequestPolicySettings) => (
       <ChannelHealthSection defaultValues={settings} />
     ),
   },
 ] as const
 
+export type PolicySectionId = (typeof POLICY_SECTIONS)[number]['id']
 const registry = createSectionRegistry<PolicySectionId, RequestPolicySettings>({
   sections: POLICY_SECTIONS,
-  defaultSection: POLICY_DEFAULT_SECTION,
+  defaultSection: 'routing',
   basePath: '/system-settings/request-policies',
   urlStyle: 'path',
 })
+export const POLICY_SECTION_IDS = registry.sectionIds
+export const getPolicySectionNavItems = registry.getSectionNavItems
 export const getPolicySectionContent = registry.getSectionContent
 export const getPolicySectionMeta = registry.getSectionMeta
-
-export {
-  POLICY_SECTION_IDS,
-  POLICY_DEFAULT_SECTION,
-  type PolicySectionId,
-} from './section-metadata'
-export { getPolicySectionNavItems } from './section-metadata'

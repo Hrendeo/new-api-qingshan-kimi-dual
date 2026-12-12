@@ -27,13 +27,14 @@ import {
 } from 'react'
 
 import { getSavedLanguage } from '@/features/auth/lib/auth-redirect'
-import { useSiteThemePreview } from '@/hooks/use-site-theme-preview'
 import {
   CONTENT_LAYOUT_VALUES,
   type ContentLayout,
   DEFAULT_THEME_CUSTOMIZATION,
   DEFAULT_SITE_THEME,
   resolveThemeFont,
+  THEME_FONT_VALUES,
+  THEME_PRESET_VALUES,
   THEME_RADIUS_VALUES,
   THEME_SCALE_VALUES,
   type ThemeCustomization,
@@ -70,7 +71,6 @@ type ThemeCustomizationContextType = {
   setRadius: (radius: ThemeRadius) => void
   setScale: (scale: ThemeScale) => void
   setContentLayout: (contentLayout: ContentLayout) => void
-  resetSitePreview: () => void
   resetCustomization: () => void
 }
 
@@ -86,7 +86,6 @@ const FALLBACK_CONTEXT: ThemeCustomizationContextType = {
   setRadius: () => {},
   setScale: () => {},
   setContentLayout: () => {},
-  resetSitePreview: () => {},
   resetCustomization: () => {},
 }
 
@@ -99,9 +98,20 @@ export function ThemeCustomizationProvider(props: {
   const siteTheme = useSystemConfigStore(
     (state) => state.config.siteTheme ?? DEFAULT_SITE_THEME
   )
-  const [presetPreference, setPreset, resetPreset] =
-    useSiteThemePreview<ThemePreset>()
-  const [fontPreference, setFont, resetFont] = useSiteThemePreview<ThemeFont>()
+  const [presetPreference, _setPreset] = useState<ThemePreset | ''>(() =>
+    readThemePreference<ThemePreset | ''>(
+      THEME_STORAGE_KEYS.preset,
+      THEME_PRESET_VALUES,
+      ''
+    )
+  )
+  const [fontPreference, _setFont] = useState<ThemeFont | ''>(() =>
+    readThemePreference<ThemeFont | ''>(
+      THEME_STORAGE_KEYS.font,
+      THEME_FONT_VALUES,
+      ''
+    )
+  )
   const [radius, _setRadius] = useState<ThemeRadius>(() =>
     readThemePreference<ThemeRadius>(
       THEME_STORAGE_KEYS.radius,
@@ -169,6 +179,16 @@ export function ThemeCustomizationProvider(props: {
     applyAttribute('data-theme-content-layout', contentLayout)
   }, [contentLayout])
 
+  const setPreset = useCallback((value: ThemePreset) => {
+    _setPreset(value)
+    writeThemePreference(THEME_STORAGE_KEYS.preset, value)
+  }, [])
+
+  const setFont = useCallback((value: ThemeFont) => {
+    _setFont(value)
+    writeThemePreference(THEME_STORAGE_KEYS.font, value)
+  }, [])
+
   const setRadius = useCallback((value: ThemeRadius) => {
     _setRadius(value)
     writeThemePreference(
@@ -193,19 +213,15 @@ export function ThemeCustomizationProvider(props: {
     )
   }, [])
 
-  const resetSitePreview = useCallback(() => {
-    resetPreset()
-    resetFont()
-  }, [resetPreset, resetFont])
-
   const resetCustomization = useCallback(() => {
-    resetSitePreview()
+    _setPreset('')
+    _setFont('')
     writeThemePreference(THEME_STORAGE_KEYS.preset, null)
     writeThemePreference(THEME_STORAGE_KEYS.font, null)
     setRadius(DEFAULT_THEME_CUSTOMIZATION.radius)
     setScale(DEFAULT_THEME_CUSTOMIZATION.scale)
     setContentLayout(DEFAULT_THEME_CUSTOMIZATION.contentLayout)
-  }, [resetSitePreview, setRadius, setScale, setContentLayout])
+  }, [setRadius, setScale, setContentLayout])
 
   const defaults = useMemo(
     () => ({
@@ -225,7 +241,6 @@ export function ThemeCustomizationProvider(props: {
       setRadius,
       setScale,
       setContentLayout,
-      resetSitePreview,
       resetCustomization,
     }),
     [
@@ -239,7 +254,6 @@ export function ThemeCustomizationProvider(props: {
       setRadius,
       setScale,
       setContentLayout,
-      resetSitePreview,
       resetCustomization,
       defaults,
     ]

@@ -156,9 +156,6 @@ async function fetchStatus(): Promise<StatusData | null> {
 export const statusQueryOptions = queryOptions({
   queryKey: STATUS_QUERY_KEY,
   queryFn: fetchStatus,
-  // Keep the last known appearance during an outage without repeated toasts
-  // or navigation; consumers still receive the query error if they need it.
-  meta: { errorToast: false, redirectOnInternalServerError: false },
   // Data becomes stale after 5 minutes
   staleTime: 5 * 60 * 1000,
   // Cache expires after 30 minutes

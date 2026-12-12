@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"strings"
 
 	"github.com/QuantumNous/new-api/common"
@@ -75,14 +74,9 @@ func ClaudeHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *typ
 		}
 	}
 
-	convertBody := !model_setting.GetGlobalSettings().PassThroughRequestEnabled && !info.ChannelSetting.PassThroughBodyEnabled
-	if convertBody {
-		if err := prepareKimiMessagesVideo(info, request); err != nil {
-			return types.NewErrorWithStatusCode(err, types.ErrorCodeInvalidRequest, http.StatusBadRequest, types.ErrOptionWithSkipRetry())
-		}
-	}
-	if convertBody && (len(request.ResponsesVideoURLs) > 0 ||
-		service.ShouldChatCompletionsUseResponsesGlobal(info.ChannelId, info.ChannelType, info.OriginModelName)) {
+	if !model_setting.GetGlobalSettings().PassThroughRequestEnabled &&
+		!info.ChannelSetting.PassThroughBodyEnabled &&
+		service.ShouldChatCompletionsUseResponsesGlobal(info.ChannelId, info.ChannelType, info.OriginModelName) {
 		usage, newApiErr := textRequestViaResponses(c, info, adaptor, request)
 		if newApiErr != nil {
 			return newApiErr
@@ -100,12 +94,6 @@ func ClaudeHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *typ
 		}
 		if newAPIError = requestplugin.PassThrough(c, info, storage); newAPIError != nil {
 			return newAPIError
-		}
-		if info.IsKimiPromptCacheChannel() {
-			values, err := common.ReadBodyJSONFields(storage, "prompt_cache_options")
-			if err == nil && len(values) == 1 {
-				info.ReadKimiPromptCacheOptions([]byte(values[0].Raw))
-			}
 		}
 		requestBody = common.NewReplayableBodyReader(storage)
 	} else {
@@ -140,7 +128,6 @@ func ClaudeHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *typ
 		}
 
 		logger.LogDebug(c, "requestBody: %s", jsonData)
-		info.ReadKimiPromptCacheBody(jsonData)
 		body, closer, err := relaycommon.NewOutboundJSONBody(jsonData)
 		if err != nil {
 			return types.NewError(err, types.ErrorCodeConvertRequestFailed, types.ErrOptionWithSkipRetry())
@@ -177,78 +164,4 @@ func ClaudeHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *typ
 
 	service.PostTextConsumeQuota(c, info, usage.(*dto.Usage), nil)
 	return nil
-}
-
-func prepareKimiMessagesVideo(info *relaycommon.RelayInfo, request *dto.ClaudeRequest) error {
-	if info.ChannelId != 8 || info.ChannelType != constant.ChannelTypeOpenAI ||
-		info.OriginModelName != "kimi-k3" || request.Model != "kimi-k3" {
-		return nil
-	}
-	for i, message := range request.Messages {
-		if message.Role != "user" {
-			continue
-		}
-		blocks, _ := message.Content.([]any)
-		for j, value := range blocks {
-			block, _ := value.(map[string]any)
-			location, matched := kimiMessagesVideoURL(block)
-			if !matched {
-				continue
-			}
-			if location == "" {
-				return fmt.Errorf("messages[%d].content[%d]: expected an HTTP(S) video URL or a base64 video source", i, j)
-			}
-			if request.ResponsesVideoURLs == nil {
-				request.ResponsesVideoURLs = make(map[[2]int]string)
-			}
-			request.ResponsesVideoURLs[[2]int{i, j}] = location
-		}
-	}
-	return nil
-}
-
-func kimiMessagesVideoURL(block map[string]any) (string, bool) {
-	kind, _ := block["type"].(string)
-	source, _ := block["source"].(map[string]any)
-	mediaType, _ := source["media_type"].(string)
-	mediaType = strings.ToLower(strings.TrimSpace(mediaType))
-	switch kind {
-	case "video", "video_url", "input_video":
-	case "document", "image":
-		if !strings.HasPrefix(mediaType, "video/") {
-			return "", false
-		}
-	default:
-		return "", false
-	}
-
-	location, _ := block["video_url"].(string)
-	if obj, ok := block["video_url"].(map[string]any); ok {
-		location, _ = obj["url"].(string)
-	}
-	if location == "" {
-		location, _ = block["url"].(string)
-	}
-	if location == "" {
-		location, _ = source["url"].(string)
-	}
-	if location == "" && source["type"] == "base64" {
-		data, _ := source["data"].(string)
-		if strings.HasPrefix(data, "data:") {
-			location = data
-		} else if data != "" && strings.HasPrefix(mediaType, "video/") {
-			location = "data:" + mediaType + ";base64," + data
-		}
-	}
-	location = strings.TrimSpace(location)
-	if strings.HasPrefix(location, "data:") {
-		header, payload, ok := strings.Cut(location, ",")
-		header = strings.ToLower(header)
-		if ok && strings.HasPrefix(header, "data:video/") && strings.HasSuffix(header, ";base64") && payload != "" {
-			return location, true
-		}
-	} else if u, err := url.Parse(location); err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Hostname() != "" {
-		return location, true
-	}
-	return "", true
 }

@@ -19,6 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 import { Languages, Loader2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { writeThemePreference } from '@/lib/theme-storage'
 import { toast } from 'sonner'
 
 import { Combobox } from '@/components/ui/combobox'
@@ -29,7 +30,6 @@ import {
 } from '@/i18n/languages'
 import { handleServerError } from '@/lib/handle-server-error'
 import { createServerError } from '@/lib/server-error-message'
-import { writeThemePreference } from '@/lib/theme-storage'
 import { useAuthStore } from '@/stores/auth-store'
 
 import { updateUserLanguage } from '../api'

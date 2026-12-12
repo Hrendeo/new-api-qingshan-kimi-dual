@@ -50,7 +50,6 @@ const STATUS_RELATED_KEYS = new Set([
   'QuotaRemindEnabled',
   'QuotaRemindThreshold',
   'SiteThemeConfig',
-  'SiteContactConfig',
 ])
 
 export function useUpdateOption() {

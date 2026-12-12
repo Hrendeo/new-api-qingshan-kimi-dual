@@ -15,10 +15,6 @@ export const brandHomeCopy = {
     itemC: '使用记录',
     footer: '安静地做好每一次连接。',
     mark: '使用流程示意',
-    artCaption: '为日常而作',
-    artHeading: '工作空间 / 01',
-    artTitle: '有序\n而行',
-    artDetails: '账户 · 服务 · 记录',
   },
   en: {
     eyebrow: 'ONE PLACE · CLEAR CONNECTIONS',
@@ -37,9 +33,5 @@ export const brandHomeCopy = {
     itemC: 'Usage history',
     footer: 'A quieter way to stay connected.',
     mark: 'Illustrative flow',
-    artCaption: 'MADE FOR EVERYDAY',
-    artHeading: 'WORKSPACE / 01',
-    artTitle: 'Move\nwith care.',
-    artDetails: 'ACCOUNT · SERVICE · HISTORY',
   },
 } as const

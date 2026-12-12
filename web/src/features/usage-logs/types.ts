@@ -277,10 +277,7 @@ export interface LogOtherData {
   cache_creation_tokens?: number
   cache_creation_tokens_5m?: number
   cache_creation_tokens_1h?: number
-  cache_creation_split_source?: string
-  cache_creation_split_derived?: boolean
   cache_creation_tokens_12h?: number
-  prompt_cache_requested_ttl?: string
   claude?: boolean
   model_ratio?: number
   completion_ratio?: number
@@ -341,7 +338,6 @@ export interface LogOtherData {
   stream_status?: {
     status?: string
     end_reason?: string
-    response_status?: string
     error_count?: number
     end_error?: string
     errors?: string[]

@@ -167,10 +167,6 @@ func UsageFromChatUsage(src *dto.Usage) *dto.Usage {
 	if usage.BillingUsage == nil {
 		usage.BillingUsage = dto.NewOpenAIChatBillingUsage(src)
 	}
-	if src.CacheCreation != nil {
-		split := *src.CacheCreation
-		usage.CacheCreation = &split
-	}
 	usage.Cost = src.Cost
 	if src.PromptTokens != 0 {
 		usage.PromptTokens = src.PromptTokens
@@ -185,7 +181,7 @@ func UsageFromChatUsage(src *dto.Usage) *dto.Usage {
 	} else {
 		usage.TotalTokens = usage.InputTokens + usage.OutputTokens
 	}
-	if src.PromptTokensDetails.CacheCreation != nil || src.PromptTokensDetails.CacheWriteTokensDetails != nil || src.PromptTokensDetails.Ephemeral1hInputTokens != 0 || src.PromptTokensDetails.CachedTokens != 0 ||
+	if src.PromptTokensDetails.CachedTokens != 0 ||
 		src.PromptTokensDetails.ImageTokens != 0 ||
 		src.PromptTokensDetails.AudioTokens != 0 ||
 		src.PromptTokensDetails.CachedCreationTokens != 0 ||

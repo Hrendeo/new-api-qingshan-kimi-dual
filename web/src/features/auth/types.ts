@@ -88,7 +88,6 @@ export interface ApiResponse<T = unknown> {
 // ============================================================================
 
 export interface SystemStatus {
-  site_contact_config?: string
   success?: boolean
   message?: string
   data?: {

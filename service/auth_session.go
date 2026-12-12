@@ -337,7 +337,7 @@ func WriteRefreshCookie(c *gin.Context, rawToken string) {
 		MaxAge:   maxAge,
 		Expires:  expiresAt,
 		HttpOnly: true,
-		Secure:   common.SessionCookieSecureForRequest(c.Request),
+		Secure:   common.SessionCookieSecure,
 		SameSite: http.SameSiteStrictMode,
 	})
 	writeSessionHintCookie(c, maxAge, expiresAt)
@@ -351,7 +351,7 @@ func ClearRefreshCookie(c *gin.Context) {
 		MaxAge:   -1,
 		Expires:  time.Unix(1, 0),
 		HttpOnly: true,
-		Secure:   common.SessionCookieSecureForRequest(c.Request),
+		Secure:   common.SessionCookieSecure,
 		SameSite: http.SameSiteStrictMode,
 	})
 	clearSessionHintCookie(c)
@@ -382,7 +382,7 @@ func writeSessionHintCookie(c *gin.Context, maxAge int, expiresAt time.Time) {
 		MaxAge:   maxAge,
 		Expires:  expiresAt,
 		HttpOnly: false,
-		Secure:   common.SessionCookieSecureForRequest(c.Request),
+		Secure:   common.SessionCookieSecure,
 		SameSite: http.SameSiteStrictMode,
 	})
 }
@@ -395,7 +395,7 @@ func clearSessionHintCookie(c *gin.Context) {
 		MaxAge:   -1,
 		Expires:  time.Unix(1, 0),
 		HttpOnly: false,
-		Secure:   common.SessionCookieSecureForRequest(c.Request),
+		Secure:   common.SessionCookieSecure,
 		SameSite: http.SameSiteStrictMode,
 	})
 }

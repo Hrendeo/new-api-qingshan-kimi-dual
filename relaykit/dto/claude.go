@@ -226,14 +226,11 @@ type ClaudeToolChoice struct {
 }
 
 type ClaudeRequest struct {
-	// ResponsesVideoURLs is prepared by the host for an opted-in Messages request.
-	// Keys are message and content-block indices. Clients cannot supply this field.
-	ResponsesVideoURLs map[[2]int]string `json:"-"`
-	Model              string            `json:"model"`
-	Prompt             string            `json:"prompt,omitempty"`
-	System             any               `json:"system,omitempty"`
-	Messages           []ClaudeMessage   `json:"messages,omitempty"`
-	CacheControl       json.RawMessage   `json:"cache_control,omitempty"`
+	Model        string          `json:"model"`
+	Prompt       string          `json:"prompt,omitempty"`
+	System       any             `json:"system,omitempty"`
+	Messages     []ClaudeMessage `json:"messages,omitempty"`
+	CacheControl json.RawMessage `json:"cache_control,omitempty"`
 	// InferenceGeo controls Claude data residency region.
 	// This field is filtered by default and can be enabled via channel setting allow_inference_geo.
 	InferenceGeo      string          `json:"inference_geo,omitempty"`
@@ -694,50 +691,8 @@ type ClaudeUsage struct {
 }
 
 type ClaudeCacheCreationUsage struct {
-	Ephemeral5mInputTokens int    `json:"ephemeral_5m_input_tokens,omitempty"`
-	Ephemeral1hInputTokens int    `json:"ephemeral_1h_input_tokens,omitempty"`
-	Source                 string `json:"source,omitempty"`
-	Derived                bool   `json:"derived,omitempty"`
-	Has5m                  bool   `json:"-"`
-	Has1h                  bool   `json:"-"`
-}
-
-func (u *ClaudeCacheCreationUsage) UnmarshalJSON(data []byte) error {
-	type wire ClaudeCacheCreationUsage
-	var decoded struct {
-		wire
-		FiveMinutes *int `json:"ephemeral_5m_input_tokens"`
-		OneHour     *int `json:"ephemeral_1h_input_tokens"`
-	}
-	if err := kitutil.Unmarshal(data, &decoded); err != nil {
-		return err
-	}
-	*u = ClaudeCacheCreationUsage(decoded.wire)
-	if decoded.FiveMinutes != nil {
-		u.Ephemeral5mInputTokens = *decoded.FiveMinutes
-		u.Has5m = true
-	}
-	if decoded.OneHour != nil {
-		u.Ephemeral1hInputTokens = *decoded.OneHour
-		u.Has1h = true
-	}
-	return nil
-}
-
-func (u ClaudeCacheCreationUsage) MarshalJSON() ([]byte, error) {
-	var fiveMinutes, oneHour *int
-	if u.Has5m || u.Derived || u.Ephemeral5mInputTokens != 0 {
-		fiveMinutes = &u.Ephemeral5mInputTokens
-	}
-	if u.Has1h || u.Derived || u.Ephemeral1hInputTokens != 0 {
-		oneHour = &u.Ephemeral1hInputTokens
-	}
-	return kitutil.Marshal(struct {
-		FiveMinutes *int   `json:"ephemeral_5m_input_tokens,omitempty"`
-		OneHour     *int   `json:"ephemeral_1h_input_tokens,omitempty"`
-		Source      string `json:"source,omitempty"`
-		Derived     bool   `json:"derived,omitempty"`
-	}{fiveMinutes, oneHour, u.Source, u.Derived})
+	Ephemeral5mInputTokens int `json:"ephemeral_5m_input_tokens,omitempty"`
+	Ephemeral1hInputTokens int `json:"ephemeral_1h_input_tokens,omitempty"`
 }
 
 func (u *ClaudeUsage) GetCacheCreation5mTokens() int {

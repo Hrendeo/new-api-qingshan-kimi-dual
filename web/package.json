@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "rsbuild dev",
-    "build": "bun scripts/generate-english-overrides.mjs && rsbuild build",
+    "build": "rsbuild build",
     "build:check": "bun check -b && rsbuild build",
     "typecheck": "bun check -b",
     "lint": "oxlint -c .oxlintrc.json .",

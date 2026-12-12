@@ -194,17 +194,6 @@ func CriticalRateLimit() func(c *gin.Context) {
 	return defNext
 }
 
-// AuthSessionRateLimit keeps session maintenance separate from credential
-// attempts so refreshing or ending a session cannot exhaust the login budget.
-// Refresh and logout have independent per-IP budgets tuned for page reloads,
-// while respecting the existing critical-limit enable switch.
-func AuthSessionRateLimit(scope string) func(c *gin.Context) {
-	if !common.CriticalRateLimitEnable {
-		return defNext
-	}
-	return rateLimitFactory(common.AuthSessionRateLimitNum, common.AuthSessionRateLimitDuration, "AS:"+scope)
-}
-
 func UserCriticalRateLimit(scope string) func(c *gin.Context) {
 	if !common.CriticalRateLimitEnable {
 		return defNext

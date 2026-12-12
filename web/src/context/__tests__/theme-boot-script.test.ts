@@ -56,14 +56,14 @@ afterEach(() => {
 })
 
 describe('index.html theme boot script', () => {
-  it('ignores old personal dark mode before React mounts', () => {
+  it('applies the saved dark preference to html before React mounts', () => {
     mockSystemDarkMode(false)
     localStorage.setItem(THEME_STORAGE_KEYS.mode, 'dark')
 
     runBootScript()
 
-    expect(document.documentElement).toHaveClass('light')
-    expect(document.documentElement).not.toHaveClass('dark')
+    expect(document.documentElement).toHaveClass('dark')
+    expect(document.documentElement).not.toHaveClass('light')
   })
 
   it('applies the saved light preference even when the system is dark', () => {
@@ -84,58 +84,12 @@ describe('index.html theme boot script', () => {
     expect(document.documentElement).toHaveClass('light')
   })
 
-  it('falls back to the initial light mode when the saved value is invalid', () => {
+  it('follows the system light mode when the saved value is invalid', () => {
     mockSystemDarkMode(false)
-    mockSystemDarkMode(true)
     localStorage.setItem(THEME_STORAGE_KEYS.mode, 'sepia')
 
     runBootScript()
 
     expect(document.documentElement).toHaveClass('light')
-  })
-
-  it.each(['null', '{broken', '[]'])(
-    'ignores personal mode and defaults to light with damaged status %s',
-    (status) => {
-      mockSystemDarkMode(false)
-      localStorage.setItem('status', status)
-      localStorage.setItem(THEME_STORAGE_KEYS.mode, 'dark')
-      runBootScript()
-      expect(document.documentElement).toHaveClass('light')
-    }
-  )
-
-  it.each(['null', '{broken', '{"mode":"sepia"}'])(
-    'defaults safely with damaged site theme %s',
-    (siteTheme) => {
-      mockSystemDarkMode(true)
-      localStorage.setItem(
-        'status',
-        JSON.stringify({ site_theme_config: siteTheme })
-      )
-      runBootScript()
-      expect(document.documentElement).toHaveClass('light')
-    }
-  )
-
-  it('uses the cached site default despite a conflicting old personal mode', () => {
-    mockSystemDarkMode(false)
-    localStorage.setItem(
-      'status',
-      JSON.stringify({ site_theme_config: JSON.stringify({ mode: 'dark' }) })
-    )
-    localStorage.setItem(THEME_STORAGE_KEYS.mode, 'light')
-    runBootScript()
-    expect(document.documentElement).toHaveClass('dark')
-  })
-
-  it('resolves the cached site system mode before first paint', () => {
-    mockSystemDarkMode(true)
-    localStorage.setItem(
-      'status',
-      JSON.stringify({ site_theme_config: JSON.stringify({ mode: 'system' }) })
-    )
-    runBootScript()
-    expect(document.documentElement).toHaveClass('dark')
   })
 })

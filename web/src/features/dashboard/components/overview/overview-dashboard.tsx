@@ -48,7 +48,6 @@ import {
 } from '@/components/page-transition'
 import { Button } from '@/components/ui/button'
 import { IconBadge, type IconBadgeTone } from '@/components/ui/icon-badge'
-import { useThemeCustomization } from '@/context/theme-customization-provider'
 import { fetchTokenKey, getApiKeys } from '@/features/keys/api'
 import type { ApiKey } from '@/features/keys/types'
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard'
@@ -68,7 +67,6 @@ import { AnnouncementsPanel } from './announcements-panel'
 import { ApiInfoPanel } from './api-info-panel'
 import { FAQPanel } from './faq-panel'
 import { PerformanceHealthPanel } from './performance-health-panel'
-import { StudioOverview } from './studio-overview'
 import { SummaryCards } from './summary-cards'
 import { UptimePanel } from './uptime-panel'
 
@@ -463,19 +461,6 @@ function CompactQuickAction(props: { action: QuickAction }) {
 }
 
 export function OverviewDashboard() {
-  const { customization } = useThemeCustomization()
-  if (
-    customization.preset === 'aurora-studio' ||
-    customization.preset === 'rose-cloud' ||
-    customization.preset === 'orbit-pro' ||
-    customization.preset === 'aurora-white-pro'
-  ) {
-    return <StudioOverview preset={customization.preset} />
-  }
-  return <ClassicOverviewDashboard />
-}
-
-function ClassicOverviewDashboard() {
   const { t } = useTranslation()
   const setupGuideId = useId()
   const setupGuideToggleRef = useRef<HTMLButtonElement>(null)

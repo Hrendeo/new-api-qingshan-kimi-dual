@@ -35,8 +35,6 @@ function getInitialStatus(): SystemStatus | undefined {
 export function useStatus() {
   const { data, isLoading, error } = useQuery({
     ...statusQueryOptions,
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
     // Use localStorage data as initial data
     placeholderData: getInitialStatus(),
   })
@@ -46,14 +44,4 @@ export function useStatus() {
     loading: isLoading,
     error,
   }
-}
-
-/** Mount exactly once at the root, including recoverable child error pages. */
-export function useStatusSynchronization(): void {
-  useQuery({
-    ...statusQueryOptions,
-    refetchInterval: 45_000,
-    refetchOnWindowFocus: 'always',
-    refetchOnReconnect: 'always',
-  })
 }

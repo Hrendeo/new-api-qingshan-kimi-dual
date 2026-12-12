@@ -79,30 +79,18 @@ export const THEME_PRESETS = [
   },
   {
     value: 'porcelain-rose',
-    name: 'Porcelain Rose',
+    name: '绯樱瓷',
     swatches: ['oklch(0.92 0.07 5)', 'oklch(0.62 0.19 5)'],
   },
   {
     value: 'nocturne-jade',
-    name: 'Nocturne Jade',
+    name: '青玉序',
     swatches: ['oklch(0.85 0.09 165)', 'oklch(0.46 0.1 165)'],
   },
   {
     value: 'atelier-ink',
-    name: 'Atelier Ink',
+    name: '墨金书院',
     swatches: ['oklch(0.3 0.02 65)', 'oklch(0.76 0.11 80)'],
-  },
-  {
-    value: 'aurora-studio',
-    name: 'Aurora Studio',
-    swatches: ['#d9eefb', '#6c8beb'],
-  },
-  { value: 'rose-cloud', name: 'Rose Cloud', swatches: ['#ffe7eb', '#db759e'] },
-  { value: 'orbit-pro', name: 'Orbit Pro', swatches: ['#4b3c74', '#bba4ff'] },
-  {
-    value: 'aurora-white-pro',
-    name: 'Aurora White Pro',
-    swatches: ['#fbfaff', '#7367f0'],
   },
 ] as const
 
@@ -114,7 +102,6 @@ export type SiteThemeMode = 'light' | 'dark' | 'system'
 export type SiteDefaultLanguage = 'zh-CN' | 'en'
 
 export type SiteThemeDefaults = {
-  revision?: string
   preset: ThemePreset
   mode: SiteThemeMode
   language: SiteDefaultLanguage
@@ -137,17 +124,7 @@ export const DEFAULT_SITE_THEME: SiteThemeDefaults = {
  * - `serif` — use Lora + CJK fallbacks. Monospace contexts keep their
  *   own family via Tailwind preflight and `.font-mono`.
  */
-export type ThemeFont =
-  | 'default'
-  | 'sans'
-  | 'serif'
-  | 'editorial'
-  | 'system-cjk'
-  | 'microsoft-yahei'
-  | 'simsun'
-  | 'songti'
-  | 'kaiti'
-  | 'fangsong'
+export type ThemeFont = 'default' | 'sans' | 'serif' | 'editorial' | 'system-cjk'
 
 /**
  * The resolved (non-`default`) font value applied to the DOM. The provider
@@ -155,10 +132,7 @@ export type ThemeFont =
  * needs simple attribute selectors (no `:not()` gymnastics, no per-preset
  * font branches).
  */
-export type ResolvedThemeFont =
-  | 'system'
-  | Exclude<ThemeFont, 'default'>
-  | 'system-cjk'
+export type ResolvedThemeFont = 'system' | Exclude<ThemeFont, 'default'> | 'system-cjk'
 
 export type ThemeCustomization = {
   preset: ThemePreset
@@ -186,11 +160,6 @@ export const THEME_FONT_VALUES: ReadonlySet<ThemeFont> = new Set([
   'serif',
   'editorial',
   'system-cjk',
-  'microsoft-yahei',
-  'simsun',
-  'songti',
-  'kaiti',
-  'fangsong',
 ])
 
 export const THEME_RADIUS_VALUES: ReadonlySet<ThemeRadius> = new Set([
@@ -243,70 +212,3 @@ export function resolveThemeFont(
   }
   return font
 }
-
-export const THEME_FONT_OPTIONS: {
-  value: ThemeFont
-  label: string
-  family: string
-  preview?: string
-}[] = [
-  {
-    value: 'default',
-    label: 'Follow theme font',
-    family: 'inherit',
-  },
-  {
-    value: 'sans',
-    label: 'Public Sans',
-    family: '"Public Sans", sans-serif',
-    preview: '"Public Sans", sans-serif',
-  },
-  {
-    value: 'serif',
-    label: 'Lora',
-    family: 'Lora, "Songti SC", serif',
-    preview: 'Lora, "Songti SC", serif',
-  },
-  {
-    value: 'editorial',
-    label: 'Editorial Serif',
-    family: 'Georgia, "Songti SC", "STSong", serif',
-    preview: 'Georgia, "Songti SC", "STSong", serif',
-  },
-  {
-    value: 'system-cjk',
-    label: 'System Chinese Sans',
-    family: '"PingFang SC", "Microsoft YaHei", system-ui, sans-serif',
-    preview: '"PingFang SC", "Microsoft YaHei", system-ui, sans-serif',
-  },
-  {
-    value: 'microsoft-yahei',
-    label: 'Microsoft YaHei',
-    family: '"Microsoft YaHei", "微软雅黑", sans-serif',
-    preview: '"Microsoft YaHei", "微软雅黑", sans-serif',
-  },
-  {
-    value: 'simsun',
-    label: 'SimSun',
-    family: 'SimSun, "宋体", serif',
-    preview: 'SimSun, "宋体", serif',
-  },
-  {
-    value: 'songti',
-    label: 'Songti SC',
-    family: '"Songti SC", "STSong", SimSun, serif',
-    preview: '"Songti SC", "STSong", SimSun, serif',
-  },
-  {
-    value: 'kaiti',
-    label: 'KaiTi',
-    family: 'KaiTi, "楷体", "STKaiti", serif',
-    preview: 'KaiTi, "楷体", "STKaiti", serif',
-  },
-  {
-    value: 'fangsong',
-    label: 'FangSong',
-    family: 'FangSong, "仿宋", "STFangsong", serif',
-    preview: 'FangSong, "仿宋", "STFangsong", serif',
-  },
-]

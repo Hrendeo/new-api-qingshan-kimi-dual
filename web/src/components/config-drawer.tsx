@@ -1,3 +1,21 @@
+/*
+Copyright (C) 2023-2026 QuantumNous
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as
+published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+For commercial licensing, please contact support@quantumnous.com
+*/
 import { Radio as RadioPrimitive } from '@base-ui/react/radio'
 import { RadioGroup as Radio } from '@base-ui/react/radio-group'
 import { CircleCheck, Palette, RotateCcw } from 'lucide-react'
@@ -34,30 +52,10 @@ import { useDirection } from '@/context/direction-provider'
 import { type Collapsible, useLayout } from '@/context/layout-provider'
 import { useThemeCustomization } from '@/context/theme-customization-provider'
 import { useTheme } from '@/context/theme-provider'
-/*
-Copyright (C) 2023-2026 QuantumNous
-
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU Affero General Public License as
-published by the Free Software Foundation, either version 3 of the
-License, or (at your option) any later version.
-
-This program is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-GNU Affero General Public License for more details.
-
-You should have received a copy of the GNU Affero General Public License
-along with this program. If not, see <https://www.gnu.org/licenses/>.
-
-For commercial licensing, please contact support@quantumnous.com
-*/
-import { useCanPreviewSiteTheme } from '@/hooks/use-site-theme-preview'
 import {
   type ContentLayout,
   resolveThemeFont,
   THEME_PRESETS,
-  THEME_FONT_OPTIONS,
   type ThemeFont,
   type ThemePreset,
   type ThemeRadius,
@@ -70,7 +68,6 @@ import { useSidebar } from './ui/sidebar'
 const Item = RadioPrimitive.Root
 
 export function ConfigDrawer() {
-  const canPreview = useCanPreviewSiteTheme()
   const { t } = useTranslation()
   const { setOpen } = useSidebar()
   const { resetDir } = useDirection()
@@ -109,13 +106,9 @@ export function ConfigDrawer() {
           </SheetDescription>
         </SheetHeader>
         <div className={sideDrawerFormClassName()}>
-          {canPreview && (
-            <>
-              <ThemeConfig />
-              <PresetConfig />
-              <FontConfig />
-            </>
-          )}
+          <ThemeConfig />
+          <PresetConfig />
+          <FontConfig />
           <RadiusConfig />
           <ScaleConfig />
           <SidebarConfig />
@@ -316,15 +309,23 @@ function PresetConfig() {
  * Each option previews the font it will select, including Auto when the
  * user currently has an explicit font selected.
  */
-const FONT_OPTIONS = THEME_FONT_OPTIONS
+const FONT_OPTIONS: {
+  value: ThemeFont
+  label: string
+  // Auto resolves its preview from the active preset.
+  preview?: string
+}[] = [
+  { value: 'default', label: 'Auto', preview: undefined },
+  { value: 'sans', label: 'Sans', preview: 'var(--font-public-sans)' },
+  { value: 'serif', label: 'Serif', preview: 'var(--font-serif)' },
+]
 
 function FontConfig() {
   const { t } = useTranslation()
   const { defaults, customization, setFont } = useThemeCustomization()
   const autoFont = resolveThemeFont('default', customization.preset)
   const autoFontFamily =
-    FONT_OPTIONS.find((option) => option.value === autoFont)?.preview ??
-    'sans-serif'
+    autoFont === 'serif' ? 'var(--font-serif)' : 'sans-serif'
   return (
     <div>
       <SectionTitle
@@ -344,7 +345,7 @@ function FontConfig() {
             value={option.value}
             className='group flex flex-col items-stretch outline-none'
             aria-label={
-              option.value === 'default' ? t('System default') : t(option.label)
+              option.value === 'default' ? t('System default') : option.label
             }
           >
             <div
@@ -367,10 +368,10 @@ function FontConfig() {
                 className='text-foreground absolute inset-0 flex items-center justify-center text-lg leading-none font-medium'
                 style={{ fontFamily: option.preview ?? autoFontFamily }}
               >
-                字 Aa
+                Aa
               </span>
             </div>
-            <div className='mt-1.5 text-center text-xs'>{t(option.label)}</div>
+            <div className='mt-1.5 text-center text-xs'>{option.label}</div>
           </Item>
         ))}
       </Radio>

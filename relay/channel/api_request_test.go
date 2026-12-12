@@ -7,53 +7,10 @@ import (
 	"testing"
 
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
-	"github.com/QuantumNous/new-api/service"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
-
-func TestDoRequestSetsEventStreamHeadersOnlyForSuccessfulResponses(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-	service.InitHttpClient()
-
-	for _, statusCode := range []int{http.StatusOK, http.StatusTooManyRequests, http.StatusServiceUnavailable} {
-		t.Run(http.StatusText(statusCode), func(t *testing.T) {
-			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				w.Header().Set("Content-Type", "application/json")
-				w.Header().Set("Retry-After", "3")
-				w.WriteHeader(statusCode)
-			}))
-			defer upstream.Close()
-
-			recorder := httptest.NewRecorder()
-			ctx, _ := gin.CreateTestContext(recorder)
-			ctx.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
-
-			req, err := http.NewRequest(http.MethodPost, upstream.URL, nil)
-			require.NoError(t, err)
-			info := &relaycommon.RelayInfo{
-				IsStream:    true,
-				DisablePing: true,
-				ChannelMeta: &relaycommon.ChannelMeta{},
-			}
-
-			resp, err := doRequest(ctx, req, info)
-			require.NoError(t, err)
-			defer resp.Body.Close()
-
-			assert.Equal(t, statusCode, resp.StatusCode)
-			if statusCode == http.StatusOK {
-				assert.Equal(t, "text/event-stream", recorder.Header().Get("Content-Type"))
-				assert.Equal(t, "no", recorder.Header().Get("X-Accel-Buffering"))
-			} else {
-				assert.Empty(t, recorder.Header().Get("Content-Type"))
-				assert.Empty(t, recorder.Header().Get("X-Accel-Buffering"))
-				assert.Equal(t, "3", resp.Header.Get("Retry-After"))
-			}
-		})
-	}
-}
 
 func TestNewTaskAPIRequestInheritsClientCancellation(t *testing.T) {
 	recorder := httptest.NewRecorder()

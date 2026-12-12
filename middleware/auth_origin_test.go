@@ -133,36 +133,3 @@ func TestSessionCookieOriginGuardDoesNotTrustForwardedProtoFromClient(t *testing
 
 	assert.Equal(t, http.StatusForbidden, response.Code)
 }
-
-func TestExplicitHTTPCookieExceptionStillChecksOrigin(t *testing.T) {
-	oldSecure, oldTrusted, oldInsecure := common.SessionCookieSecure, common.SessionCookieTrustedURLs, common.SessionCookieInsecureOrigins
-	common.SessionCookieSecure = true
-	common.SessionCookieTrustedURLs = []string{"https://miao.yooyo.asia"}
-	common.SessionCookieInsecureOrigins = []string{"http://103.236.87.139:3000"}
-	t.Cleanup(func() {
-		common.SessionCookieSecure, common.SessionCookieTrustedURLs, common.SessionCookieInsecureOrigins = oldSecure, oldTrusted, oldInsecure
-	})
-	for _, tc := range []struct {
-		origin string
-		status int
-	}{
-		{"http://103.236.87.139:3000", http.StatusNoContent},
-		{"http://evil.example", http.StatusForbidden},
-		{"http://103.236.87.139:3001", http.StatusForbidden},
-		{"", http.StatusForbidden},
-	} {
-		t.Run(tc.origin, func(t *testing.T) {
-			router := gin.New()
-			router.POST("/api/user/auth/refresh", SessionCookieOriginGuard(), func(c *gin.Context) { c.Status(http.StatusNoContent) })
-			request := httptest.NewRequest(http.MethodPost, "http://103.236.87.139:3000/api/user/auth/refresh", nil)
-			if tc.origin != "" {
-				request.Header.Set("Origin", tc.origin)
-			}
-			request.Header.Set("X-Forwarded-Host", "evil.example")
-			request.Header.Set("X-Forwarded-Proto", "https")
-			response := httptest.NewRecorder()
-			router.ServeHTTP(response, request)
-			assert.Equal(t, tc.status, response.Code)
-		})
-	}
-}

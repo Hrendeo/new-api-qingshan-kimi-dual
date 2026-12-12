@@ -65,24 +65,6 @@ export default defineConfig(({ envMode }) => {
     html: {
       template: './index.html',
       favicon: './public/favicon.ico',
-      tags: [
-        (tags) =>
-          tags.flatMap((tag) => {
-            if (tag.tag !== 'link' || tag.attrs?.rel !== 'stylesheet') {
-              return [tag]
-            }
-            // Start the CSS download in the head. Applying it after the inline
-            // boot shell lets the browser paint while the file is in flight.
-            return [
-              {
-                ...tag,
-                head: true,
-                attrs: { ...tag.attrs, rel: 'preload', as: 'style' },
-              },
-              { ...tag, head: false },
-            ]
-          }),
-      ],
     },
     server: {
       host: '0.0.0.0',
@@ -104,8 +86,6 @@ export default defineConfig(({ envMode }) => {
       // Remove console in production
       removeConsole: isProd ? ['log'] : false,
       buildCache: false,
-      // Avoid the extra gzip-size reporting pass on the deployment server.
-      printFileSize: false,
     },
     tools: {
       rspack: {

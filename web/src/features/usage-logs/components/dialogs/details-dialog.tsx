@@ -51,7 +51,6 @@ import {
   LogIn,
   Workflow,
 } from 'lucide-react'
-import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Dialog } from '@/components/dialog'
@@ -64,14 +63,8 @@ import { BILLING_PRICING_VARS } from '@/features/pricing/lib/billing-expr'
 import { pluginUsageSchema } from '@/features/pricing/lib/plugin-pricing'
 import { PolicyDecisionRecord } from '@/features/system-settings/request-policies/decision-record'
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard'
-import { toIntlLocale } from '@/i18n/languages'
 import { formatBillingCurrencyFromUSD } from '@/lib/currency'
-import {
-  formatLogQuota,
-  formatNumber,
-  formatTokens,
-  formatUseTime,
-} from '@/lib/format'
+import { formatLogQuota, formatTokens, formatUseTime } from '@/lib/format'
 import { translateServerText } from '@/lib/server-error-message'
 import { cn } from '@/lib/utils'
 
@@ -87,7 +80,6 @@ import {
   isViolationFeeLog,
   getFirstResponseTimeColor,
   getResponseTimeColor,
-  isClientOnlyDisconnect,
   getReasoningEffortVariant,
   logTokenName,
   renderAuditContent,
@@ -404,7 +396,7 @@ function BillingBreakdown(props: {
 }
 
 function TokenBreakdown(props: { log: UsageLog; other: LogOtherData }) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const { log, other } = props
 
   const promptTokens = log.prompt_tokens || 0
@@ -413,17 +405,15 @@ function TokenBreakdown(props: { log: UsageLog; other: LogOtherData }) {
   const cacheWrite = other.cache_creation_tokens || 0
   const cacheWrite5m = other.cache_creation_tokens_5m || 0
   const cacheWrite1h = other.cache_creation_tokens_1h || 0
-  const hasCacheWrite1h = cacheWrite1h > 0
   const cacheWrite12h = other.cache_creation_tokens_12h || 0
   // cache_creation_tokens counts OpenAI 30-minute and 12-hour writes together.
   const cacheWrite30m =
     cacheWrite12h > 0 ? Math.max(cacheWrite - cacheWrite12h, 0) : 0
-  const hasTokens =
-    promptTokens > 0 || completionTokens > 0 || hasAnyCacheTokens(other)
+  const hasTokens = promptTokens > 0 || completionTokens > 0
 
-  if (!hasTokens && !hasCacheWrite1h) return null
+  if (!hasTokens) return null
 
-  const rows: Array<{ label: string; value: ReactNode }> = []
+  const rows: Array<{ label: string; value: string }> = []
 
   rows.push({ label: t('Input Tokens'), value: promptTokens.toLocaleString() })
   rows.push({
@@ -464,25 +454,10 @@ function TokenBreakdown(props: { log: UsageLog; other: LogOtherData }) {
     })
   }
 
-  if (hasCacheWrite1h) {
+  if (cacheWrite1h > 0) {
     rows.push({
       label: t('Cache Write (1h)'),
-      value: (
-        <span
-          className='inline-flex items-center rounded-md border border-emerald-300/70 bg-emerald-200/60 px-1.5 font-semibold text-emerald-800 shadow-[inset_0_1px_0_rgba(255,255,255,0.7),0_1px_2px_rgba(16,185,129,0.28)] backdrop-blur-sm dark:border-emerald-300/30 dark:bg-emerald-400/15 dark:text-emerald-100'
-          title={
-            other.cache_creation_split_source === 'requested_ttl' &&
-            other.cache_creation_split_derived
-              ? t('Cache write split was derived from the requested TTL.')
-              : undefined
-          }
-        >
-          {formatNumber(
-            cacheWrite1h,
-            toIntlLocale(i18n.resolvedLanguage || i18n.language)
-          )}
-        </span>
-      ),
+      value: cacheWrite1h.toLocaleString(),
     })
   }
 
@@ -512,11 +487,6 @@ function TokenBreakdown(props: { log: UsageLog; other: LogOtherData }) {
       {rows.map((row) => (
         <DetailRow key={row.label} label={row.label} value={row.value} mono />
       ))}
-      {other.cache_creation_split_source === 'upstream_aggregate_zero' && (
-        <p className='text-muted-foreground text-xs'>
-          {t('Derived from zero total cache writes reported by the upstream.')}
-        </p>
-      )}
       {other.billing_tokens && (
         <div
           role='group'
@@ -556,7 +526,6 @@ export function DetailsDialog(props: DetailsDialogProps) {
   const { t } = useTranslation()
   const { copiedText, copyToClipboard } = useCopyToClipboard({ notify: false })
   const other = parseLogOther(props.log.other)
-  const clientStoppedReceiving = isClientOnlyDisconnect(other?.stream_status)
   const typeConfig = getLogTypeConfig(props.log.type)
 
   const isViolation = isViolationFeeLog(other)
@@ -882,10 +851,7 @@ export function DetailsDialog(props: DetailsDialogProps) {
             label={t('Request policy decisions')}
             icon={<Route className='size-4' />}
           >
-            <PolicyDecisionRecord
-              events={adminInfo.request_policy}
-              clientStoppedReceiving={clientStoppedReceiving}
-            />
+            <PolicyDecisionRecord events={adminInfo.request_policy} />
           </DetailSection>
         ) : null}
         {props.isAdmin && other?.admin_info?.quota_saturation && (
@@ -1316,18 +1282,14 @@ export function DetailsDialog(props: DetailsDialogProps) {
               label={t('Status')}
               value={
                 <StatusBadge
-                  label={
-                    clientStoppedReceiving
-                      ? t('Client stopped receiving output')
-                      : other.stream_status.status || t('Error')
-                  }
-                  variant={clientStoppedReceiving ? 'neutral' : 'red'}
+                  label={other.stream_status.status || t('Error')}
+                  variant='red'
                   size='sm'
                   copyable={false}
                 />
               }
             />
-            {other.stream_status.end_reason && !clientStoppedReceiving && (
+            {other.stream_status.end_reason && (
               <DetailRow
                 label={t('End Reason')}
                 value={other.stream_status.end_reason}
@@ -1339,7 +1301,7 @@ export function DetailsDialog(props: DetailsDialogProps) {
                 value={String(other.stream_status.error_count)}
               />
             )}
-            {other.stream_status.end_error && !clientStoppedReceiving && (
+            {other.stream_status.end_error && (
               <DetailRow
                 label={t('End Error')}
                 value={other.stream_status.end_error}

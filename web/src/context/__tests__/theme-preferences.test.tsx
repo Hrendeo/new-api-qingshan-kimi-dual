@@ -26,7 +26,6 @@ import {
   useThemeCustomization,
 } from '@/context/theme-customization-provider'
 import { ThemeProvider, useTheme } from '@/context/theme-provider'
-import { useSiteThemePreviewScope } from '@/hooks/use-site-theme-preview'
 import { initializeFrontendCache } from '@/lib/frontend-cache'
 import { parseSiteTheme } from '@/lib/site-theme'
 import { DEFAULT_SITE_THEME } from '@/lib/theme-customization'
@@ -90,16 +89,10 @@ function ThemeControls() {
   )
 }
 
-function PreviewScope() {
-  useSiteThemePreviewScope()
-  return null
-}
-
-function ThemeFixture({ preview = true }: { preview?: boolean }) {
+function ThemeFixture() {
   return (
     <ThemeProvider>
       <ThemeCustomizationProvider>
-        {preview && <PreviewScope />}
         <ThemeControls />
       </ThemeCustomizationProvider>
     </ThemeProvider>
@@ -108,13 +101,12 @@ function ThemeFixture({ preview = true }: { preview?: boolean }) {
 
 beforeEach(() => {
   useSystemConfigStore.getState().setConfig({ siteTheme: DEFAULT_SITE_THEME })
-  useAuthStore.getState().auth.setUser({ id: 1, username: 'admin', role: 10 })
+  useAuthStore.getState().auth.reset()
   localStorage.clear()
 })
 
 afterEach(() => {
   cleanup()
-  useAuthStore.getState().auth.reset()
   vi.restoreAllMocks()
   localStorage.clear()
   for (const cookie of document.cookie.split(';')) {
@@ -147,7 +139,7 @@ describe('theme preference persistence', () => {
     expect(document.body).toHaveAttribute('data-theme-content-layout', 'full')
   })
 
-  it('restores site identity after remounting while retaining local layout', async () => {
+  it('restores all customized preferences after remounting without writing cookies', async () => {
     const user = userEvent.setup()
     const first = render(<ThemeFixture />)
 
@@ -155,10 +147,10 @@ describe('theme preference persistence', () => {
     first.unmount()
     render(<ThemeFixture />)
 
-    expect(screen.getByLabelText('Theme mode')).toHaveTextContent('light')
-    expect(document.documentElement).toHaveClass('light')
-    expect(document.body).not.toHaveAttribute('data-theme-preset')
-    expect(document.body).toHaveAttribute('data-theme-font', 'system')
+    expect(screen.getByLabelText('Theme mode')).toHaveTextContent('dark')
+    expect(document.documentElement).toHaveClass('dark')
+    expect(document.body).toHaveAttribute('data-theme-preset', 'rose-garden')
+    expect(document.body).toHaveAttribute('data-theme-font', 'serif')
     expect(document.body).toHaveAttribute('data-theme-radius', 'lg')
     expect(document.body).toHaveAttribute('data-theme-scale', 'sm')
     expect(document.body).toHaveAttribute(
@@ -166,15 +158,7 @@ describe('theme preference persistence', () => {
       'centered'
     )
     for (const [key, value] of Object.entries(savedPreferences)) {
-      expect(localStorage.getItem(key)).toBe(
-        [
-          'newapi:theme:v1:mode',
-          'newapi:theme:v1:preset',
-          'newapi:theme:v1:font',
-        ].includes(key)
-          ? null
-          : value
-      )
+      expect(localStorage.getItem(key)).toBe(value)
     }
     expect(document.cookie).toBe('')
   })
@@ -256,7 +240,7 @@ describe('theme preference persistence', () => {
     expect(document.body).not.toHaveAttribute('data-theme-preset')
   })
 
-  it('ignores stale personal identity after frontend cache initialization', () => {
+  it('preserves saved theme preferences during frontend cache initialization', () => {
     for (const [key, value] of Object.entries(savedPreferences)) {
       localStorage.setItem(key, value)
     }
@@ -266,8 +250,8 @@ describe('theme preference persistence', () => {
     initializeFrontendCache()
     render(<ThemeFixture />)
 
-    expect(screen.getByLabelText('Theme mode')).toHaveTextContent('light')
-    expect(document.body).not.toHaveAttribute('data-theme-preset')
+    expect(screen.getByLabelText('Theme mode')).toHaveTextContent('dark')
+    expect(document.body).toHaveAttribute('data-theme-preset', 'rose-garden')
     for (const [key, value] of Object.entries(savedPreferences)) {
       expect(localStorage.getItem(key)).toBe(value)
     }
@@ -276,20 +260,20 @@ describe('theme preference persistence', () => {
 })
 
 describe('theme font selection', () => {
-  it('keeps a temporary Sans preview while switching presets, then restores site font on remount', async () => {
+  it('keeps manually selected Sans after remounting and switching presets', async () => {
     const user = userEvent.setup()
     const first = render(<ThemeFixture />)
 
     await user.click(screen.getByRole('button', { name: 'Sans font' }))
+    first.unmount()
+    render(<ThemeFixture />)
+
     expect(document.body).toHaveAttribute('data-theme-font', 'sans')
-    expect(localStorage.getItem('newapi:theme:v1:font')).toBeNull()
+    expect(localStorage.getItem('newapi:theme:v1:font')).toBe('sans')
 
     await user.click(screen.getByRole('button', { name: 'Anthropic preset' }))
 
     expect(document.body).toHaveAttribute('data-theme-font', 'sans')
-    first.unmount()
-    render(<ThemeFixture />)
-    expect(document.body).toHaveAttribute('data-theme-font', 'system')
   })
 
   it('restores the browser font after selecting Auto and remounting', async () => {
@@ -300,7 +284,7 @@ describe('theme font selection', () => {
     await user.click(screen.getByRole('button', { name: 'Auto font' }))
 
     expect(document.body).toHaveAttribute('data-theme-font', 'system')
-    expect(localStorage.getItem('newapi:theme:v1:font')).toBe('sans')
+    expect(localStorage.getItem('newapi:theme:v1:font')).toBe('default')
 
     first.unmount()
     render(<ThemeFixture />)
@@ -324,39 +308,6 @@ describe('theme font selection', () => {
 })
 
 describe('site defaults and personal preferences', () => {
-  it('does not allow an administrator to preview outside the site theme editor', async () => {
-    render(<ThemeFixture preview={false} />)
-    await userEvent
-      .setup()
-      .click(screen.getByRole('button', { name: 'Customize' }))
-    expect(screen.getByLabelText('Theme mode')).toHaveTextContent('light')
-    expect(document.body).not.toHaveAttribute('data-theme-preset')
-    expect(document.body).toHaveAttribute('data-theme-font', 'system')
-  })
-
-  it('restores the site identity when the theme editor closes', async () => {
-    const view = render(<ThemeFixture />)
-    await userEvent
-      .setup()
-      .click(screen.getByRole('button', { name: 'Customize' }))
-    expect(screen.getByLabelText('Theme mode')).toHaveTextContent('dark')
-    view.rerender(<ThemeFixture preview={false} />)
-    expect(screen.getByLabelText('Theme mode')).toHaveTextContent('light')
-    expect(document.body).not.toHaveAttribute('data-theme-preset')
-    expect(document.body).toHaveAttribute('data-theme-font', 'system')
-  })
-
-  it('does not allow a regular user to override the published site identity', async () => {
-    useAuthStore.getState().auth.setUser({ id: 2, username: 'member', role: 1 })
-    render(<ThemeFixture />)
-    await userEvent
-      .setup()
-      .click(screen.getByRole('button', { name: 'Customize' }))
-    expect(screen.getByLabelText('Theme mode')).toHaveTextContent('light')
-    expect(document.body).not.toHaveAttribute('data-theme-preset')
-    expect(document.body).toHaveAttribute('data-theme-font', 'system')
-  })
-
   it('applies site defaults and language to a first-time visitor', () => {
     useSystemConfigStore.getState().setConfig({
       siteTheme: {
@@ -393,7 +344,7 @@ describe('site defaults and personal preferences', () => {
     expect(document.body).toHaveAttribute('data-theme-font', 'editorial')
   })
 
-  it('restores the site preset and font after refreshing a temporary preview', async () => {
+  it('preserves an explicit Default preset and Auto font after refresh', async () => {
     useSystemConfigStore.getState().setConfig({
       siteTheme: {
         ...DEFAULT_SITE_THEME,
@@ -408,8 +359,8 @@ describe('site defaults and personal preferences', () => {
     first.unmount()
     render(<ThemeFixture />)
 
-    expect(document.body).toHaveAttribute('data-theme-preset', 'porcelain-rose')
-    expect(document.body).toHaveAttribute('data-theme-font', 'editorial')
+    expect(document.body).not.toHaveAttribute('data-theme-preset')
+    expect(document.body).toHaveAttribute('data-theme-font', 'system')
   })
 
   it('follows later site updates after Reset clears personal overrides', async () => {
@@ -434,7 +385,7 @@ describe('site defaults and personal preferences', () => {
     expect(localStorage.getItem('newapi:theme:v1:preset')).toBeNull()
   })
 
-  it('cancels temporary identity previews on site updates even when storage is blocked', async () => {
+  it('keeps in-memory personal overrides across site updates when storage is blocked', async () => {
     vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
       throw new DOMException('Blocked')
     })
@@ -451,31 +402,9 @@ describe('site defaults and personal preferences', () => {
       })
     )
 
-    expect(screen.getByLabelText('Theme mode')).toHaveTextContent('light')
-    expect(document.body).toHaveAttribute('data-theme-preset', 'atelier-ink')
-    expect(document.body).toHaveAttribute('data-theme-font', 'editorial')
-  })
-
-  it('cancels temporary previews when an administrator republishes the same settings', async () => {
-    useSystemConfigStore.getState().setConfig({
-      siteTheme: parseSiteTheme(
-        JSON.stringify({ ...DEFAULT_SITE_THEME, revision: 'first' })
-      ),
-    })
-    render(<ThemeFixture />)
-    await userEvent
-      .setup()
-      .click(screen.getByRole('button', { name: 'Customize' }))
-    act(() =>
-      useSystemConfigStore.getState().setConfig({
-        siteTheme: parseSiteTheme(
-          JSON.stringify({ ...DEFAULT_SITE_THEME, revision: 'second' })
-        ),
-      })
-    )
-    expect(screen.getByLabelText('Theme mode')).toHaveTextContent('light')
-    expect(document.body).not.toHaveAttribute('data-theme-preset')
-    expect(document.body).toHaveAttribute('data-theme-font', 'system')
+    expect(screen.getByLabelText('Theme mode')).toHaveTextContent('dark')
+    expect(document.body).toHaveAttribute('data-theme-preset', 'rose-garden')
+    expect(document.body).toHaveAttribute('data-theme-font', 'serif')
   })
 
   it('does not overwrite an explicit language when site language changes', async () => {

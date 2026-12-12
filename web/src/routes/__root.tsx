@@ -23,8 +23,6 @@ import {
   Outlet,
   redirect,
   useNavigate,
-  useRouter,
-  useRouterState,
 } from '@tanstack/react-router'
 import { TanStackRouterDevtools } from '@tanstack/react-router-devtools'
 import { useEffect } from 'react'
@@ -36,7 +34,6 @@ import { saveAffiliateCode } from '@/features/auth/lib/storage'
 import { GeneralError } from '@/features/errors/general-error'
 import { NotFoundError } from '@/features/errors/not-found-error'
 import { getSetupStatus } from '@/features/setup/api'
-import { useStatusSynchronization } from '@/hooks/use-status'
 import { useSystemConfig } from '@/hooks/use-system-config'
 import {
   bootstrapAuthentication,
@@ -45,25 +42,14 @@ import {
 } from '@/lib/auth-session'
 import { subscribeAuthSessionEvents } from '@/lib/auth-session-sync'
 import { resolveLegacyRoute } from '@/lib/legacy-route'
-import { warmCommonRouteChunks } from '@/lib/route-warmup'
 import { useAuthStore } from '@/stores/auth-store'
 
 function RootComponent() {
   const navigate = useNavigate()
-  const router = useRouter()
-  const pathname = useRouterState({
-    select: (state) => state.location.pathname,
-  })
-  const authenticated = useAuthStore((state) => Boolean(state.auth.user))
-  useEffect(
-    () => warmCommonRouteChunks(router, pathname, authenticated),
-    [router, pathname, authenticated]
-  )
   const queryClient = useQueryClient()
 
   // Load system configuration (logo, system name, etc.) from backend
   useSystemConfig({ autoLoad: true })
-  useStatusSynchronization()
 
   useEffect(() => {
     const aff = new URLSearchParams(window.location.search).get('aff')?.trim()

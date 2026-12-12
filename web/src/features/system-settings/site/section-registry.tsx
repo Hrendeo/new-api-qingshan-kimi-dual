@@ -1,16 +1,3 @@
-import { SystemInfoSection } from '../general/system-info-section'
-import {
-  parseHeaderNavModules,
-  parseSidebarModulesAdmin,
-  serializeHeaderNavModules,
-  serializeSidebarModulesAdmin,
-} from '../maintenance/config'
-import { HeaderNavigationSection } from '../maintenance/header-navigation-section'
-import { NoticeSection } from '../maintenance/notice-section'
-import { SidebarModulesSection } from '../maintenance/sidebar-modules-section'
-import type { SiteSettings } from '../types'
-import { createSectionRegistry } from '../utils/section-registry'
-import { ContactSettingsSection } from './contact-settings-section'
 /*
 Copyright (C) 2023-2026 QuantumNous
 
@@ -29,16 +16,24 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import {
-  SITE_SECTION_META,
-  SITE_DEFAULT_SECTION,
-  type SiteSectionId,
-} from './section-metadata'
+import { SystemInfoSection } from '../general/system-info-section'
 import { ThemeSettingsSection } from './theme-settings-section'
+import {
+  parseHeaderNavModules,
+  parseSidebarModulesAdmin,
+  serializeHeaderNavModules,
+  serializeSidebarModulesAdmin,
+} from '../maintenance/config'
+import { HeaderNavigationSection } from '../maintenance/header-navigation-section'
+import { NoticeSection } from '../maintenance/notice-section'
+import { SidebarModulesSection } from '../maintenance/sidebar-modules-section'
+import type { SiteSettings } from '../types'
+import { createSectionRegistry } from '../utils/section-registry'
 
 const SITE_SECTIONS = [
   {
-    ...SITE_SECTION_META.systemInfo,
+    id: 'system-info',
+    titleKey: 'System Information',
     build: (settings: SiteSettings) => (
       <SystemInfoSection
         defaultValues={{
@@ -61,13 +56,15 @@ const SITE_SECTIONS = [
     ),
   },
   {
-    ...SITE_SECTION_META.notice,
+    id: 'notice',
+    titleKey: 'System Notice',
     build: (settings: SiteSettings) => (
       <NoticeSection defaultValue={settings.Notice ?? ''} />
     ),
   },
   {
-    ...SITE_SECTION_META.headerNavigation,
+    id: 'header-navigation',
+    titleKey: 'Header navigation',
     build: (settings: SiteSettings) => {
       const headerNavConfig = parseHeaderNavModules(settings.HeaderNavModules)
       const headerNavSerialized = serializeHeaderNavModules(headerNavConfig)
@@ -80,7 +77,8 @@ const SITE_SECTIONS = [
     },
   },
   {
-    ...SITE_SECTION_META.sidebarModules,
+    id: 'sidebar-modules',
+    titleKey: 'Sidebar modules',
     build: (settings: SiteSettings) => {
       const sidebarConfig = parseSidebarModulesAdmin(
         settings.SidebarModulesAdmin
@@ -95,25 +93,23 @@ const SITE_SECTIONS = [
     },
   },
   {
-    ...SITE_SECTION_META.theme,
+    id: 'theme',
+    titleKey: 'Site theme',
     build: () => <ThemeSettingsSection />,
   },
-  { ...SITE_SECTION_META.contact, build: () => <ContactSettingsSection /> },
 ] as const
+
+export type SiteSectionId = (typeof SITE_SECTIONS)[number]['id']
 
 const siteRegistry = createSectionRegistry<SiteSectionId, SiteSettings>({
   sections: SITE_SECTIONS,
-  defaultSection: SITE_DEFAULT_SECTION,
+  defaultSection: 'system-info',
   basePath: '/system-settings/site',
   urlStyle: 'path',
 })
 
+export const SITE_SECTION_IDS = siteRegistry.sectionIds
+export const SITE_DEFAULT_SECTION = siteRegistry.defaultSection
+export const getSiteSectionNavItems = siteRegistry.getSectionNavItems
 export const getSiteSectionContent = siteRegistry.getSectionContent
 export const getSiteSectionMeta = siteRegistry.getSectionMeta
-
-export {
-  SITE_SECTION_IDS,
-  SITE_DEFAULT_SECTION,
-  type SiteSectionId,
-} from './section-metadata'
-export { getSiteSectionNavItems } from './section-metadata'

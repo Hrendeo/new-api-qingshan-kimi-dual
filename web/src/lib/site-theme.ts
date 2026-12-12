@@ -18,10 +18,6 @@ export function parseSiteTheme(value: unknown): SiteThemeDefaults {
     }
     const fields = parsed as Record<string, unknown>
     return {
-      ...(typeof fields.revision === 'string' &&
-      /^[A-Za-z0-9_-]{1,64}$/.test(fields.revision)
-        ? { revision: fields.revision }
-        : {}),
       preset: THEME_PRESET_VALUES.has(fields.preset as ThemePreset)
         ? (fields.preset as ThemePreset)
         : DEFAULT_SITE_THEME.preset,

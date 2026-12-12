@@ -17,34 +17,11 @@ import { Input } from '@/components/ui/input'
 
 import { StudioAuthLayout, type StudioAuthPreset } from '../studio-auth-layout'
 
-const { mockStatus } = vi.hoisted(() => ({
-  mockStatus: vi.fn(
-    (): {
-      status: {
-        register_enabled?: boolean
-        self_use_mode_enabled?: boolean
-      }
-    } => ({
-      status: { register_enabled: true },
-    })
-  ),
-}))
-
-vi.mock('@/hooks/use-status', () => ({ useStatus: mockStatus }))
-
-function renderLayout(
-  component: () => React.ReactNode,
-  initialEntry: '/sign-in' | '/sign-up' = '/sign-in'
-) {
+function renderLayout(component: () => React.ReactNode) {
   const root = createRootRoute({ component: Outlet })
   const login = createRoute({
     getParentRoute: () => root,
     path: '/sign-in',
-    component,
-  })
-  const signUp = createRoute({
-    getParentRoute: () => root,
-    path: '/sign-up',
     component,
   })
   const home = createRoute({
@@ -53,86 +30,14 @@ function renderLayout(
     component: () => <h1>Home destination</h1>,
   })
   const router = createRouter({
-    routeTree: root.addChildren([login, signUp, home]),
-    history: createMemoryHistory({ initialEntries: [initialEntry] }),
+    routeTree: root.addChildren([login, home]),
+    history: createMemoryHistory({ initialEntries: ['/sign-in'] }),
   })
   return render(<RouterProvider router={router} />)
 }
 
 afterEach(async () => {
   await i18next.changeLanguage('en')
-})
-
-it('shows the animated account switch only when registration is available', async () => {
-  renderLayout(
-    () => (
-      <StudioAuthLayout
-        preset='aurora-white-pro'
-        systemName='Example site'
-        loading={false}
-      >
-        <h2>Account form</h2>
-        <p>
-          Don't have <a href='/sign-up'>an account?</a>
-        </p>
-        <form aria-label='Account form'>
-          <Input aria-label='Username' />
-        </form>
-      </StudioAuthLayout>
-    ),
-    '/sign-in'
-  )
-
-  const switchNav = await screen.findByRole('navigation', { name: 'Account' })
-  expect(switchNav).toHaveAttribute('data-register', 'false')
-  expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute(
-    'aria-current',
-    'page'
-  )
-  await userEvent
-    .setup()
-    .click(screen.getByRole('link', { name: 'Create an account' }))
-  expect(
-    await screen.findByRole('heading', { name: 'Account form' })
-  ).toBeVisible()
-  expect(screen.getByRole('navigation', { name: 'Account' })).toHaveAttribute(
-    'data-register',
-    'true'
-  )
-})
-
-it('hides the registration switch for self-use or disabled registration', async () => {
-  mockStatus.mockReturnValueOnce({
-    status: { register_enabled: true, self_use_mode_enabled: true },
-  })
-  renderLayout(() => (
-    <StudioAuthLayout
-      preset='aurora-white-pro'
-      systemName='Example site'
-      loading={false}
-    >
-      <p>Sign-in form</p>
-    </StudioAuthLayout>
-  ))
-  expect(await screen.findByText('Sign-in form')).toBeVisible()
-  expect(
-    screen.queryByRole('navigation', { name: 'Account' })
-  ).not.toBeInTheDocument()
-
-  mockStatus.mockReturnValueOnce({ status: { register_enabled: false } })
-  renderLayout(() => (
-    <StudioAuthLayout
-      preset='aurora-white-pro'
-      systemName='Example site'
-      loading={false}
-    >
-      <p>Registration is closed</p>
-    </StudioAuthLayout>
-  ))
-  expect(await screen.findByText('Registration is closed')).toBeVisible()
-  expect(
-    screen.queryByRole('navigation', { name: 'Account' })
-  ).not.toBeInTheDocument()
 })
 
 it('preserves typed fields, validation messages and disabled submit when the visual theme changes', async () => {
@@ -279,70 +184,4 @@ it('keeps the form available while site branding is still loading', async () => 
     'href',
     '/'
   )
-})
-
-it.each([
-  [undefined, '/brand/login-mark.svg'],
-  ['', '/brand/login-mark.svg'],
-  [
-    'https://cdn.pixinvent.com/pi-assets/vuexy/admin-template/logo/logo.svg',
-    '/brand/login-mark.svg',
-  ],
-  [
-    'https://example.test/custom-brand.svg',
-    'https://example.test/custom-brand.svg',
-  ],
-])(
-  'uses configured logo %s with the local asset only for the original or missing logo',
-  async (logo, expected) => {
-    const view = renderLayout(() => (
-      <StudioAuthLayout
-        preset='aurora-studio'
-        systemName='Configured brand'
-        logo={logo}
-        loading={false}
-      >
-        <p>Existing form</p>
-      </StudioAuthLayout>
-    ))
-    await screen.findByRole('link', { name: 'Configured brand' })
-    const images = view.container.querySelectorAll('img')
-    expect(images).toHaveLength(2)
-    for (const image of images) {
-      expect(image).toHaveAttribute('src', expected)
-    }
-  }
-)
-
-it('follows a changed administrator logo without resetting the login form', async () => {
-  function Harness() {
-    const [logo, setLogo] = useState('/initial-brand.svg')
-    return (
-      <>
-        <Button onClick={() => setLogo('/updated-brand.svg')}>
-          Update brand
-        </Button>
-        <StudioAuthLayout
-          preset='rose-cloud'
-          systemName='Configured brand'
-          logo={logo}
-          loading={false}
-        >
-          <label>
-            Account
-            <Input />
-          </label>
-        </StudioAuthLayout>
-      </>
-    )
-  }
-  const view = renderLayout(Harness)
-  const field = await screen.findByRole('textbox', { name: 'Account' })
-  const user = userEvent.setup()
-  await user.type(field, 'person@example.test')
-  await user.click(screen.getByRole('button', { name: 'Update brand' }))
-  for (const image of view.container.querySelectorAll('img')) {
-    expect(image).toHaveAttribute('src', '/updated-brand.svg')
-  }
-  expect(field).toHaveValue('person@example.test')
 })

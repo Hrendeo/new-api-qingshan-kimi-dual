@@ -195,7 +195,7 @@ export function getReasoningEffortVariant(
 export function getTimeColor(
   seconds: number
 ): 'success' | 'warning' | 'danger' {
-  if (seconds <= 10) return 'success'
+  if (seconds < 10) return 'success'
   if (seconds < 30) return 'warning'
   return 'danger'
 }
@@ -206,7 +206,8 @@ export function getTimeColor(
 export function getFirstResponseTimeColor(
   seconds: number
 ): 'success' | 'warning' | 'danger' {
-  if (seconds <= 10) return 'success'
+  if (seconds < 5) return 'success'
+  if (seconds < 10) return 'warning'
   return 'danger'
 }
 
@@ -228,24 +229,8 @@ export function getResponseTimeColor(
   seconds: number,
   completionTokens: number
 ): 'success' | 'warning' | 'danger' {
-  if (seconds <= 10) return 'success'
-  if (completionTokens < 100) return getTimeColor(seconds)
+  if (completionTokens < 100 || seconds <= 0) return getTimeColor(seconds)
   return getThroughputColor(completionTokens / seconds)
-}
-
-export function isClientOnlyDisconnect(
-  status: LogOtherData['stream_status'] | null | undefined
-): boolean {
-  if (
-    status?.status !== 'error' ||
-    status.end_reason !== 'client_gone' ||
-    (status.end_error && status.end_error !== 'context canceled') ||
-    (status.error_count ?? 0) > 0 ||
-    (status.errors?.length ?? 0) > 0
-  ) {
-    return false
-  }
-  return !['failed', 'incomplete'].includes(status.response_status ?? '')
 }
 
 /**

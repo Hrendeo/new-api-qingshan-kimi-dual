@@ -170,59 +170,6 @@ describe('usage facts billing details', () => {
   })
   const queryClients: QueryClient[] = []
 
-  test('hides a requested 1h cache TTL when upstream omits its write count', () => {
-    queryClients.push(renderDetails({ prompt_cache_requested_ttl: '1h' }))
-
-    expect(screen.getByRole('dialog')).toBeVisible()
-    expect(screen.queryByText('Token Breakdown')).toBeNull()
-    expect(screen.queryByText('Request')).toBeNull()
-    expect(
-      screen.queryByText('Cache lifetime specified in the request.')
-    ).toBeNull()
-    expect(screen.queryByText('Cache Write (1h)')).toBeNull()
-  })
-
-  test('shows confirmed 1h cache writes without an unconfirmed request row', () => {
-    queryClients.push(
-      renderDetails({
-        prompt_cache_requested_ttl: '1h',
-        cache_creation_tokens_1h: 120,
-      })
-    )
-
-    expect(rowValue('Cache Write (1h)')).toBe('120')
-    expect(screen.queryByText('Request')).toBeNull()
-  })
-
-  test.each([undefined, 'upstream_aggregate_zero'])(
-    'hides an explicit zero alongside the requested TTL (source=%s)',
-    (source) => {
-      queryClients.push(
-        renderDetails(
-          {
-            prompt_cache_requested_ttl: '1h',
-            cache_creation_tokens_1h: 0,
-            cache_creation_split_source: source,
-          },
-          400
-        )
-      )
-      expect(screen.queryByText('Cache Write (1h)')).toBeNull()
-      expect(screen.queryByText('Request')).toBeNull()
-      const note = screen.queryByText(
-        'Derived from zero total cache writes reported by the upstream.'
-      )
-      if (source) expect(note).toBeVisible()
-      else expect(note).toBeNull()
-    }
-  )
-
-  test('hides a reported zero when all other counts are absent', () => {
-    queryClients.push(renderDetails({ cache_creation_tokens_1h: 0 }))
-    expect(screen.queryByText('Cache Write (1h)')).toBeNull()
-    expect(screen.queryByText('Request')).toBeNull()
-  })
-
   test('shows actual billable image and cache tokens while retaining the aggregate cache count', () => {
     queryClients.push(
       renderDetails(

@@ -5,7 +5,6 @@ import { useTranslation } from 'react-i18next'
 import { PublicLayout } from '@/components/layout'
 import { Footer } from '@/components/layout/components/footer'
 import { useThemeCustomization } from '@/context/theme-customization-provider'
-import { useStatus } from '@/hooks/use-status'
 import { useSystemConfig } from '@/hooks/use-system-config'
 
 import '@/styles/brand-pages.css'
@@ -14,7 +13,7 @@ import { brandHomeCopy } from './brand-home.locale'
 type BrandHomeProps = { isAuthenticated: boolean }
 type Preset = 'porcelain-rose' | 'nocturne-jade' | 'atelier-ink'
 
-function RoseArtwork(props: { caption: string }) {
+function RoseArtwork() {
   return (
     <div className='brand-art brand-art-rose' aria-hidden='true'>
       <div className='rose-halo' />
@@ -27,7 +26,7 @@ function RoseArtwork(props: { caption: string }) {
           <circle cx='180' cy='180' r='9' />
         </svg>
       </div>
-      <span className='rose-caption'>{props.caption}</span>
+      <span className='rose-caption'>EST. FOR EVERYDAY</span>
     </div>
   )
 }
@@ -38,9 +37,7 @@ function JadeArtwork(props: { label: string }) {
       <div className='jade-index'>01 / 03</div>
       <div className='jade-orbit jade-orbit-one' />
       <div className='jade-orbit jade-orbit-two' />
-      <div className='jade-core' aria-hidden='true'>
-        —
-      </div>
+      <div className='jade-core'>一</div>
       <div className='jade-node jade-node-a' />
       <div className='jade-node jade-node-b' />
       <div className='jade-node jade-node-c' />
@@ -51,22 +48,20 @@ function JadeArtwork(props: { label: string }) {
   )
 }
 
-function AtelierArtwork(props: {
-  label: string
-  heading: string
-  title: string
-  caption: string
-  monogram: string
-}) {
+function AtelierArtwork(props: { label: string }) {
   return (
     <div className='brand-art brand-art-atelier' aria-label={props.label}>
       <div className='atelier-paper'>
-        <span>{props.heading}</span>
-        <b>{props.title}</b>
+        <span>STUDIO / 01</span>
+        <b>
+          有序
+          <br />
+          而行
+        </b>
         <i />
-        <small>{props.caption}</small>
+        <small>ACCOUNT · SERVICE · HISTORY</small>
       </div>
-      <div className='atelier-seal'>{props.monogram}</div>
+      <div className='atelier-seal'>W</div>
     </div>
   )
 }
@@ -74,7 +69,6 @@ function AtelierArtwork(props: {
 export default function BrandHome(props: BrandHomeProps) {
   const { i18n } = useTranslation()
   const { systemName, logo } = useSystemConfig()
-  const { status } = useStatus()
   const { customization } = useThemeCustomization()
   const preset = customization.preset as Preset
   const isChinese = (i18n.resolvedLanguage || i18n.language)
@@ -84,11 +78,7 @@ export default function BrandHome(props: BrandHomeProps) {
   const isRose = preset === 'porcelain-rose'
   const isJade = preset === 'nocturne-jade'
   const isAtelier = preset === 'atelier-ink'
-  const canRegister =
-    Boolean(status) &&
-    !status?.self_use_mode_enabled &&
-    status?.register_enabled !== false
-  const brandName = systemName
+  const brandName = systemName || '清山科技'
 
   return (
     <PublicLayout showMainContainer={false}>
@@ -101,7 +91,11 @@ export default function BrandHome(props: BrandHomeProps) {
               <span />
               {text.eyebrow}
             </div>
-            <h1>{text.title}</h1>
+            <h1>
+              {isJade && !isChinese
+                ? 'A clearer path\nfor every request.'
+                : text.title}
+            </h1>
             <p className='brand-lede'>{text.body}</p>
             <div className='brand-actions'>
               <Link
@@ -116,7 +110,7 @@ export default function BrandHome(props: BrandHomeProps) {
                 <ArrowUpRight aria-hidden='true' />
               </Link>
             </div>
-            {!props.isAuthenticated && canRegister && (
+            {!props.isAuthenticated && (
               <p className='brand-register'>
                 {text.note}{' '}
                 <Link to='/sign-up'>
@@ -127,17 +121,9 @@ export default function BrandHome(props: BrandHomeProps) {
             )}
           </div>
           <div className='brand-hero-art'>
-            {isRose && <RoseArtwork caption={text.artCaption} />}
+            {isRose && <RoseArtwork />}
             {isJade && <JadeArtwork label={text.mark} />}
-            {isAtelier && (
-              <AtelierArtwork
-                label={text.mark}
-                heading={text.artHeading}
-                title={text.artTitle}
-                caption={text.artDetails}
-                monogram={brandName.slice(0, 1)}
-              />
-            )}
+            {isAtelier && <AtelierArtwork label={text.mark} />}
           </div>
           <a className='brand-scroll' href='#brand-overview'>
             <ArrowDown aria-hidden='true' /> <span>{text.note}</span>

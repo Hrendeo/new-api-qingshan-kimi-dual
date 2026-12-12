@@ -319,17 +319,15 @@ async function performRefreshWithBrowserLock(
 ): Promise<RefreshOutcome> {
   try {
     if (typeof navigator === 'undefined' || !navigator.locks) {
-      return await runRefresh(refreshEpoch)
+      return runRefresh(refreshEpoch)
     }
-    return await navigator.locks.request(
+    return navigator.locks.request(
       'new-api:auth-refresh',
       { mode: 'exclusive' },
       () => runRefresh(refreshEpoch)
     )
   } catch (error: unknown) {
-    if (authEpoch === refreshEpoch) {
-      useAuthStore.getState().auth.setBootstrapState('idle')
-    }
+    useAuthStore.getState().auth.setBootstrapState('idle')
     return { kind: 'transient_error', error }
   }
 }
