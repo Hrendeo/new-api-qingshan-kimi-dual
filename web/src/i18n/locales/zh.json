@@ -7970,8 +7970,6 @@
     "Three steps to connect": "三步接入",
     "Transformers use attention to learn relationships between tokens in a sequence.": "Transformer 通过注意力机制学习序列中各个词元之间的关系。",
     "What is a transformer?": "什么是 Transformer？",
-    "starts with a clear space.": "来自清晰的空间。",
-    "Stopping output does not stop generation or billing": "停止显示不会停止上游生成或计费",
-    "Client stopped receiving output": "客户端结束接收"
+    "starts with a clear space.": "来自清晰的空间。"
   }
 }

@@ -51,7 +51,7 @@ func mshCacheWriteSplit(header http.Header) *dto.ClaudeCacheCreationUsage {
 
 // Preserve body counters when both sources report a split. Only attach
 // headers when the split is consistent with the body's total cache writes.
-func normalizeKimiCacheWriteSplit(usage *dto.Usage, header http.Header, rawBody []byte, info *relaycommon.RelayInfo) (*dto.ClaudeCacheCreationUsage, bool) {
+func normalizeKimiCacheWriteSplit(usage *dto.Usage, header http.Header, rawBody []byte, requestedTTL string) (*dto.ClaudeCacheCreationUsage, bool) {
 	if usage == nil {
 		return nil, false
 	}
@@ -77,25 +77,8 @@ func normalizeKimiCacheWriteSplit(usage *dto.Usage, header http.Header, rawBody 
 		return nil, false
 	}
 	if measured && total == 0 {
-		bodySplit, hasSplit := usage.ReportedCacheCreation()
 		clearKimiCacheCreation(usage)
-		hits, known := kimiCacheReadTotal(rawBody)
-		if !known || hits <= 0 {
-			return nil, false
-		}
-		if kimiBodyHasCacheCreationSplit(rawBody) || ojson.GetBytes(rawBody, "usage.billing_usage").Exists() {
-			if !hasSplit || bodySplit.Ephemeral5mInputTokens != 0 || bodySplit.Ephemeral1hInputTokens != 0 {
-				return nil, false
-			}
-		}
-		if len(header.Values(mshCacheWrite5m))+len(header.Values(mshCacheWrite1h)) != 0 {
-			h := mshCacheWriteSplit(header)
-			if h == nil || h.Ephemeral5mInputTokens != 0 || h.Ephemeral1hInputTokens != 0 {
-				return nil, false
-			}
-		}
-		usage.CacheCreation = &dto.ClaudeCacheCreationUsage{Has5m: true, Has1h: true, Source: "upstream_zero_total", Derived: true}
-		return usage.CacheCreation, true
+		return nil, false
 	}
 	if split, ok := usage.ReportedCacheCreation(); ok {
 		usage.CacheCreation = &split
@@ -113,22 +96,8 @@ func normalizeKimiCacheWriteSplit(usage *dto.Usage, header http.Header, rawBody 
 		usage.CacheCreation = nil
 		return nil, false
 	}
-	requestedTTL, source := info.PromptCacheRequestedTTL, "requested_ttl"
-	// Kimi locks the TTL on the first write. A cache hit can retain an older TTL.
-	hits, readMeasured := kimiCacheReadTotal(rawBody)
-	if hits != 0 {
-		return nil, false
-	}
-	// OpenAI-compatible Kimi usage can omit cached_tokens while reporting
-	// newly written tokens in the same details object. Classify those writes
-	// by the provider default without adding an unreported read counter.
-	detailedWrites := ojson.GetBytes(rawBody, "usage.prompt_tokens_details.cache_write_tokens").Exists() ||
-		ojson.GetBytes(rawBody, "usage.input_tokens_details.cache_write_tokens").Exists()
-	if info.KimiCacheOptionsOmitted && (readMeasured || detailedWrites) {
-		requestedTTL, source = "5m", "provider_default"
-	}
 	if measured && total > 0 && (requestedTTL == "1h" || requestedTTL == "5m") {
-		split := &dto.ClaudeCacheCreationUsage{Has5m: true, Has1h: true, Source: source, Derived: true}
+		split := &dto.ClaudeCacheCreationUsage{Has5m: true, Has1h: true, Source: "requested_ttl", Derived: true}
 		if requestedTTL == "1h" {
 			split.Ephemeral1hInputTokens = total
 		} else {
@@ -212,7 +181,7 @@ func normalizeKimiResponseUsage(info *relaycommon.RelayInfo, header http.Header,
 	if !info.IsKimiPromptCacheChannel() {
 		return body
 	}
-	split, patch := normalizeKimiCacheWriteSplit(usage, header, body, info)
+	split, patch := normalizeKimiCacheWriteSplit(usage, header, body, info.PromptCacheRequestedTTL)
 	if patch {
 		if info.RelayFormat == types.RelayFormatOpenAI || info.RelayFormat == types.RelayFormatOpenAIResponses {
 			body = addKimiOpenAIWriteBreakdown(body, path, usage, split)
@@ -266,21 +235,12 @@ func normalizeKimiResponseUsage(info *relaycommon.RelayInfo, header http.Header,
 }
 
 func kimiCacheWriteTotal(body []byte) (int, bool) {
-	return kimiCacheCounter(body, []string{
+	total, has := 0, false
+	for _, path := range [...]string{
 		"usage.cache_creation_input_tokens", "usage.cache_write_tokens", "usage.cached_creation_tokens",
 		"usage.prompt_tokens_details.cache_creation_input_tokens", "usage.prompt_tokens_details.cache_write_tokens", "usage.prompt_tokens_details.cached_creation_tokens",
 		"usage.input_tokens_details.cache_creation_input_tokens", "usage.input_tokens_details.cache_write_tokens", "usage.input_tokens_details.cached_creation_tokens",
-	})
-}
-
-func kimiCacheReadTotal(body []byte) (int, bool) {
-	return kimiCacheCounter(body, []string{"usage.cached_tokens", "usage.prompt_tokens_details.cached_tokens",
-		"usage.input_tokens_details.cached_tokens", "usage.prompt_cache_hit_tokens", "usage.cache_read_input_tokens"})
-}
-
-func kimiCacheCounter(body []byte, paths []string) (int, bool) {
-	total, has := 0, false
-	for _, path := range paths {
+	} {
 		raw := ojson.GetBytes(body, path)
 		if !raw.Exists() {
 			continue
@@ -324,17 +284,9 @@ func hasExplicitZeroCacheWrites(body []byte) bool {
 	return ok && n == 0
 }
 
-func kimiCacheResponseHeaders(resp *http.Response, usage *dto.Usage, requestedTTL string, positiveWrite bool, body []byte) {
+func kimiCacheResponseHeaders(resp *http.Response, usage *dto.Usage, requestedTTL string, positiveWrite bool) {
 	if resp.Header == nil {
 		resp.Header = make(http.Header)
-	}
-	// Only publish counters present in the provider's response, before any
-	// local token-estimation fallback has been applied.
-	if prompt, measured := kimiCacheCounter(body, []string{"usage.prompt_tokens", "usage.input_tokens"}); measured {
-		resp.Header.Set("X-Msh-Usage-Prompt-Tokens", strconv.Itoa(prompt))
-		if cached, reported := kimiCacheReadTotal(body); reported {
-			resp.Header.Set("X-Msh-Usage-Cached-Tokens", strconv.Itoa(cached))
-		}
 	}
 	resp.Header.Del("X-Prompt-Cache-Requested-TTL")
 	resp.Header.Del(mshCacheWrite5m)

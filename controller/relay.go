@@ -80,12 +80,6 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		newAPIError *types.NewAPIError
 		ws          *websocket.Conn
 	)
-	var finishStream func()
-	defer func() {
-		if finishStream != nil {
-			finishStream()
-		}
-	}()
 
 	if relayFormat == types.RelayFormatOpenAIRealtime {
 		var err error
@@ -168,12 +162,6 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		return
 	}
 	relayInfo.SetRequestPluginIngress(ingressSteps, ingressRecord)
-	if relayInfo.IsStream {
-		switch relayFormat {
-		case types.RelayFormatOpenAI, types.RelayFormatOpenAIResponses, types.RelayFormatClaude, types.RelayFormatGemini:
-			finishStream = helper.ContinueTextStreamAfterDisconnect(c)
-		}
-	}
 
 	defer func() {
 		recovered := recover()
