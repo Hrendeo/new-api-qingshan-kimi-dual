@@ -6,7 +6,6 @@ import { policyLabel } from './policy-label'
 export function PolicyDecisionRecord(props: {
   events: PolicyEvent[] | null
   channelNames?: Record<number, string>
-  clientStoppedReceiving?: boolean
 }) {
   const { t } = useTranslation()
   return (
@@ -24,19 +23,12 @@ export function PolicyDecisionRecord(props: {
           </span>
           <p
             className={
-              event.decision.action === 'stop' &&
-              !(
-                props.clientStoppedReceiving &&
-                event.decision.reason === 'stream_not_successful'
-              )
+              event.decision.action === 'stop'
                 ? 'font-medium text-amber-700 dark:text-amber-400'
                 : 'font-medium'
             }
           >
-            {props.clientStoppedReceiving &&
-            event.decision.reason === 'stream_not_successful'
-              ? t('Client stopped receiving output')
-              : policyLabel(t, event.decision.reason)}
+            {policyLabel(t, event.decision.reason)}
             {event.channel_id
               ? ` · ${props.channelNames?.[event.channel_id] ?? `#${event.channel_id}`}`
               : ''}

@@ -87,7 +87,6 @@ import {
   isViolationFeeLog,
   getFirstResponseTimeColor,
   getResponseTimeColor,
-  isClientOnlyDisconnect,
   getReasoningEffortVariant,
   logTokenName,
   renderAuditContent,
@@ -556,7 +555,6 @@ export function DetailsDialog(props: DetailsDialogProps) {
   const { t } = useTranslation()
   const { copiedText, copyToClipboard } = useCopyToClipboard({ notify: false })
   const other = parseLogOther(props.log.other)
-  const clientStoppedReceiving = isClientOnlyDisconnect(other?.stream_status)
   const typeConfig = getLogTypeConfig(props.log.type)
 
   const isViolation = isViolationFeeLog(other)
@@ -882,10 +880,7 @@ export function DetailsDialog(props: DetailsDialogProps) {
             label={t('Request policy decisions')}
             icon={<Route className='size-4' />}
           >
-            <PolicyDecisionRecord
-              events={adminInfo.request_policy}
-              clientStoppedReceiving={clientStoppedReceiving}
-            />
+            <PolicyDecisionRecord events={adminInfo.request_policy} />
           </DetailSection>
         ) : null}
         {props.isAdmin && other?.admin_info?.quota_saturation && (
@@ -1316,18 +1311,14 @@ export function DetailsDialog(props: DetailsDialogProps) {
               label={t('Status')}
               value={
                 <StatusBadge
-                  label={
-                    clientStoppedReceiving
-                      ? t('Client stopped receiving output')
-                      : other.stream_status.status || t('Error')
-                  }
-                  variant={clientStoppedReceiving ? 'neutral' : 'red'}
+                  label={other.stream_status.status || t('Error')}
+                  variant='red'
                   size='sm'
                   copyable={false}
                 />
               }
             />
-            {other.stream_status.end_reason && !clientStoppedReceiving && (
+            {other.stream_status.end_reason && (
               <DetailRow
                 label={t('End Reason')}
                 value={other.stream_status.end_reason}
@@ -1339,7 +1330,7 @@ export function DetailsDialog(props: DetailsDialogProps) {
                 value={String(other.stream_status.error_count)}
               />
             )}
-            {other.stream_status.end_error && !clientStoppedReceiving && (
+            {other.stream_status.end_error && (
               <DetailRow
                 label={t('End Error')}
                 value={other.stream_status.end_error}

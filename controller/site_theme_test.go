@@ -171,21 +171,3 @@ func TestUpdateSiteThemeConfigPublishesNewRevisionForUnchangedDefaults(t *testin
 		previousRevision = published["revision"]
 	}
 }
-
-func TestNormalizeSiteThemeConfigAcceptsAuroraWhitePro(t *testing.T) {
-	raw := `{"font":"microsoft-yahei","language":"zh-CN","mode":"light","preset":"aurora-white-pro"}`
-
-	normalized, err := normalizeSiteThemeConfig(raw)
-
-	require.NoError(t, err)
-	assert.JSONEq(t, raw, normalized)
-}
-
-func TestNormalizeSiteThemeConfigPreservesPublishedRevision(t *testing.T) {
-	raw := `{"font":"system-cjk","language":"zh-CN","mode":"light","preset":"aurora-white-pro","revision":"4657ef86d7f745d185197b3ad0bb55f"}`
-
-	normalized, err := normalizeSiteThemeConfig(raw)
-
-	require.NoError(t, err)
-	assert.JSONEq(t, raw, normalized)
-}

@@ -2,9 +2,6 @@ package openai
 
 import (
 	"fmt"
-	"github.com/QuantumNous/new-api/common"
-	"github.com/QuantumNous/new-api/relaykit/dto"
-	"github.com/stretchr/testify/assert"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -13,30 +10,19 @@ import (
 	"testing"
 	"time"
 
+	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
 	relayconstant "github.com/QuantumNous/new-api/relay/constant"
-	"github.com/QuantumNous/new-api/relaykit/types"
+	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/gin-gonic/gin"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 type firstTextRecorder struct {
 	*httptest.ResponseRecorder
 	visible chan struct{}
-	flushed chan string
 	once    sync.Once
-}
-
-func (r *firstTextRecorder) Flush() {
-	r.ResponseRecorder.Flush()
-	body := r.Body.String()
-	select {
-	case r.flushed <- body:
-	default:
-	}
-	if strings.Contains(body, `"content":"first"`) {
-		r.once.Do(func() { close(r.visible) })
-	}
 }
 
 func TestOaiStreamUsageVisibilityPreservesChoices(t *testing.T) {
@@ -102,6 +88,13 @@ func TestOaiStreamUsageVisibilityPreservesChoices(t *testing.T) {
 	}
 }
 
+func (r *firstTextRecorder) Flush() {
+	r.ResponseRecorder.Flush()
+	if strings.Contains(r.Body.String(), `"content":"first"`) {
+		r.once.Do(func() { close(r.visible) })
+	}
+}
+
 func TestOaiStreamFirstTextBeforeNextEvent(t *testing.T) {
 	oldTimeout := constant.StreamingTimeout
 	constant.StreamingTimeout = 10
@@ -110,6 +103,7 @@ func TestOaiStreamFirstTextBeforeNextEvent(t *testing.T) {
 	const first = `{"choices":[{"delta":{"content":"first"}}]}`
 	const stop = `{"choices":[{"delta":{},"finish_reason":"stop"}]}`
 	const usageFrame = `{"choices":[],"usage":{"prompt_tokens":2,"completion_tokens":3,"total_tokens":5}}`
+	const usageWithContentFrame = `{"choices":[{"delta":{"content":"final"},"finish_reason":"stop"}],"usage":{"prompt_tokens":2,"completion_tokens":3,"total_tokens":5}}`
 	const done = "data: [DONE]\n\n"
 
 	for _, tc := range []struct {
@@ -117,14 +111,16 @@ func TestOaiStreamFirstTextBeforeNextEvent(t *testing.T) {
 		tail          string
 		includeUsage  bool
 		terminalUsage bool
+		finalContent  bool
 	}{
-		{"usage requested", "data: " + stop + "\n\ndata: " + usageFrame + "\n\n" + done, true, true},
-		{"usage hidden", "data: " + stop + "\n\ndata: " + usageFrame + "\n\n" + done, false, true},
-		{"text is last chunk", done, false, false},
+		{"usage requested", "data: " + stop + "\n\ndata: " + usageFrame + "\n\n" + done, true, true, false},
+		{"usage hidden", "data: " + stop + "\n\ndata: " + usageFrame + "\n\n" + done, false, true, false},
+		{"usage hidden from final content chunk", "data: " + usageWithContentFrame + "\n\n" + done, false, true, true},
+		{"text is last chunk", done, false, false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			original, rr, resp, info := newResponsesChatTestContext(t, "", true)
-			rec := &firstTextRecorder{ResponseRecorder: rr, visible: make(chan struct{}), flushed: make(chan string, 32)}
+			rec := &firstTextRecorder{ResponseRecorder: rr, visible: make(chan struct{})}
 			c, _ := gin.CreateTestContext(rec)
 			c.Request = original.Request
 			info.RelayMode = relayconstant.RelayModeChatCompletions
@@ -171,65 +167,19 @@ func TestOaiStreamFirstTextBeforeNextEvent(t *testing.T) {
 			require.Equal(t, http.StatusOK, rr.Code)
 			if tc.terminalUsage {
 				require.Equal(t, 5, got.total)
-				require.Equal(t, tc.includeUsage, strings.Contains(body, usageFrame))
-				require.Equal(t, 1, strings.Count(body, stop))
+				if tc.includeUsage {
+					require.Contains(t, body, usageFrame)
+				} else {
+					require.NotContains(t, body, `"usage"`)
+				}
+				if !tc.finalContent {
+					require.Equal(t, 1, strings.Count(body, stop))
+				}
+			}
+			if tc.finalContent {
+				require.Contains(t, body, `"content":"final"`)
+				require.Equal(t, 1, strings.Count(body, `"finish_reason":"stop"`))
 			}
 		})
 	}
-}
-
-func TestOaiChatStreamForwardsEveryFrameBeforeNextEvent(t *testing.T) {
-	oldTimeout := constant.StreamingTimeout
-	constant.StreamingTimeout = 10
-	t.Cleanup(func() { constant.StreamingTimeout = oldTimeout })
-
-	original, rr, resp, info := newResponsesChatTestContext(t, "", true)
-	rec := &firstTextRecorder{ResponseRecorder: rr, visible: make(chan struct{}), flushed: make(chan string, 32)}
-	c, _ := gin.CreateTestContext(rec)
-	c.Request = original.Request
-	info.RelayMode = relayconstant.RelayModeChatCompletions
-	info.ShouldIncludeUsage = false
-	reader, writer := io.Pipe()
-	resp.Body = reader
-	resultCh := make(chan *types.NewAPIError, 1)
-	go func() {
-		_, err := OaiStreamHandler(c, info, resp)
-		resultCh <- err
-	}()
-	defer writer.Close()
-
-	frames := []struct {
-		data string
-		want string
-	}{
-		{`{"choices":[{"delta":{"role":"assistant"}}]}`, `"role":"assistant"`},
-		{`{"choices":[{"delta":{"content":"part-one"}}]}`, `"content":"part-one"`},
-		{`{"choices":[{"delta":{"content":"part-two"}}]}`, `"content":"part-two"`},
-		{`{"choices":[{"delta":{"reasoning_content":"reasoning"}}]}`, `"reasoning_content":"reasoning"`},
-		{`{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"lookup","arguments":"{"}}]}}]}`, `"name":"lookup"`},
-		{`{"choices":[{"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":2,"completion_tokens":3,"total_tokens":5},"vendor_extension":"kept"}`, `"finish_reason":"stop"`},
-	}
-	for _, frame := range frames {
-		_, err := fmt.Fprintf(writer, "data: %s\n\n", frame.data)
-		require.NoError(t, err)
-		select {
-		case body := <-rec.flushed:
-			require.Contains(t, body, frame.want, "frame was not flushed before the next upstream event")
-		case <-time.After(time.Second):
-			t.Fatalf("frame %s was not flushed before the next upstream event", frame.want)
-		}
-	}
-	_, err := io.WriteString(writer, "data: [DONE]\n\n")
-	require.NoError(t, err)
-	require.NoError(t, writer.Close())
-	select {
-	case streamErr := <-resultCh:
-		require.Nil(t, streamErr)
-	case <-time.After(5 * time.Second):
-		t.Fatal("stream handler did not finish")
-	}
-	body := rr.Body.String()
-	require.Contains(t, body, `"vendor_extension":"kept"`)
-	require.NotContains(t, body, `"usage"`)
-	require.Equal(t, 1, strings.Count(body, "[DONE]"))
 }

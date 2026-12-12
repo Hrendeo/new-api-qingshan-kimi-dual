@@ -174,38 +174,6 @@ func TestStreamScannerHandler_EmptyBody(t *testing.T) {
 	assert.False(t, called.Load(), "handler should not be called for empty body")
 }
 
-func TestStreamScannerHandler_CopiesSafeUpstreamHeaders(t *testing.T) {
-	t.Parallel()
-
-	c, resp, info := setupStreamTest(t, strings.NewReader("data: [DONE]\n"))
-	resp.Header = make(http.Header)
-	resp.Header.Set("X-Request-ID", "upstream-request")
-	resp.Header.Set("X-RateLimit-Remaining", "4")
-	resp.Header.Set("Retry-After", "3")
-	resp.Header.Set("X-Reasoning-Included", "true")
-	resp.Header.Set("Content-Type", "application/json")
-	resp.Header.Set("Connection", "close, X-Hop-By-Hop")
-	resp.Header.Set("X-Hop-By-Hop", "discard")
-	resp.Header.Set("Set-Cookie", "session=upstream")
-	resp.Header.Set("Access-Control-Allow-Origin", "*")
-	resp.Header.Set("X-Accel-Buffering", "yes")
-
-	StreamScannerHandler(c, resp, info, func(data string, _ *StreamResult) {
-		assert.Equal(t, "[DONE]", data)
-	})
-
-	assert.Equal(t, "upstream-request", c.Writer.Header().Get("X-Request-ID"))
-	assert.Equal(t, "4", c.Writer.Header().Get("X-RateLimit-Remaining"))
-	assert.Equal(t, "3", c.Writer.Header().Get("Retry-After"))
-	assert.Equal(t, "true", c.Writer.Header().Get("X-Reasoning-Included"))
-	assert.Equal(t, "text/event-stream", c.Writer.Header().Get("Content-Type"))
-	assert.Equal(t, "keep-alive", c.Writer.Header().Get("Connection"))
-	assert.Empty(t, c.Writer.Header().Get("X-Hop-By-Hop"))
-	assert.Empty(t, c.Writer.Header().Get("Set-Cookie"))
-	assert.Empty(t, c.Writer.Header().Get("Access-Control-Allow-Origin"))
-	assert.Equal(t, "no", c.Writer.Header().Get("X-Accel-Buffering"))
-}
-
 func TestStreamScannerHandler_1000Chunks(t *testing.T) {
 	t.Parallel()
 

@@ -100,7 +100,6 @@ type RelayInfo struct {
 	RelayMode               int
 	OriginModelName         string
 	PromptCacheRequestedTTL string
-	KimiCacheOptionsOmitted bool
 	ResponseModel           *ResponseModel
 
 	// BillingModelName is the pricing identity for this request. It is kept
@@ -283,7 +282,6 @@ func (info *RelayInfo) RequestedImageCount() int {
 func (info *RelayInfo) InitChannelMeta(c *gin.Context) {
 	info.ResponseModel = nil
 	info.PromptCacheRequestedTTL = ""
-	info.KimiCacheOptionsOmitted = false
 	info.FinalRequestRelayFormat = ""
 	info.RequestConversionChain = nil
 	info.InitRequestConversionChain()

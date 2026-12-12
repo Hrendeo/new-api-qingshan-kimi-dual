@@ -7970,8 +7970,6 @@
     "Three steps to connect": "Three steps to connect",
     "Transformers use attention to learn relationships between tokens in a sequence.": "Transformers use attention to learn relationships between tokens in a sequence.",
     "What is a transformer?": "What is a transformer?",
-    "starts with a clear space.": "starts with a clear space.",
-    "Stopping output does not stop generation or billing": "Stopping output does not stop generation or billing",
-    "Client stopped receiving output": "Client stopped receiving output"
+    "starts with a clear space.": "starts with a clear space."
   }
 }

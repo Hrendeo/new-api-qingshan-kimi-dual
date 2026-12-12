@@ -1,6 +1,8 @@
 package common
 
 import (
+	"bytes"
+
 	"github.com/MoeForge/moego/ojson"
 	"github.com/QuantumNous/new-api/constant"
 	relayconstant "github.com/QuantumNous/new-api/relay/constant"
@@ -14,8 +16,9 @@ func (info *RelayInfo) IsKimiPromptCacheChannel() bool {
 	switch info.ChannelType {
 	case constant.ChannelTypeOpenAI:
 		return true
-	case constant.ChannelTypeSub2API, constant.ChannelTypeNewAPI, constant.ChannelTypeMoonshot:
-		// These channels use OpenAI cache metering on Chat and Responses only.
+	case constant.ChannelTypeSub2API, constant.ChannelTypeNewAPI:
+		// Both dispatch Messages and Gemini to their native adaptors.
+		// Only the Chat and Responses endpoints use OpenAI cache metering.
 		return (info.RelayFormat == types.RelayFormatOpenAI && info.RelayMode == relayconstant.RelayModeChatCompletions) ||
 			(info.RelayFormat == types.RelayFormatOpenAIResponses && info.RelayMode == relayconstant.RelayModeResponses)
 	default:
@@ -25,15 +28,13 @@ func (info *RelayInfo) IsKimiPromptCacheChannel() bool {
 
 // Called on the final outbound JSON, after the channel's parameter overrides.
 func (info *RelayInfo) ReadKimiPromptCacheBody(body []byte) {
-	if !info.IsKimiPromptCacheChannel() {
+	if !info.IsKimiPromptCacheChannel() || !bytes.Contains(body, []byte("prompt_cache_options")) {
 		return
 	}
 	info.ReadKimiPromptCacheOptions([]byte(ojson.GetBytes(body, "prompt_cache_options").Raw))
 }
 
 func (info *RelayInfo) ReadKimiPromptCacheOptions(options []byte) {
-	info.KimiCacheOptionsOmitted = len(options) == 0 && (info.RelayFormat == types.RelayFormatOpenAI || info.RelayFormat == types.RelayFormatOpenAIResponses)
-	info.PromptCacheRequestedTTL = ""
 	ttl := ojson.GetBytes(options, "ttl").String()
 	if (ttl == "1h" || ttl == "5m") && ojson.GetBytes(options, "mode").String() == "implicit" {
 		info.PromptCacheRequestedTTL = ttl

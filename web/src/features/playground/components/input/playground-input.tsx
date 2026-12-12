@@ -137,11 +137,6 @@ export function PlaygroundInput({
             }
           />
         </PromptInputFooter>
-        {config.stream && (
-          <p className='text-muted-foreground px-4 pb-2 text-xs'>
-            {t('Stopping output does not stop generation or billing')}
-          </p>
-        )}
       </PromptInput>
     </div>
   )
