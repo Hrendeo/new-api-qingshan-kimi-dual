@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -23,6 +24,25 @@ import (
 type kimiFixtureRoundTripper func(*http.Request) (*http.Response, error)
 
 func (f kimiFixtureRoundTripper) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestKimiImageResolverRotatesResolvedAddresses(t *testing.T) {
+	resolver := &rotatingKimiImageResolver{resolver: staticSSRFResolver{
+		"images.example": {
+			{IP: net.ParseIP("203.0.113.10")},
+			{IP: net.ParseIP("203.0.113.11")},
+			{IP: net.ParseIP("203.0.113.12")},
+		},
+	}}
+	first, err := resolver.LookupIPAddr(context.Background(), "images.example")
+	require.NoError(t, err)
+	second, err := resolver.LookupIPAddr(context.Background(), "images.example")
+	require.NoError(t, err)
+	third, err := resolver.LookupIPAddr(context.Background(), "images.example")
+	require.NoError(t, err)
+	require.Equal(t, "203.0.113.10", first[0].IP.String())
+	require.Equal(t, "203.0.113.11", second[0].IP.String())
+	require.Equal(t, "203.0.113.12", third[0].IP.String())
+}
 
 func TestKimiImageFetchPolicy(t *testing.T) {
 	for _, u := range []string{"http://127.0.0.1/p", "http://100.64.0.1/p", "http://[::1]/p", "file:///p", "https://user:pwd@images.example/p"} {

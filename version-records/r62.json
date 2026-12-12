@@ -1,0 +1,11 @@
+{
+  "version": "r62",
+  "source_archive": "kimi-r62-source.tar.gz",
+  "source_archive_sha256": "fe09d78414304784ccd7b62c5226ee3c70ece0b3e1f7d3e0ce5d71aced2c356a",
+  "source_file_count": 3005,
+  "duplicate_tar_entries": 10262,
+  "snapshot_reconstructed": true,
+  "image": "miaoyou/new-api:enterprise-kimi-dual-20261212-r62",
+  "image_id": "sha256:abdd7d8689e53d617bc6d4c735583c09455ce8bd286f71223b0e944a594f0c37",
+  "image_created": "2026-12-11 19:28:11 +0000 UTC"
+}

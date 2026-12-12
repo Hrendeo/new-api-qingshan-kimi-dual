@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"sync/atomic"
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
@@ -22,7 +23,7 @@ import (
 var kimiImageClient = http.Client{
 	Transport: &http.Transport{
 		DialContext: (&protectedFetchDialer{
-			resolver:    net.DefaultResolver,
+			resolver:    &rotatingKimiImageResolver{resolver: net.DefaultResolver},
 			dialContext: (&net.Dialer{Timeout: 10 * time.Second}).DialContext,
 			getProtection: func() (*common.SSRFProtection, bool, error) {
 				s := system_setting.GetFetchSetting()
@@ -41,6 +42,23 @@ var kimiImageClient = http.Client{
 		req.Header.Del("Referer")
 		return nil
 	},
+}
+
+type rotatingKimiImageResolver struct {
+	resolver ssrfResolver
+	sequence atomic.Uint64
+}
+
+func (r *rotatingKimiImageResolver) LookupIPAddr(ctx context.Context, host string) ([]net.IPAddr, error) {
+	addresses, err := r.resolver.LookupIPAddr(ctx, host)
+	if err != nil || len(addresses) < 2 {
+		return addresses, err
+	}
+	start := int(r.sequence.Add(1)-1) % len(addresses)
+	rotated := make([]net.IPAddr, 0, len(addresses))
+	rotated = append(rotated, addresses[start:]...)
+	rotated = append(rotated, addresses[:start]...)
+	return rotated, nil
 }
 
 func validImageURL(u *url.URL) bool {
