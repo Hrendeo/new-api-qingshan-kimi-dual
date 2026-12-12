@@ -39,7 +39,8 @@ func kimiUnsupportedOption(resp *http.Response) string {
 		return ""
 	}
 	root := ojson.ParseBytes(raw)
-	if len(root.Map()) != 1 || root.Get("error.type").String() != "invalid_request_error" {
+	envelope := len(root.Map()) == 1 || len(root.Map()) == 2 && root.Get("type").String() == "error"
+	if !envelope || root.Get("error.type").String() != "invalid_request_error" {
 		return ""
 	}
 	param, message := root.Get("error.param").String(), root.Get("error.message").String()
@@ -121,7 +122,7 @@ func (a *Adaptor) doKimiRequest(c *gin.Context, info *relaycommon.RelayInfo, bod
 	}
 	usedImplicit := false
 	usedEffortFallback := false
-	for attempt := 0; attempt < 2; attempt++ {
+	for attempt := 0; attempt < 3; attempt++ {
 		var next []byte
 		switch option {
 		case "cache_control.ttl":

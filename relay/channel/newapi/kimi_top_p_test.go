@@ -258,12 +258,12 @@ func TestKimiMessagesRetriesOnlyUnsupportedCacheFields(t *testing.T) {
 		case 1:
 			require.Equal(t, "ephemeral", ojson.GetBytes(body, "cache_control.type").String())
 			w.WriteHeader(http.StatusBadRequest)
-			_, _ = io.WriteString(w, "{\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Failed to deserialize the JSON body into the target type: unknown field `type`, expected `ttl` at line 1 column 100\"}}")
+			_, _ = io.WriteString(w, "{\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Failed to deserialize the JSON body into the target type: unknown field `type`, expected `ttl` at line 1 column 100\"}}")
 		case 2:
 			require.False(t, ojson.GetBytes(body, "cache_control.type").Exists())
 			require.Equal(t, "1h", ojson.GetBytes(body, "cache_control.ttl").String())
 			w.WriteHeader(http.StatusBadRequest)
-			_, _ = io.WriteString(w, `{"error":{"type":"invalid_request_error","message":"cache_control.ttl is not supported by this deployment"}}`)
+			_, _ = io.WriteString(w, `{"type":"error","error":{"type":"invalid_request_error","message":"cache_control.ttl is not supported by this deployment"}}`)
 		case 3:
 			require.False(t, ojson.GetBytes(body, "cache_control").Exists())
 			_, _ = io.WriteString(w, `{"type":"message","id":"m","role":"assistant","content":[{"type":"text","text":"OK"}],"usage":{"input_tokens":3,"output_tokens":1}}`)

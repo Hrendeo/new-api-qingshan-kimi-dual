@@ -1,0 +1,11 @@
+{
+  "version": "r56",
+  "source_archive": "kimi-r56-source.tar.gz",
+  "source_archive_sha256": "7ec244ff75d1ff4a19cfd50de389834a418e23f1bac3cf1398c1ea6dc4b18122",
+  "source_file_count": 3004,
+  "duplicate_tar_entries": 0,
+  "snapshot_reconstructed": true,
+  "image": "miaoyou/new-api:enterprise-kimi-dual-20261211-r56",
+  "image_id": "sha256:34473c3f3e386bbf21a051024cae927249b26229e3e1ed2620561ec77b54fe6c",
+  "image_created": "2026-12-11 14:53:09 +0000 UTC"
+}
