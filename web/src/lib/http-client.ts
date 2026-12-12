@@ -16,10 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import axios, {
-  type AxiosRequestConfig,
-  type InternalAxiosRequestConfig,
-} from 'axios'
+import axios, { type AxiosRequestConfig } from 'axios'
 import { t } from 'i18next'
 
 import {
@@ -95,34 +92,21 @@ api.interceptors.response.use(
     return response
   },
   async (error) => {
-    const config = error?.config as InternalAxiosRequestConfig | undefined
+    const config = error?.config as ApiRequestConfig | undefined
     const skipErrorHandler = config?.skipErrorHandler
     const status = error?.response?.status
 
-    const currentToken = useAuthStore.getState().auth.accessToken
-    const currentAuthorization = currentToken
-      ? `Bearer ${currentToken}`
-      : undefined
-    const requestAuthorization =
-      axios.AxiosHeaders.from(config?.headers).get('Authorization') ?? undefined
-
-    // A response belongs to the credentials sent with its request. An older
-    // request must not refresh, replay under, or sign out a newer login.
-    if (status === 401 && requestAuthorization === currentAuthorization) {
+    if (status === 401) {
       if (config && !config.skipAuthRefresh && !config.authRetry) {
         config.authRetry = true
         const outcome = await refreshAuthentication()
         if (outcome.kind === 'authenticated') {
-          const currentAuth = useAuthStore.getState().auth
-          if (
-            currentAuth.session?.sid !== outcome.bundle.session.sid ||
-            currentAuth.accessToken !== outcome.bundle.access_token
-          ) {
-            throw error
-          }
-          const token = currentAuth.accessToken
+          const token = useAuthStore.getState().auth.accessToken
           if (token) {
-            config.headers.set('Authorization', `Bearer ${token}`)
+            config.headers = {
+              ...config.headers,
+              Authorization: `Bearer ${token}`,
+            }
           }
           return api.request(config)
         }

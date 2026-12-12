@@ -55,7 +55,6 @@ import { useSystemConfigStore } from '@/stores/system-config-store'
 
 import { LOG_TYPE_ALL_VALUE } from '../../constants'
 import type { UsageLog } from '../../data/schema'
-import { cacheWriteLabel } from '../../lib/cache-write-label'
 import {
   formatModelName,
   decodeBillingExprB64,
@@ -741,11 +740,7 @@ export function useCommonLogsColumns(
 
           const promptTokens = log.prompt_tokens || 0
           const completionTokens = log.completion_tokens || 0
-          if (
-            promptTokens === 0 &&
-            completionTokens === 0 &&
-            !hasAnyCacheTokens(other)
-          ) {
+          if (promptTokens === 0 && completionTokens === 0) {
             return <span className='text-muted-foreground text-xs'>-</span>
           }
 
@@ -765,40 +760,14 @@ export function useCommonLogsColumns(
               </span>
               {(cacheReadTokens > 0 || cacheWriteTokens > 0) && (
                 <div className='flex items-center gap-1 text-[11px]'>
-                  <span className='inline-flex w-7 shrink-0 justify-center'>
-                    {cacheWrite1h > 0 && (
-                      <span
-                        className='inline-flex h-[18px] items-center justify-center rounded-md border border-emerald-300/70 bg-emerald-200/60 px-1 text-[10px] font-semibold text-emerald-800 shadow-[inset_0_1px_0_rgba(255,255,255,0.7),0_1px_2px_rgba(16,185,129,0.28)] backdrop-blur-sm dark:border-emerald-300/30 dark:bg-emerald-400/15 dark:text-emerald-100'
-                        title={
-                          other?.cache_creation_split_source ===
-                            'requested_ttl' &&
-                          other?.cache_creation_split_derived
-                            ? t(
-                                'Cache write split was derived from the requested TTL.'
-                              )
-                            : undefined
-                        }
-                      >
-                        1h
-                      </span>
-                    )}
-                  </span>
                   {cacheReadTokens > 0 && (
                     <span className='text-muted-foreground/60'>
                       {t('Cache')}↓ {cacheReadTokens.toLocaleString()}
                     </span>
                   )}
                   {cacheWriteTokens > 0 && (
-                    <span
-                      className={cn(
-                        hasSplitCache
-                          ? 'bg-muted rounded px-1 tabular-nums'
-                          : 'text-muted-foreground/60'
-                      )}
-                    >
-                      {cacheWriteLabel(other, cacheWriteTokens, {
-                        hideOneHour: cacheWrite1h > 0,
-                      })}
+                    <span className='text-muted-foreground/60'>
+                      ↑ {cacheWriteTokens.toLocaleString()}
                     </span>
                   )}
                 </div>

@@ -17,7 +17,6 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { api } from '@/lib/api'
-import { takePublicBoot } from '@/lib/public-boot'
 
 import type { HomePageContentResponse } from './types'
 
@@ -33,8 +32,6 @@ export async function getHomePageContent(): Promise<HomePageContentResponse> {
   // See getNotice in @/lib/api: the global `Cache-Control: no-store` is dropped
   // so the browser can hold an ETag and revalidate, letting the server answer
   // 304. Server-side `no-cache` keeps admin edits immediate.
-  const early = await takePublicBoot('home')
-  if (early?.success) return early
   const res = await api.get('/api/home_page_content', {
     headers: { 'Cache-Control': null },
   })

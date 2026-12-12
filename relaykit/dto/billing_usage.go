@@ -389,10 +389,6 @@ func cloneOpenAIUsage(usage *Usage) *Usage {
 	}
 	clone := *usage
 	clone.BillingUsage = nil
-	if usage.CacheCreation != nil {
-		creation := *usage.CacheCreation
-		clone.CacheCreation = &creation
-	}
 	clone.PromptTokensDetails = usage.PromptTokensDetails.Clone()
 	if usage.InputTokensDetails != nil {
 		inputTokensDetails := usage.InputTokensDetails.Clone()

@@ -18,7 +18,6 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
-  flexRender,
   getCoreRowModel,
   useReactTable,
   type VisibilityState,
@@ -61,7 +60,6 @@ function Fixture(props: {
   visibility?: VisibilityState
   logs?: UsageLog[]
   loading?: boolean
-  desktopTokens?: boolean
 }) {
   const columns = useCommonLogsColumns(props.admin ?? true, false)
   const context = useUsageLogsContext()
@@ -76,27 +74,11 @@ function Fixture(props: {
       <button type='button' onClick={() => context.setSensitiveVisible(false)}>
         Hide sensitive data
       </button>
-      {props.desktopTokens ? (
-        <div>
-          {table.getRowModel().rows.map((row) => {
-            const cell = row
-              .getAllCells()
-              .find((item) => item.column.id === 'prompt_tokens')
-            if (!cell) throw new Error('Missing token column in log fixture')
-            return (
-              <div key={row.id}>
-                {flexRender(cell.column.columnDef.cell, cell.getContext())}
-              </div>
-            )
-          })}
-        </div>
-      ) : (
-        <UsageLogsMobileList
-          table={table}
-          logCategory='common'
-          isLoading={props.loading}
-        />
-      )}
+      <UsageLogsMobileList
+        table={table}
+        logCategory='common'
+        isLoading={props.loading}
+      />
     </>
   )
 }
@@ -241,101 +223,8 @@ it('keeps input, output and cache quantities readable without empty metric cells
   expect(screen.getByText('Input')).toBeVisible()
   expect(screen.getByText('Output')).toBeVisible()
   expect(screen.getByText(/300/)).toBeVisible()
-  expect(screen.getByText('Cache 5m ↑ 200')).toBeVisible()
+  expect(screen.getByText('Cache ↑ 200')).toBeVisible()
 })
-
-it.each([false, true])(
-  'hides an unconfirmed 1h request on desktop=%s',
-  (desktopTokens) => {
-    renderLogs({
-      desktopTokens,
-      logs: [
-        {
-          ...log,
-          other: JSON.stringify({
-            prompt_cache_requested_ttl: '1h',
-            cache_creation_tokens: 120,
-          }),
-        },
-      ],
-    })
-    expect(screen.queryByText('1h', { exact: true })).not.toBeInTheDocument()
-    expect(screen.queryByText('Request 1h')).not.toBeInTheDocument()
-    expect(screen.queryByText(/1h ↑/)).not.toBeInTheDocument()
-  }
-)
-
-it.each([false, true])(
-  'shows confirmed 1h counts on desktop=%s',
-  (desktopTokens) => {
-    renderLogs({
-      desktopTokens,
-      logs: [
-        {
-          ...log,
-          prompt_tokens: 0,
-          completion_tokens: 0,
-          other: JSON.stringify({
-            prompt_cache_requested_ttl: '1h',
-            cache_creation_tokens_1h: 120,
-          }),
-        },
-      ],
-    })
-    expect(screen.getByText('1h', { exact: true })).toBeVisible()
-    expect(screen.getByText('1h', { exact: true })).toHaveClass(
-      'bg-emerald-200/60'
-    )
-    expect(screen.queryByText(/1h ↑ 120/)).not.toBeInTheDocument()
-    expect(screen.getByText(/↑ 120/)).toBeVisible()
-  }
-)
-
-it.each([false, true])(
-  'keeps both amounts for mixed TTLs on desktop=%s',
-  (desktopTokens) => {
-    renderLogs({
-      desktopTokens,
-      logs: [
-        {
-          ...log,
-          other: JSON.stringify({
-            cache_creation_tokens_5m: 55,
-            cache_creation_tokens_1h: 120,
-          }),
-        },
-      ],
-    })
-    expect(screen.getByText('1h', { exact: true })).toBeVisible()
-    expect(screen.getByText(/5m ↑ 55 · 1h ↑ 120/)).toBeVisible()
-  }
-)
-
-it.each([false, true])(
-  'omits a 1h request label when absent on desktop=%s',
-  (desktopTokens) => {
-    renderLogs({ desktopTokens })
-    expect(screen.queryByText('1h', { exact: true })).not.toBeInTheDocument()
-  }
-)
-
-it.each([false, true])(
-  'hides requested TTL without token counters on desktop=%s',
-  (desktopTokens) => {
-    renderLogs({
-      desktopTokens,
-      logs: [
-        {
-          ...log,
-          prompt_tokens: 0,
-          completion_tokens: 0,
-          other: JSON.stringify({ prompt_cache_requested_ttl: '1h' }),
-        },
-      ],
-    })
-    expect(screen.queryByText('1h', { exact: true })).not.toBeInTheDocument()
-  }
-)
 
 it('shows the established empty state when no logs exist', () => {
   renderLogs({ logs: [] })

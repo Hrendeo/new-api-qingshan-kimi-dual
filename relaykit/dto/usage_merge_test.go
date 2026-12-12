@@ -360,7 +360,8 @@ func TestInputTokenDetailsCacheCreationInputTokens(t *testing.T) {
 	require.NoError(t, err)
 	body := string(encoded)
 	assert.Contains(t, body, `"cache_creation_input_tokens":300`)
-	assert.Contains(t, body, `"cache_creation":{"ephemeral_5m_input_tokens":300}`)
+	assert.NotContains(t, body, `"cache_creation":`)
+	assert.NotContains(t, body, "ephemeral_5m_input_tokens")
 	assert.NotContains(t, body, "cache_write_tokens")
 	assert.NotContains(t, body, "cached_creation_tokens")
 	assert.Contains(t, body, `"cached_tokens":1200`)
@@ -424,45 +425,4 @@ func TestMergeUsageNonZeroCacheCreationInputTokensReplacesWithoutAdding(t *testi
 	require.NotNil(t, overlaid.InputTokensDetails)
 	assert.Equal(t, 300, overlaid.InputTokensDetails.CacheCreationTokensTotal())
 	assert.Zero(t, overlaid.PromptTokensDetails.CacheCreationTokensTotal())
-}
-
-func TestReportedCacheCreationSurvivesOpenAIUsageRoundTrip(t *testing.T) {
-	for _, tc := range []struct {
-		name      string
-		raw       string
-		want      int
-		confirmed bool
-	}{
-		{"aggregate only", `{"prompt_tokens_details":{"cache_write_tokens":128}}`, 0, false},
-		{"read only", `{"prompt_tokens_details":{"cached_tokens":128}}`, 0, false},
-		{"nested split", `{"prompt_tokens_details":{"cache_write_tokens":128,"cache_creation":{"ephemeral_1h_input_tokens":128}}}`, 128, true},
-		{"flat details", `{"prompt_tokens_details":{"cache_creation_input_tokens":128,"ephemeral_1h_input_tokens":96}}`, 96, true},
-		{"write duration split", `{"prompt_tokens_details":{"cache_write_tokens":128,"cache_write_tokens_details":{"ttl_1h_tokens":96}}}`, 96, true},
-		{"usage split", `{"cache_creation":{"ephemeral_1h_input_tokens":100},"prompt_tokens_details":{"cache_write_tokens":128}}`, 100, true},
-		{"overreported", `{"cache_creation":{"ephemeral_1h_input_tokens":200},"prompt_tokens_details":{"cache_write_tokens":128}}`, 0, false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			var upstream Usage
-			require.NoError(t, kitutil.Unmarshal([]byte(tc.raw), &upstream))
-			upstream.PromptTokens = 200
-			merged := MergeUsageNonZero(&Usage{}, &upstream)
-			if upstream.CacheCreation != nil {
-				upstream.CacheCreation.Ephemeral1hInputTokens++
-			}
-			if upstream.PromptTokensDetails.CacheCreation != nil {
-				upstream.PromptTokensDetails.CacheCreation.Ephemeral1hInputTokens++
-			}
-			encoded, err := kitutil.Marshal(merged)
-			require.NoError(t, err)
-			var again Usage
-			require.NoError(t, kitutil.Unmarshal(encoded, &again))
-			normalized, ok := NewOpenAIChatBillingUsage(&again).CanonicalUsage()
-			require.True(t, ok)
-			reported, confirmed := normalized.ReportedCacheCreation()
-			assert.Equal(t, tc.confirmed, confirmed)
-			assert.Equal(t, tc.want, reported.Ephemeral1hInputTokens)
-			assert.Equal(t, BillingUsageSemanticOpenAI, normalized.UsageSemantic)
-			assert.Zero(t, normalized.ClaudeCacheCreation1hTokens)
-		})
-	}
 }

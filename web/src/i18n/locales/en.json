@@ -1337,6 +1337,7 @@
     "Client header value": "Client header value",
     "Client headers override the gateway defaults and may cause upstream errors": "Client headers override the gateway defaults and may cause upstream errors",
     "Client ID": "Client ID",
+    "Client stopped receiving output": "Client stopped receiving output",
     "Client information such as User-Agent and IP is exposed to the upstream": "Client information such as User-Agent and IP is exposed to the upstream",
     "Client model": "Client model",
     "Client model matching": "Client model matching",
@@ -5471,9 +5472,6 @@
     "Report an issue": "Report an issue",
     "request": "request",
     "Request": "Request",
-    "Cache lifetime specified in the request.": "Cache lifetime specified in the request.",
-    "Cache write split was derived from the requested TTL.": "Cache write split was derived from the requested TTL.",
-    "Derived from zero total cache writes reported by the upstream.": "Derived from zero total cache writes reported by the upstream.",
     "Request & Response": "Request & Response",
     "Request body": "Request body",
     "Request body changes": "Request body changes",
@@ -6271,6 +6269,7 @@
     "Still pending addition": "Still pending addition",
     "Still pending removal": "Still pending removal",
     "Stop": "Stop",
+    "Stopping output does not stop generation or billing": "Stopping output does not stop generation or billing",
     "Stop Retry": "Stop Retry",
     "Stop testing": "Stop testing",
     "Stopped (code: {{code}})": "Stopped (code: {{code}})",
@@ -7970,8 +7969,6 @@
     "Three steps to connect": "Three steps to connect",
     "Transformers use attention to learn relationships between tokens in a sequence.": "Transformers use attention to learn relationships between tokens in a sequence.",
     "What is a transformer?": "What is a transformer?",
-    "starts with a clear space.": "starts with a clear space.",
-    "Stopping output does not stop generation or billing": "Stopping output does not stop generation or billing",
-    "Client stopped receiving output": "Client stopped receiving output"
+    "starts with a clear space.": "starts with a clear space."
   }
 }

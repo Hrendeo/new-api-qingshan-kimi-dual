@@ -1337,6 +1337,7 @@
     "Client header value": "客户端请求头值",
     "Client headers override the gateway defaults and may cause upstream errors": "客户端请求头会覆盖网关默认请求头，可能导致上游报错",
     "Client ID": "Client ID",
+    "Client stopped receiving output": "客户端结束接收",
     "Client information such as User-Agent and IP is exposed to the upstream": "客户端信息（如 User-Agent、IP）会暴露给上游",
     "Client model": "客户端 model",
     "Client model matching": "客户端 model 匹配",
@@ -5471,9 +5472,6 @@
     "Report an issue": "反馈问题",
     "request": "请求",
     "Request": "请求",
-    "Cache lifetime specified in the request.": "请求参数指定的缓存时长。",
-    "Cache write split was derived from the requested TTL.": "缓存写入时长拆分根据请求指定的 TTL 推算。",
-    "Derived from zero total cache writes reported by the upstream.": "由上游报告的缓存写入总量 0 推得。",
     "Request & Response": "请求与响应",
     "Request body": "请求体",
     "Request body changes": "请求体变更",
@@ -6271,6 +6269,7 @@
     "Still pending addition": "仍待新增",
     "Still pending removal": "仍待移除",
     "Stop": "停止",
+    "Stopping output does not stop generation or billing": "停止显示不会停止上游生成或计费",
     "Stop Retry": "停止重试",
     "Stop testing": "停止测试",
     "Stopped (code: {{code}})": "已中止（代码：{{code}}）",
@@ -7200,7 +7199,7 @@
     "Upload or reference a local configuration file.": "上传或引用本地配置文件。",
     "Upload photo": "上传照片",
     "Upload plugin": "上传插件",
-    "Uploading...": "正在上传…",
+    "Uploading...": "上传中...",
     "Uppercase and lowercase letters": "同时包含大写和小写字母",
     "Upscale": "放大",
     "Upstream": "上游",
@@ -7970,8 +7969,6 @@
     "Three steps to connect": "三步接入",
     "Transformers use attention to learn relationships between tokens in a sequence.": "Transformer 通过注意力机制学习序列中各个词元之间的关系。",
     "What is a transformer?": "什么是 Transformer？",
-    "starts with a clear space.": "来自清晰的空间。",
-    "Stopping output does not stop generation or billing": "停止显示不会停止上游生成或计费",
-    "Client stopped receiving output": "客户端结束接收"
+    "starts with a clear space.": "来自清晰的空间。"
   }
 }

@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { QueryClient } from '@tanstack/react-query'
-import { afterEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, describe, expect, test } from 'vitest'
 
 import { useAuthStore, type AuthBundle } from '../stores/auth-store'
 import {
@@ -26,7 +26,6 @@ import {
   clearAuthenticatedClientState,
   createRefreshRunner,
   isAuthBundle,
-  refreshAuthentication,
   type AuthRefreshRuntime,
 } from './auth-session'
 
@@ -52,7 +51,6 @@ const bundle: AuthBundle = {
 }
 
 afterEach(() => {
-  vi.unstubAllGlobals()
   useAuthStore.getState().auth.reset('idle')
 })
 
@@ -65,29 +63,6 @@ describe('authentication session coordination', () => {
     expect(await bootstrapAuthentication()).toEqual({
       kind: 'authenticated',
       bundle,
-    })
-  })
-
-  test('an unavailable browser refresh lock remains a retryable failure rather than rejecting route bootstrap', async () => {
-    const failure = new DOMException('Locks unavailable', 'SecurityError')
-    vi.stubGlobal('navigator', {
-      locks: {
-        request: async () => {
-          throw failure
-        },
-      },
-    })
-    useAuthStore.getState().auth.setBootstrapState('checking')
-
-    expect(await refreshAuthentication()).toEqual({
-      kind: 'transient_error',
-      error: failure,
-    })
-    expect(useAuthStore.getState().auth.bootstrapState).toBe('idle')
-    // A new attempt must settle too; a previously rejected lock cannot poison it.
-    expect(await refreshAuthentication()).toEqual({
-      kind: 'transient_error',
-      error: failure,
     })
   })
 

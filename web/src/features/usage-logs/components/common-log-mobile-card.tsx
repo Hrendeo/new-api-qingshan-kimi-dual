@@ -30,10 +30,8 @@ import { Button } from '@/components/ui/button'
 import { getUserAvatarFallback, getUserAvatarStyle } from '@/lib/avatar'
 import dayjs from '@/lib/dayjs'
 import { formatLogQuota, formatTimestampToDate } from '@/lib/format'
-import { cn } from '@/lib/utils'
 
 import type { UsageLog } from '../data/schema'
-import { cacheWriteLabel } from '../lib/cache-write-label'
 import { formatModelName, logTokenName, parseLogOther } from '../lib/format'
 import {
   getLogTypeConfig,
@@ -130,7 +128,6 @@ export function CommonLogMobileCard<TData>(props: {
   const contentCell = props.cells.get('content')
   const channelCell = props.cells.get('channel')
   const cacheRead = other?.cache_tokens || 0
-  const cacheWrite1h = other?.cache_creation_tokens_1h || 0
   const cacheWrite =
     (other?.cache_creation_tokens_5m || 0) +
       (other?.cache_creation_tokens_1h || 0) ||
@@ -305,38 +302,14 @@ export function CommonLogMobileCard<TData>(props: {
               {log.completion_tokens.toLocaleString()}
             </span>
           </span>
-          <span className='inline-flex w-7 shrink-0 justify-center'>
-            {cacheWrite1h > 0 && (
-              <span
-                className='inline-flex h-[18px] items-center justify-center rounded-md border border-emerald-300/70 bg-emerald-200/60 px-1 text-[10px] font-semibold text-emerald-800 shadow-[inset_0_1px_0_rgba(255,255,255,0.7),0_1px_2px_rgba(16,185,129,0.28)] backdrop-blur-sm dark:border-emerald-300/30 dark:bg-emerald-400/15 dark:text-emerald-100'
-                title={
-                  other?.cache_creation_split_source === 'requested_ttl' &&
-                  other?.cache_creation_split_derived
-                    ? t('Cache write split was derived from the requested TTL.')
-                    : undefined
-                }
-              >
-                1h
-              </span>
-            )}
-          </span>
           {cacheRead > 0 && (
             <span>
               {t('Cache')} ↓ {cacheRead.toLocaleString()}
             </span>
           )}
           {cacheWrite > 0 && (
-            <span
-              className={cn(
-                ((other?.cache_creation_tokens_5m || 0) > 0 ||
-                  (other?.cache_creation_tokens_1h || 0) > 0) &&
-                  'bg-muted rounded px-1 tabular-nums'
-              )}
-            >
-              {t('Cache')}{' '}
-              {cacheWriteLabel(other, cacheWrite, {
-                hideOneHour: cacheWrite1h > 0,
-              })}
+            <span>
+              {t('Cache')} ↑ {cacheWrite.toLocaleString()}
             </span>
           )}
         </div>

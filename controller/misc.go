@@ -62,7 +62,6 @@ func GetStatus(c *gin.Context) {
 		"telegram_oauth_configured":   oauth.TelegramConfigurationError() == nil,
 		"telegram_bot_name":           common.TelegramBotName,
 		"theme":                       "default",
-		"site_contact_config":         publicSiteContactConfig(common.OptionMap["SiteContactConfig"]),
 		"site_theme_config":           publicSiteThemeConfig(common.OptionMap["SiteThemeConfig"]),
 		"system_name":                 common.SystemName,
 		"logo":                        common.Logo,

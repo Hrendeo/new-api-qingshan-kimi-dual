@@ -14,42 +14,6 @@
     />
 
     <meta name="theme-color" content="#fff" />
-    <style>
-      body { margin: 0; }
-      #root:not(:empty) + #boot-screen { display: none; }
-      #boot-screen {
-        display: grid;
-        min-height: 100vh;
-        min-height: 100svh;
-        place-items: center;
-        background: #fcfcfd;
-        color: #52535d;
-        font: 500 14px/1.5 system-ui, sans-serif;
-      }
-      html.dark #boot-screen { background: #17181c; color: #d0cfd9; }
-      #boot-screen [role="status"] {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-        animation: boot-appear 160ms ease-out 180ms both;
-      }
-      .boot-orbit {
-        box-sizing: border-box;
-        width: 21px;
-        height: 21px;
-        border: 2px solid #b5adc944;
-        border-top-color: #9381b7;
-        border-right-color: #6e9c99;
-        border-radius: 50%;
-        animation: boot-orbit 900ms linear infinite;
-      }
-      @keyframes boot-orbit { to { transform: rotate(1turn); } }
-      @keyframes boot-appear { from { opacity: 0; } to { opacity: 1; } }
-      @media (prefers-reduced-motion: reduce) {
-        #boot-screen [role="status"] { animation: boot-appear 0s 180ms both; }
-        .boot-orbit { animation: none; }
-      }
-    </style>
     <!-- Resolve the theme before first paint so the page never flashes light
          and one-shot detectors (e.g. Dark Reader) see the real theme.
          Keep in sync with ThemeProvider and THEME_STORAGE_KEYS.mode. -->
@@ -78,52 +42,5 @@
 
   <body>
     <div id="root" translate="no" class="notranslate"></div>
-    <div id="boot-screen">
-      <div role="status">
-        <span class="boot-orbit" aria-hidden="true"></span>
-        <span id="boot-message" lang="zh-CN">正在打开页面…</span>
-      </div>
-    </div>
-    <script>
-      ;(function () {
-        var language = 'zhCN'
-        try {
-          var cached = JSON.parse(localStorage.getItem('status') || '{}')
-          var site = JSON.parse((cached && cached.site_theme_config) || '{}')
-          language = site.language || language
-        } catch (e) {}
-        try {
-          if (localStorage.getItem('newapi:language:explicit')) {
-            language = localStorage.getItem('i18nextLng') || language
-          }
-        } catch (e) {}
-        var messages = {
-          en: 'Opening page…',
-          fr: 'Ouverture de la page…',
-          ja: 'ページを開いています…',
-          ru: 'Страница открывается…',
-          vi: 'Đang mở trang…',
-          'zh-TW': '正在開啟頁面…'
-        }
-        var lang = String(language).toLowerCase()
-        var key = /^zh(-?tw|-hant|-hk)/.test(lang) ? 'zh-TW' : lang.split('-')[0]
-        var message = document.getElementById('boot-message')
-        if (Object.prototype.hasOwnProperty.call(messages, key)) {
-          message.lang = key
-          message.textContent = messages[key]
-        }
-
-        if (location.pathname !== '/') return
-        function readPublic(path) {
-          return fetch(path, {credentials: 'omit', signal: AbortSignal.timeout(5000)})
-            .then(function (r) { return r.ok ? r.json() : null })
-            .catch(function () { return null })
-        }
-        if (!window.AbortSignal || !AbortSignal.timeout) return
-        var status = readPublic('/api/status')
-        var home = readPublic('/api/home_page_content')
-        window.newApiPublicBoot = {status: status, home: home}
-      })()
-    </script>
   </body>
 </html>

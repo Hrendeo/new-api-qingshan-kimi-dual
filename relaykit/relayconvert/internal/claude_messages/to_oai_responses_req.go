@@ -20,7 +20,7 @@ func ClaudeMessagesRequestToOpenAIResponses(ctx context.Context, claudeRequest d
 		return nil, errors.New("model is required")
 	}
 
-	input, err := claudeMessagesToResponsesInput(claudeRequest.Messages, claudeRequest.ResponsesVideoURLs)
+	input, err := claudeMessagesToResponsesInput(claudeRequest.Messages)
 	if err != nil {
 		return nil, err
 	}
@@ -129,7 +129,7 @@ func claudeSystemToResponsesInstructions(request *dto.ClaudeRequest) (json.RawMe
 	return kitutil.Marshal(instructions.String())
 }
 
-func claudeMessagesToResponsesInput(messages []dto.ClaudeMessage, videoURLs map[[2]int]string) (json.RawMessage, error) {
+func claudeMessagesToResponsesInput(messages []dto.ClaudeMessage) (json.RawMessage, error) {
 	input := make([]map[string]any, 0, len(messages))
 	for messageIndex := range messages {
 		message := messages[messageIndex]
@@ -163,10 +163,6 @@ func claudeMessagesToResponsesInput(messages []dto.ClaudeMessage, videoURLs map[
 
 		for blockIndex := range blocks {
 			block := blocks[blockIndex]
-			if location, ok := videoURLs[[2]int{messageIndex, blockIndex}]; ok {
-				contentParts = append(contentParts, map[string]any{"type": "input_video", "video_url": map[string]string{"url": location}})
-				continue
-			}
 			switch block.Type {
 			case "text", "input_text":
 				partType := "input_text"

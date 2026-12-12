@@ -48,7 +48,7 @@ afterEach(async () => {
   await act(() => i18next.changeLanguage('en'))
 })
 
-test('uses Simplified Chinese calendars for current and legacy Chinese selections', async () => {
+test('uses Chinese calendar locales for zhCN and zhTW in both date pickers', async () => {
   await setInterfaceLanguage('zhCN')
   const datePicker = render(
     <DatePicker selected={selected} onSelect={() => undefined} />
@@ -64,11 +64,11 @@ test('uses Simplified Chinese calendars for current and legacy Chinese selection
 
   await setInterfaceLanguage('zhTW')
   render(<DatePicker selected={selected} onSelect={() => undefined} />)
-  expect(await openCalendar()).toHaveTextContent('zh-CN')
+  expect(await openCalendar()).toHaveTextContent('zh-TW')
 })
 
-test('falls back to English calendar for a removed language', async () => {
+test('keeps French on the French calendar locale', async () => {
   await setInterfaceLanguage('fr')
   render(<DatePicker selected={selected} onSelect={() => undefined} />)
-  expect(await openCalendar()).toHaveTextContent('en-US')
+  expect(await openCalendar()).toHaveTextContent('fr')
 })

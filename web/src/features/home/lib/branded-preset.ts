@@ -4,15 +4,17 @@ const BRANDED_PRESETS = new Set([
   'atelier-ink',
 ])
 
+const STUDIO_PRESETS = new Set([
+  'aurora-studio',
+  'rose-cloud',
+  'orbit-pro',
+  'aurora-white-pro',
+])
+
 export function isBrandedHomePreset(preset: string): boolean {
-  return BRANDED_PRESETS.has(preset) || isStudioHomePreset(preset)
+  return BRANDED_PRESETS.has(preset) || STUDIO_PRESETS.has(preset)
 }
 
 export function isStudioHomePreset(preset: string): boolean {
-  return (
-    preset === 'aurora-studio' ||
-    preset === 'rose-cloud' ||
-    preset === 'aurora-white-pro' ||
-    preset === 'orbit-pro'
-  )
+  return STUDIO_PRESETS.has(preset)
 }

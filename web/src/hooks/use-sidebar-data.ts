@@ -185,12 +185,6 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
             // Model pricing lives in System Settings.
             badge: badges.modelPricing,
           },
-          {
-            title: t('Site theme'),
-            url: '/system-settings/site/theme',
-            icon: Settings,
-            requiredRole: ROLE.SUPER_ADMIN,
-          },
         ],
       },
     ],

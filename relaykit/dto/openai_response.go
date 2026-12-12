@@ -3,7 +3,6 @@ package dto
 import (
 	"encoding/json"
 	"fmt"
-	"math"
 	"strings"
 
 	kitutil "github.com/QuantumNous/new-api/relaykit/relayconvert/kitutil"
@@ -242,9 +241,6 @@ type Usage struct {
 	InputTokensDetails     *InputTokenDetails  `json:"input_tokens_details"`
 	OutputTokensDetails    *OutputTokenDetails `json:"output_tokens_details,omitempty"`
 
-	// OpenAI-compatible providers can include an explicit cache write breakdown.
-	CacheCreation *ClaudeCacheCreationUsage `json:"cache_creation,omitempty"`
-
 	// claude cache 1h
 	ClaudeCacheCreation5mTokens int `json:"claude_cache_creation_5_m_tokens"`
 	ClaudeCacheCreation1hTokens int `json:"claude_cache_creation_1_h_tokens"`
@@ -280,9 +276,7 @@ type InputTokenDetails struct {
 	// CacheCreationInputTokens is already included in prompt_tokens. Billing
 	// takes the larger of this value, CacheWriteTokens, and CachedCreationTokens,
 	// and does not add them.
-	CacheCreationInputTokens int                       `json:"cache_creation_input_tokens,omitempty"`
-	CacheCreation            *ClaudeCacheCreationUsage `json:"cache_creation,omitempty"`
-	Ephemeral1hInputTokens   int                       `json:"ephemeral_1h_input_tokens,omitempty"`
+	CacheCreationInputTokens int `json:"cache_creation_input_tokens,omitempty"`
 }
 
 // CacheWriteTokenDetails is OpenAI's split of cache writes by lifetime. The
@@ -290,12 +284,10 @@ type InputTokenDetails struct {
 type CacheWriteTokenDetails struct {
 	TTL30mTokens int `json:"ttl_30m_tokens"`
 	TTL12hTokens int `json:"ttl_12h_tokens"`
-	TTL5mTokens  int `json:"ttl_5m_tokens,omitempty"`
-	TTL1hTokens  int `json:"ttl_1h_tokens,omitempty"`
 }
 
 func (d *CacheWriteTokenDetails) HasTokens() bool {
-	return d != nil && (d.TTL30mTokens != 0 || d.TTL12hTokens != 0 || d.TTL5mTokens != 0 || d.TTL1hTokens != 0)
+	return d != nil && (d.TTL30mTokens != 0 || d.TTL12hTokens != 0)
 }
 
 // CachedTokenDetails describes subsets of cached_tokens. Pointers distinguish
@@ -313,10 +305,6 @@ func (d *CachedTokenDetails) HasTokens() bool {
 
 // Clone preserves presence information without sharing mutable usage fields.
 func (d InputTokenDetails) Clone() InputTokenDetails {
-	if d.CacheCreation != nil {
-		creation := *d.CacheCreation
-		d.CacheCreation = &creation
-	}
 	if d.CachedTokensDetails != nil {
 		cached := *d.CachedTokensDetails
 		if cached.TextTokens != nil {
@@ -362,56 +350,6 @@ func (d InputTokenDetails) CacheWrite12hTokens() int {
 		return 0
 	}
 	return min(max(d.CacheWriteTokensDetails.TTL12hTokens, 0), d.CacheCreationTokensTotal())
-}
-
-// ReportedCacheCreation reads explicit provider TTL counters. Aggregate writes and
-// the requested TTL do not identify the duration reported by the upstream.
-func (u *Usage) ReportedCacheCreation() (ClaudeCacheCreationUsage, bool) {
-	if u == nil {
-		return ClaudeCacheCreationUsage{}, false
-	}
-	details := u.PromptTokensDetails
-	if u.InputTokensDetails != nil {
-		details = *u.InputTokensDetails
-	}
-	var reported ClaudeCacheCreationUsage
-	switch {
-	case u.CacheCreation != nil:
-		reported = *u.CacheCreation
-	case details.CacheCreation != nil:
-		reported = *details.CacheCreation
-	case details.Ephemeral1hInputTokens > 0:
-		reported.Ephemeral1hInputTokens = details.Ephemeral1hInputTokens
-	case details.CacheWriteTokensDetails != nil && (details.CacheWriteTokensDetails.TTL5mTokens > 0 || details.CacheWriteTokensDetails.TTL1hTokens > 0):
-		reported.Ephemeral5mInputTokens = details.CacheWriteTokensDetails.TTL5mTokens
-		reported.Ephemeral1hInputTokens = details.CacheWriteTokensDetails.TTL1hTokens
-	case u.ClaudeCacheCreation5mTokens > 0 || u.ClaudeCacheCreation1hTokens > 0:
-		reported = ClaudeCacheCreationUsage{Ephemeral5mInputTokens: u.ClaudeCacheCreation5mTokens, Ephemeral1hInputTokens: u.ClaudeCacheCreation1hTokens}
-	case u.BillingUsage != nil && u.BillingUsage.OpenAIUsage != nil &&
-		(u.BillingUsage.OpenAIUsage.ClaudeCacheCreation5mTokens > 0 || u.BillingUsage.OpenAIUsage.ClaudeCacheCreation1hTokens > 0):
-		native := u.BillingUsage.OpenAIUsage
-		reported = ClaudeCacheCreationUsage{Ephemeral5mInputTokens: native.ClaudeCacheCreation5mTokens, Ephemeral1hInputTokens: native.ClaudeCacheCreation1hTokens}
-	default:
-		return reported, false
-	}
-	reported.Has5m = reported.Has5m || reported.Ephemeral5mInputTokens > 0 || reported.Derived
-	reported.Has1h = reported.Has1h || reported.Ephemeral1hInputTokens > 0 || reported.Derived
-	if (!reported.Has5m && !reported.Has1h) || reported.Ephemeral5mInputTokens < 0 || reported.Ephemeral1hInputTokens < 0 {
-		return ClaudeCacheCreationUsage{}, false
-	}
-	total := max(details.CacheCreationTokensTotal(), u.PromptTokensDetails.CacheCreationTokensTotal())
-	if (total > 0 && reported.Ephemeral1hInputTokens > total) ||
-		(total > 0 && reported.Ephemeral5mInputTokens > total-reported.Ephemeral1hInputTokens) ||
-		reported.Ephemeral5mInputTokens > math.MaxInt-reported.Ephemeral1hInputTokens {
-		return ClaudeCacheCreationUsage{}, false
-	}
-	// A measured total exhausted by known nonnegative counters leaves zero
-	// writes for the remaining duration. A positive remainder stays unclassified.
-	if total > 0 && total == reported.Ephemeral5mInputTokens+reported.Ephemeral1hInputTokens && (!reported.Has5m || !reported.Has1h) {
-		reported.Has5m, reported.Has1h = true, true
-		reported.Source, reported.Derived = "upstream_split_total", true
-	}
-	return reported, true
 }
 
 type OutputTokenDetails struct {

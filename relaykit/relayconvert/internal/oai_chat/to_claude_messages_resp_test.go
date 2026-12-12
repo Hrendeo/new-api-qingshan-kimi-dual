@@ -121,7 +121,6 @@ func TestBuildClaudeUsageFromOpenAICacheWriteUsage(t *testing.T) {
 	assert.Equal(t, 0, usage.InputTokens)
 	assert.Equal(t, 2921, usage.CacheReadInputTokens)
 	assert.Equal(t, 3616, usage.CacheCreationInputTokens)
-	assert.Nil(t, usage.CacheCreation)
 	assert.Equal(t, 36, usage.OutputTokens)
 	require.NotNil(t, usage.BillingUsage)
 	require.NotNil(t, usage.BillingUsage.OpenAIUsage)
@@ -311,9 +310,8 @@ func TestStreamResponseOpenAI2ClaudeMessageDeltaDoesNotZeroFirstFrameCache(t *te
 			CompletionTokens: 0,
 			TotalTokens:      40,
 			PromptTokensDetails: dto.InputTokenDetails{
-				CachedTokens:     20,
-				CacheWriteTokens: 10,
-				CacheCreation:    &dto.ClaudeCacheCreationUsage{Ephemeral1hInputTokens: 8},
+				CachedTokens:         20,
+				CachedCreationTokens: 10,
 			},
 		},
 	}, info)
@@ -321,7 +319,6 @@ func TestStreamResponseOpenAI2ClaudeMessageDeltaDoesNotZeroFirstFrameCache(t *te
 	require.NotNil(t, first[0].Message.Usage)
 	assert.Equal(t, 20, first[0].Message.Usage.CacheReadInputTokens)
 	assert.Equal(t, 10, first[0].Message.Usage.CacheCreationInputTokens)
-	assert.Equal(t, 8, first[0].Message.Usage.GetCacheCreation1hTokens())
 
 	info.SendResponseCount = 2
 	finish := StreamResponseOpenAI2Claude(&dto.ChatCompletionsStreamResponse{
@@ -344,7 +341,6 @@ func TestStreamResponseOpenAI2ClaudeMessageDeltaDoesNotZeroFirstFrameCache(t *te
 	assert.Equal(t, 29, delta.Usage.InputTokens)
 	assert.Equal(t, 20, delta.Usage.CacheReadInputTokens)
 	assert.Equal(t, 10, delta.Usage.CacheCreationInputTokens)
-	assert.Equal(t, 8, delta.Usage.GetCacheCreation1hTokens())
 }
 
 func TestStreamResponseOpenAI2ClaudeGeminiBillingUsageOnStartAndDelta(t *testing.T) {

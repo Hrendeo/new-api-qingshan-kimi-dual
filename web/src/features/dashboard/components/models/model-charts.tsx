@@ -29,10 +29,6 @@ import {
   MODEL_ANALYTICS_CHART_OPTIONS,
 } from '@/features/dashboard/constants'
 import { processChartData } from '@/features/dashboard/lib'
-import {
-  createStudioChartTheme,
-  useStudioChartColors,
-} from '@/features/dashboard/lib/studio-chart-theme'
 import type {
   ModelAnalyticsChartTab,
   QuotaDataItem,
@@ -64,7 +60,6 @@ export function ModelCharts(props: ModelChartsProps) {
   const { t } = useTranslation()
   const { resolvedTheme } = useTheme()
   const { customization } = useThemeCustomization()
-  const studioColors = useStudioChartColors(customization.preset)
   const chartRadius = useThemeRadiusPx(
     '--radius-md',
     `${customization.preset}:${customization.radius}`
@@ -107,18 +102,10 @@ export function ModelCharts(props: ModelChartsProps) {
         props.loading ? [] : props.data,
         timeGranularity,
         t,
-        chartRadius,
-        studioColors?.series
+        chartRadius
       ),
-    [props.data, props.loading, timeGranularity, t, chartRadius, studioColors]
+    [props.data, props.loading, timeGranularity, t, chartRadius]
   )
-
-  const chartTheme = useMemo(() => {
-    const themeName = resolvedTheme === 'dark' ? 'dark' : 'light'
-    const baseTheme = themeManagerRef.current?.getTheme(themeName)
-    if (!themeReady || !studioColors || !baseTheme) return themeName
-    return createStudioChartTheme(baseTheme, studioColors)
-  }, [resolvedTheme, studioColors, themeReady])
 
   const spec = chartData[CHART_SPEC_KEYS[activeTab]]
   const specType = typeof spec?.type === 'string' ? spec.type : activeTab
@@ -170,7 +157,7 @@ export function ModelCharts(props: ModelChartsProps) {
             key={chartKey}
             spec={{
               ...spec,
-              theme: chartTheme,
+              theme: resolvedTheme === 'dark' ? 'dark' : 'light',
               background: 'transparent',
             }}
             option={VCHART_OPTION}

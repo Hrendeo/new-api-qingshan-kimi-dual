@@ -1,0 +1,12 @@
+{
+  "Workspace shortcuts": "工作区快捷入口",
+  "Your workspace, in focus.": "工作有序，视野清晰。",
+  "Balance, activity and the tools you need. All in one place.": "余额、用量与常用工具，在这里从容掌握。",
+  "Open Playground": "打开试验场",
+  "Available balance": "当前可用余额",
+  "Remaining share of current balance plus cumulative usage": "当前余额占「余额 + 累计消费」的比例",
+  "Manage balance": "管理余额",
+  "Activity over the last 24 hours": "近 24 小时用量趋势",
+  "Your actual usage, by model.": "按模型呈现实际调用与消费。",
+  "Activity could not be loaded. Please try again later.": "暂时无法读取用量数据，请稍后重试。"
+}

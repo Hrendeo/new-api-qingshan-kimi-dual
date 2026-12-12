@@ -1,11 +1,3 @@
-import type { ContentSettings } from '../types'
-import { createSectionRegistry } from '../utils/section-registry'
-import { AnnouncementsSection } from './announcements-section'
-import { ApiInfoSection } from './api-info-section'
-import { ChatSettingsSection } from './chat-settings-section'
-import { DashboardSection } from './dashboard-section'
-import { DrawingSettingsSection } from './drawing-settings-section'
-import { FAQSection } from './faq-section'
 /*
 Copyright (C) 2023-2026 QuantumNous
 
@@ -24,11 +16,14 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import {
-  CONTENT_SECTION_META,
-  CONTENT_DEFAULT_SECTION,
-  type ContentSectionId,
-} from './section-metadata'
+import type { ContentSettings } from '../types'
+import { createSectionRegistry } from '../utils/section-registry'
+import { AnnouncementsSection } from './announcements-section'
+import { ApiInfoSection } from './api-info-section'
+import { ChatSettingsSection } from './chat-settings-section'
+import { DashboardSection } from './dashboard-section'
+import { DrawingSettingsSection } from './drawing-settings-section'
+import { FAQSection } from './faq-section'
 import { UptimeKumaSection } from './uptime-kuma-section'
 
 /**
@@ -44,7 +39,8 @@ function validateDataExportDefaultTime(value: string): 'week' | 'hour' | 'day' {
 
 const CONTENT_SECTIONS = [
   {
-    ...CONTENT_SECTION_META.dashboard,
+    id: 'dashboard',
+    titleKey: 'Data Dashboard',
     build: (settings: ContentSettings) => (
       <DashboardSection
         defaultValues={{
@@ -58,7 +54,8 @@ const CONTENT_SECTIONS = [
     ),
   },
   {
-    ...CONTENT_SECTION_META.announcements,
+    id: 'announcements',
+    titleKey: 'Announcements',
     build: (settings: ContentSettings) => (
       <AnnouncementsSection
         enabled={settings['console_setting.announcements_enabled']}
@@ -67,7 +64,8 @@ const CONTENT_SECTIONS = [
     ),
   },
   {
-    ...CONTENT_SECTION_META.apiInfo,
+    id: 'api-info',
+    titleKey: 'API Addresses',
     build: (settings: ContentSettings) => (
       <ApiInfoSection
         enabled={settings['console_setting.api_info_enabled']}
@@ -76,7 +74,8 @@ const CONTENT_SECTIONS = [
     ),
   },
   {
-    ...CONTENT_SECTION_META.faq,
+    id: 'faq',
+    titleKey: 'FAQ',
     build: (settings: ContentSettings) => (
       <FAQSection
         enabled={settings['console_setting.faq_enabled']}
@@ -85,7 +84,8 @@ const CONTENT_SECTIONS = [
     ),
   },
   {
-    ...CONTENT_SECTION_META.uptimeKuma,
+    id: 'uptime-kuma',
+    titleKey: 'Uptime Kuma',
     build: (settings: ContentSettings) => (
       <UptimeKumaSection
         enabled={settings['console_setting.uptime_kuma_enabled']}
@@ -94,13 +94,15 @@ const CONTENT_SECTIONS = [
     ),
   },
   {
-    ...CONTENT_SECTION_META.chat,
+    id: 'chat',
+    titleKey: 'Chat Presets',
     build: (settings: ContentSettings) => (
       <ChatSettingsSection defaultValue={settings.Chats} />
     ),
   },
   {
-    ...CONTENT_SECTION_META.drawing,
+    id: 'drawing',
+    titleKey: 'Drawing',
     build: (settings: ContentSettings) => (
       <DrawingSettingsSection
         defaultValues={{
@@ -116,22 +118,20 @@ const CONTENT_SECTIONS = [
   },
 ] as const
 
+export type ContentSectionId = (typeof CONTENT_SECTIONS)[number]['id']
+
 const contentRegistry = createSectionRegistry<
   ContentSectionId,
   ContentSettings
 >({
   sections: CONTENT_SECTIONS,
-  defaultSection: CONTENT_DEFAULT_SECTION,
+  defaultSection: 'dashboard',
   basePath: '/system-settings/content',
   urlStyle: 'path',
 })
 
+export const CONTENT_SECTION_IDS = contentRegistry.sectionIds
+export const CONTENT_DEFAULT_SECTION = contentRegistry.defaultSection
+export const getContentSectionNavItems = contentRegistry.getSectionNavItems
 export const getContentSectionContent = contentRegistry.getSectionContent
 export const getContentSectionMeta = contentRegistry.getSectionMeta
-
-export {
-  CONTENT_SECTION_IDS,
-  CONTENT_DEFAULT_SECTION,
-  type ContentSectionId,
-} from './section-metadata'
-export { getContentSectionNavItems } from './section-metadata'

@@ -21,19 +21,31 @@ import LanguageDetector from 'i18next-browser-languagedetector'
 import { initReactI18next } from 'react-i18next'
 
 import { convertDetectedLanguage } from './languages'
-import { resources } from './resources'
+import en from './locales/en.json'
+import fr from './locales/fr.json'
+import ja from './locales/ja.json'
+import ru from './locales/ru.json'
+import vi from './locales/vi.json'
+import zhTW from './locales/zh-TW.json'
+import zhCN from './locales/zh.json'
 
-export { resources } from './resources'
+export const resources = {
+  en,
+  zhCN,
+  fr,
+  ru,
+  ja,
+  vi,
+  zhTW,
+} as const
 
 i18n
   .use(LanguageDetector)
   .use(initReactI18next)
   .init({
     resources,
-    ns: ['translation'],
-    defaultNS: 'translation',
     fallbackLng: 'en',
-    supportedLngs: ['en', 'zhCN'],
+    supportedLngs: ['en', 'zhCN', 'fr', 'ru', 'ja', 'vi', 'zhTW'],
     load: 'currentOnly',
     nsSeparator: false, // Allow literal colons in keys (e.g., URLs, labels)
     debug: import.meta.env.DEV,
@@ -43,7 +55,8 @@ i18n
     detection: {
       order: ['localStorage', 'navigator'],
       caches: ['localStorage'],
-      // Normalize both browser locales and historical saved language choices.
+      // Browsers report `zh-CN`/`zh-TW`/`zh`; map them onto our `zhCN`/`zhTW`
+      // codes (non-Chinese codes pass through for normal supportedLngs matching).
       convertDetectedLanguage,
     },
   })

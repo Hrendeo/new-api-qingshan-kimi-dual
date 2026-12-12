@@ -67,18 +67,18 @@ describe('saved authentication language', () => {
     expect(
       getSavedLanguage({
         ...user,
-        language: 'zhTW',
+        language: 'ja',
         setting: { language: 'fr' },
       })
-    ).toBe('zhCN')
+    ).toBe('ja')
   })
 
   test('reads object and JSON string settings', () => {
     expect(getSavedLanguage({ ...user, setting: { language: 'fr' } })).toBe(
-      'en'
+      'fr'
     )
     expect(getSavedLanguage({ ...user, setting: '{"language":"ru"}' })).toBe(
-      'en'
+      'ru'
     )
   })
 

@@ -974,44 +974,6 @@ func TestPostTextConsumeQuotaBillsOpenAI12hCacheWrites(t *testing.T) {
 	}
 }
 
-func TestPostTextConsumeQuotaLogsReportedCacheTTLWithoutExtraCharge(t *testing.T) {
-	truncate(t)
-	const userID, channelID = 65, 65
-	seedUser(t, userID, 10_000)
-	seedChannel(t, channelID)
-	var aggregateQuota int
-	for _, confirmed := range []bool{false, true} {
-		ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
-		ctx.Request = httptest.NewRequest("POST", "/v1/chat/completions", nil)
-		info := &relaycommon.RelayInfo{
-			UserId: userID, OriginModelName: "kimi-k3", UsingGroup: "default", StartTime: time.Now(),
-			PromptCacheRequestedTTL: "1h", RelayFormat: types.RelayFormatOpenAI,
-			ChannelMeta: &relaycommon.ChannelMeta{ChannelId: channelID, ChannelType: constant.ChannelTypeOpenAI},
-			PriceData:   hosttypes.PriceData{ModelRatio: 1, CompletionRatio: 1, CacheCreationRatio: 1.25, GroupRatioInfo: hosttypes.GroupRatioInfo{GroupRatio: 1}},
-		}
-		usage := &dto.Usage{PromptTokens: 100, CompletionTokens: 1, TotalTokens: 101, PromptTokensDetails: dto.InputTokenDetails{CacheWriteTokens: 50}}
-		usage.BillingUsage = dto.NewOpenAIChatBillingUsage(usage)
-		if confirmed {
-			usage.CacheCreation = &dto.ClaudeCacheCreationUsage{Ephemeral1hInputTokens: 30, Ephemeral5mInputTokens: 20}
-		}
-		PostTextConsumeQuota(ctx, info, usage, nil)
-		log := getLastLog(t)
-		require.NotNil(t, log)
-		var other map[string]any
-		require.NoError(t, common.UnmarshalJsonStr(log.Other, &other))
-		if !confirmed {
-			assert.NotContains(t, other, "cache_creation_tokens_1h")
-			assert.NotContains(t, other, "cache_creation_tokens_5m")
-			require.Positive(t, log.Quota)
-			aggregateQuota = log.Quota
-		} else {
-			assert.Equal(t, float64(30), other["cache_creation_tokens_1h"])
-			assert.Equal(t, float64(20), other["cache_creation_tokens_5m"])
-			assert.Equal(t, aggregateQuota, log.Quota)
-		}
-	}
-}
-
 func TestCalculateTextQuotaSummarySeparatesOpenRouterCacheReadFromPromptBilling(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	w := httptest.NewRecorder()

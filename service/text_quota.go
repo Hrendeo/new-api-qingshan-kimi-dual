@@ -517,28 +517,6 @@ func PostTextConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, us
 		other.SetPublic("cache_creation_tokens_1h", summary.CacheCreationTokens1h)
 		other.SetPublic("cache_creation_ratio_1h", summary.CacheCreationRatio1h)
 	}
-	// Some OpenAI-compatible providers report write durations alongside their
-	// aggregate write count. Surface those observed subsets after settlement.
-	if !summary.IsClaudeUsageSemantic {
-		split, ok := billingUsage.ReportedCacheCreation()
-		// A provider sidecar may hold billing totals but omit the HTTP
-		// response's independent cache-lifetime measurements.
-		if !ok {
-			split, ok = originUsage.ReportedCacheCreation()
-		}
-		if ok {
-			if split.Derived {
-				other.SetPublic("cache_creation_split_source", split.Source)
-				other.SetPublic("cache_creation_split_derived", true)
-			}
-			if split.Has1h {
-				other.SetPublic("cache_creation_tokens_1h", split.Ephemeral1hInputTokens)
-			}
-			if split.Has5m {
-				other.SetPublic("cache_creation_tokens_5m", split.Ephemeral5mInputTokens)
-			}
-		}
-	}
 	if summary.CacheCreationTokens12h > 0 {
 		other.SetPublic("cache_creation_tokens_12h", summary.CacheCreationTokens12h)
 		other.SetPublic("cache_creation_ratio_12h", summary.CacheCreationRatio12h)
@@ -549,9 +527,6 @@ func PostTextConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, us
 		// If split 5m/1h values are present, this is their sum; otherwise it falls back
 		// to cache_creation_tokens.
 		other.SetPublic("cache_write_tokens", cacheWriteTokens)
-		if relayInfo.PromptCacheRequestedTTL != "" {
-			other.SetPublic("prompt_cache_requested_ttl", relayInfo.PromptCacheRequestedTTL)
-		}
 	}
 	if relayInfo.GetFinalRequestRelayFormat() != types.RelayFormatClaude && billingUsage != nil && billingUsage.UsageSource != "" && billingUsage.InputTokens > 0 {
 		// input_tokens_total: explicit normalized total input used by the usage log UI.
@@ -567,9 +542,6 @@ func PostTextConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, us
 
 	attachQuotaSaturation(ctx, relayInfo, other)
 
-	if relayInfo.PromptCacheRequestedTTL == "1h" && cacheWriteTokensTotal(summary) > 0 {
-		extraContent = append(extraContent, common.NewMessage("提示缓存请求时长 1h"))
-	}
 	model.RecordConsumeLog(ctx, relayInfo.UserId, model.RecordConsumeLogParams{
 		ChannelId:        relayInfo.ChannelId,
 		PromptTokens:     summary.PromptTokens,

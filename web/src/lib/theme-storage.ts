@@ -44,6 +44,7 @@ export function readThemePreference<T extends string>(
 
 export function hasThemePreference(key: string): boolean {
   if (typeof window === 'undefined') return false
+
   try {
     return window.localStorage.getItem(key) !== null
   } catch {

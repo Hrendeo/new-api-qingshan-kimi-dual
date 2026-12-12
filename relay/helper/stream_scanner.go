@@ -83,11 +83,6 @@ func copyUpstreamSSEHeaders(c *gin.Context, resp *http.Response) {
 		if _, skip := hopByHop[canonicalName]; skip {
 			continue
 		}
-		// Cache write counters must agree with the final usage event, which
-		// arrives after the SSE headers have already been sent.
-		if canonicalName == "Msh-Usage-Cache-Write-Tokens-5m" || canonicalName == "Msh-Usage-Cache-Write-Tokens-1h" {
-			continue
-		}
 		if strings.EqualFold(name, "Content-Length") || strings.EqualFold(name, "Content-Type") ||
 			strings.EqualFold(name, "Cache-Control") || strings.EqualFold(name, "X-Accel-Buffering") ||
 			strings.EqualFold(name, "Set-Cookie") || strings.EqualFold(name, "Strict-Transport-Security") ||

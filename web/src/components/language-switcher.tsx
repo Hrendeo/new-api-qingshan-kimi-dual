@@ -32,7 +32,6 @@ import {
   normalizeInterfaceLanguage,
 } from '@/i18n/languages'
 import { api } from '@/lib/api'
-import { writeThemePreference } from '@/lib/theme-storage'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
 
@@ -43,7 +42,6 @@ export function LanguageSwitcher() {
   const handleChangeLanguage = useCallback(
     async (code: string) => {
       await i18n.changeLanguage(code)
-      writeThemePreference('newapi:language:explicit', '1')
       if (user) {
         try {
           await api.put('/api/user/self', { language: code })

@@ -1,10 +1,3 @@
-import type { AuthSettings } from '../types'
-import { createSectionRegistry } from '../utils/section-registry'
-import { BasicAuthSection } from './basic-auth-section'
-import { BotProtectionSection } from './bot-protection-section'
-import { CustomOAuthSection } from './custom-oauth/custom-oauth-section'
-import { OAuthSection } from './oauth-section'
-import { PasskeySection } from './passkey-section'
 /*
 Copyright (C) 2023-2026 QuantumNous
 
@@ -23,15 +16,18 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import {
-  AUTH_SECTION_META,
-  AUTH_DEFAULT_SECTION,
-  type AuthSectionId,
-} from './section-metadata'
+import type { AuthSettings } from '../types'
+import { createSectionRegistry } from '../utils/section-registry'
+import { BasicAuthSection } from './basic-auth-section'
+import { BotProtectionSection } from './bot-protection-section'
+import { CustomOAuthSection } from './custom-oauth/custom-oauth-section'
+import { OAuthSection } from './oauth-section'
+import { PasskeySection } from './passkey-section'
 
 const AUTH_SECTIONS = [
   {
-    ...AUTH_SECTION_META.basicAuth,
+    id: 'basic-auth',
+    titleKey: 'Basic Authentication',
     build: (settings: AuthSettings) => (
       <BasicAuthSection
         defaultValues={{
@@ -47,7 +43,8 @@ const AUTH_SECTIONS = [
     ),
   },
   {
-    ...AUTH_SECTION_META.oauth,
+    id: 'oauth',
+    titleKey: 'OAuth Integrations',
     build: (settings: AuthSettings) => (
       <OAuthSection
         serverAddress={settings.ServerAddress}
@@ -83,7 +80,8 @@ const AUTH_SECTIONS = [
     ),
   },
   {
-    ...AUTH_SECTION_META.passkey,
+    id: 'passkey',
+    titleKey: 'Passkey Authentication',
     build: (settings: AuthSettings) => (
       <PasskeySection
         defaultValues={{
@@ -105,7 +103,8 @@ const AUTH_SECTIONS = [
     ),
   },
   {
-    ...AUTH_SECTION_META.botProtection,
+    id: 'bot-protection',
+    titleKey: 'Bot Protection',
     build: (settings: AuthSettings) => (
       <BotProtectionSection
         defaultValues={{
@@ -117,26 +116,25 @@ const AUTH_SECTIONS = [
     ),
   },
   {
-    ...AUTH_SECTION_META.customOauth,
+    id: 'custom-oauth',
+    titleKey: 'Custom OAuth',
     build: (settings: AuthSettings) => (
       <CustomOAuthSection serverAddress={settings.ServerAddress} />
     ),
   },
 ] as const
 
+export type AuthSectionId = (typeof AUTH_SECTIONS)[number]['id']
+
 const authRegistry = createSectionRegistry<AuthSectionId, AuthSettings>({
   sections: AUTH_SECTIONS,
-  defaultSection: AUTH_DEFAULT_SECTION,
+  defaultSection: 'basic-auth',
   basePath: '/system-settings/auth',
   urlStyle: 'path',
 })
 
+export const AUTH_SECTION_IDS = authRegistry.sectionIds
+export const AUTH_DEFAULT_SECTION = authRegistry.defaultSection
+export const getAuthSectionNavItems = authRegistry.getSectionNavItems
 export const getAuthSectionContent = authRegistry.getSectionContent
 export const getAuthSectionMeta = authRegistry.getSectionMeta
-
-export {
-  AUTH_SECTION_IDS,
-  AUTH_DEFAULT_SECTION,
-  type AuthSectionId,
-} from './section-metadata'
-export { getAuthSectionNavItems } from './section-metadata'
