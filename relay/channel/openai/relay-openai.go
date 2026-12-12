@@ -1,10 +1,8 @@
 package openai
 
 import (
-	"encoding/json"
 	"fmt"
 	"io"
-	"maps"
 	"net/http"
 	"strings"
 	"time"
@@ -161,10 +159,6 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 	var secondLastStreamData string // 保留倒数第二个stream data；部分兼容网关把完整usage放在倒数第二个事件
 	seenStreamToolCalls := make(map[string]struct{})
 	var streamFunctionCallNames []string
-	var kimiStream *kimiChatStream
-	if immediateChat && info.IsKimiPromptCacheChannel() {
-		kimiStream = &kimiChatStream{choices: make(map[int]struct{})}
-	}
 
 	helper.StreamScannerHandler(c, resp, info, func(data string, sr *helper.StreamResult) {
 		if !immediateChat && lastStreamData != "" {
@@ -188,13 +182,7 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 			}
 			if immediateChat {
 				// Keep the original frame for settlement even if usage is hidden on the wire.
-				var err error
-				if kimiStream != nil {
-					err = kimiStream.forward(c, info, lastStreamData, chunk)
-				} else {
-					err = sendChatStreamChunk(c, info, lastStreamData, chunk)
-				}
-				if err != nil {
+				if err := sendChatStreamChunk(c, info, lastStreamData, chunk); err != nil {
 					sr.Error(err)
 				}
 			}
@@ -271,177 +259,9 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 		info.CountBillableToolCall(dto.BuildInCallFunctionCall, name)
 	}
 
-	if kimiStream != nil {
-		if err := kimiStream.finish(c, info); err != nil {
-			return usage, types.NewOpenAIError(err, types.ErrorCodeBadResponseBody, http.StatusBadGateway)
-		}
-	}
-	HandleFinalResponse(c, info, lastStreamData, responseId, createAt, model, systemFingerprint, usage, containStreamUsage || kimiStream != nil)
+	HandleFinalResponse(c, info, lastStreamData, responseId, createAt, model, systemFingerprint, usage, containStreamUsage)
 
 	return usage, nil
-}
-
-// Kimi exposes usage on each completed candidate. Content is flushed immediately,
-// while terminal frames wait for the provider's final usage snapshot.
-type kimiChatStream struct {
-	choices  map[int]struct{}
-	terminal []map[string]json.RawMessage
-	summary  map[string]json.RawMessage
-}
-
-func (s *kimiChatStream) forward(c *gin.Context, info *relaycommon.RelayInfo, data string, chunk *dto.ChatCompletionsStreamResponse) error {
-	var frame map[string]json.RawMessage
-	if err := common.UnmarshalJsonStr(data, &frame); err != nil {
-		return err
-	}
-	var choices []map[string]json.RawMessage
-	if raw, ok := frame["choices"]; ok {
-		if err := common.Unmarshal(raw, &choices); err != nil {
-			return err
-		}
-	}
-	if chunk != nil && service.ValidUsage(chunk.Usage) {
-		s.summary = maps.Clone(frame)
-		s.summary["choices"] = json.RawMessage(`[]`)
-	}
-	delete(frame, "usage")
-	if len(choices) == 0 {
-		return nil
-	}
-	live := make([]map[string]json.RawMessage, 0, len(choices))
-	finished := make([]map[string]json.RawMessage, 0, len(choices))
-	for _, choice := range choices {
-		var index int
-		if raw, ok := choice["index"]; ok {
-			if err := common.Unmarshal(raw, &index); err != nil {
-				return err
-			}
-		}
-		s.choices[index] = struct{}{}
-		var reason *string
-		if raw, ok := choice["finish_reason"]; ok {
-			if err := common.Unmarshal(raw, &reason); err != nil {
-				return err
-			}
-		}
-		if reason == nil || *reason == "" {
-			choice["finish_reason"] = json.RawMessage(`null`)
-			live = append(live, choice)
-			continue
-		}
-		terminal := maps.Clone(choice)
-		terminal["delta"] = json.RawMessage(`{}`)
-		finished = append(finished, terminal)
-		var delta map[string]json.RawMessage
-		if raw, ok := choice["delta"]; ok {
-			if err := common.Unmarshal(raw, &delta); err != nil {
-				return err
-			}
-		}
-		if len(delta) > 0 {
-			choice["finish_reason"] = json.RawMessage(`null`)
-			delete(choice, "usage")
-			delete(terminal, "internal_content")
-			live = append(live, choice)
-		}
-	}
-	if len(finished) > 0 {
-		terminalFrame := maps.Clone(frame)
-		encoded, err := common.Marshal(finished)
-		if err != nil {
-			return err
-		}
-		terminalFrame["choices"] = encoded
-		s.terminal = append(s.terminal, terminalFrame)
-	}
-	if len(live) == 0 {
-		return nil
-	}
-	encoded, err := common.Marshal(live)
-	if err != nil {
-		return err
-	}
-	frame["choices"] = encoded
-	encoded, err = common.Marshal(frame)
-	if err != nil {
-		return err
-	}
-	return sendChatStreamChunk(c, info, string(encoded), nil)
-}
-
-func (s *kimiChatStream) finish(c *gin.Context, info *relaycommon.RelayInfo) error {
-	for _, frame := range s.terminal {
-		var choices []map[string]json.RawMessage
-		if err := common.Unmarshal(frame["choices"], &choices); err != nil {
-			return err
-		}
-		for _, choice := range choices {
-			usage := choice["usage"]
-			// Aggregate usage cannot establish per-candidate counts for n > 1.
-			if (len(usage) == 0 || string(usage) == "null") && len(s.choices) == 1 && s.summary != nil {
-				usage = s.summary["usage"]
-			}
-			if len(usage) == 0 || string(usage) == "null" {
-				continue
-			}
-			var counters map[string]json.RawMessage
-			if err := common.Unmarshal(usage, &counters); err != nil {
-				return err
-			}
-			var details struct {
-				Reasoning int `json:"reasoning_tokens"`
-				Cached    int `json:"cached_tokens"`
-			}
-			if raw, ok := counters["completion_tokens_details"]; ok {
-				if err := common.Unmarshal(raw, &details); err != nil {
-					return err
-				}
-			}
-			if raw, ok := counters["prompt_tokens_details"]; ok {
-				if err := common.Unmarshal(raw, &details); err != nil {
-					return err
-				}
-			}
-			flattened := map[string]int{"reasoning_tokens": details.Reasoning}
-			if ojson.Get(string(usage), "prompt_tokens_details.cached_tokens").Exists() {
-				flattened["cached_tokens"] = details.Cached
-			}
-			for name, value := range flattened {
-				if _, ok := counters[name]; !ok {
-					encoded, err := common.Marshal(value)
-					if err != nil {
-						return err
-					}
-					counters[name] = encoded
-				}
-			}
-			encoded, err := common.Marshal(counters)
-			if err != nil {
-				return err
-			}
-			choice["usage"] = encoded
-		}
-		encoded, err := common.Marshal(choices)
-		if err != nil {
-			return err
-		}
-		frame["choices"] = encoded
-		encoded, err = common.Marshal(frame)
-		if err != nil {
-			return err
-		}
-		if err := sendChatStreamChunk(c, info, string(encoded), nil); err != nil {
-			return err
-		}
-	}
-	if info.ShouldIncludeUsage && s.summary != nil {
-		encoded, err := common.Marshal(s.summary)
-		if err != nil {
-			return err
-		}
-		return sendChatStreamChunk(c, info, string(encoded), nil)
-	}
-	return nil
 }
 
 // sendChatStreamChunk forwards a native chat completion event as soon as it arrives.
@@ -592,7 +412,7 @@ func OpenaiHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Respo
 	total, measured := kimiCacheWriteTotal(responseBody)
 	if info.IsKimiPromptCacheChannel() {
 		responseBody = normalizeKimiResponseUsage(info, resp.Header, &simpleResponse.Usage, responseBody, "usage")
-		kimiCacheResponseHeaders(resp, &simpleResponse.Usage, info.PromptCacheRequestedTTL, measured && total > 0, responseBody)
+		kimiCacheResponseHeaders(resp, &simpleResponse.Usage, info.PromptCacheRequestedTTL, measured && total > 0)
 	}
 
 	switch info.RelayFormat {

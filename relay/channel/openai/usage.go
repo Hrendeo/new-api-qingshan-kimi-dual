@@ -324,17 +324,9 @@ func hasExplicitZeroCacheWrites(body []byte) bool {
 	return ok && n == 0
 }
 
-func kimiCacheResponseHeaders(resp *http.Response, usage *dto.Usage, requestedTTL string, positiveWrite bool, body []byte) {
+func kimiCacheResponseHeaders(resp *http.Response, usage *dto.Usage, requestedTTL string, positiveWrite bool) {
 	if resp.Header == nil {
 		resp.Header = make(http.Header)
-	}
-	// Only publish counters present in the provider's response, before any
-	// local token-estimation fallback has been applied.
-	if prompt, measured := kimiCacheCounter(body, []string{"usage.prompt_tokens", "usage.input_tokens"}); measured {
-		resp.Header.Set("X-Msh-Usage-Prompt-Tokens", strconv.Itoa(prompt))
-		if cached, reported := kimiCacheReadTotal(body); reported {
-			resp.Header.Set("X-Msh-Usage-Cached-Tokens", strconv.Itoa(cached))
-		}
 	}
 	resp.Header.Del("X-Prompt-Cache-Requested-TTL")
 	resp.Header.Del(mshCacheWrite5m)

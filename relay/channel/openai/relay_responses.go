@@ -38,7 +38,7 @@ func OaiResponsesHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http
 	responseBody = normalizeKimiResponseUsage(info, resp.Header, responsesResponse.Usage, responseBody, "usage")
 	if info.IsKimiPromptCacheChannel() {
 		total, ok := kimiCacheWriteTotal(responseBody)
-		kimiCacheResponseHeaders(resp, responsesResponse.Usage, info.PromptCacheRequestedTTL, ok && total > 0, responseBody)
+		kimiCacheResponseHeaders(resp, responsesResponse.Usage, info.PromptCacheRequestedTTL, ok && total > 0)
 	}
 	info.ObserveResponseModel(responsesResponse.Model)
 	responseBody = rewriteSGLangResponsesCreatedAt(info, responseBody, "created_at", responsesResponse.CreatedAt)

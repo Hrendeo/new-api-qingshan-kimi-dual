@@ -405,25 +405,3 @@ func inputForFormat(format types.RelayFormat) string {
 	}
 	return "prompt_tokens"
 }
-
-func TestKimiUsageHeadersUseProviderCounters(t *testing.T) {
-	for _, tc := range []struct {
-		name   string
-		body   string
-		prompt string
-		cached string
-	}{
-		{"chat usage", `{"usage":{"prompt_tokens":120,"prompt_tokens_details":{"cached_tokens":64}}}`, "120", "64"},
-		{"responses usage", `{"usage":{"input_tokens":90,"input_tokens_details":{"cached_tokens":0}}}`, "90", "0"},
-		{"unknown cache", `{"usage":{"prompt_tokens":90}}`, "90", ""},
-		{"estimated usage", `{"usage":{}}`, "", ""},
-		{"conflicting prompt", `{"usage":{"prompt_tokens":90,"input_tokens":91,"cached_tokens":0}}`, "", ""},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			resp := &http.Response{Header: make(http.Header)}
-			kimiCacheResponseHeaders(resp, &dto.Usage{PromptTokens: 999}, "", false, []byte(tc.body))
-			require.Equal(t, tc.prompt, resp.Header.Get("X-Msh-Usage-Prompt-Tokens"))
-			require.Equal(t, tc.cached, resp.Header.Get("X-Msh-Usage-Cached-Tokens"))
-		})
-	}
-}
