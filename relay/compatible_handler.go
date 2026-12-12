@@ -208,6 +208,9 @@ func TextHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *types
 		if kimiChat && info.GetFinalRequestRelayFormat() == types.RelayFormatOpenAI {
 			jsonData = normalizeKimiChatImageURLs(jsonData)
 		}
+		if jsonData, newAPIError = prepareKimiVideoFrames(c, info, jsonData); newAPIError != nil {
+			return newAPIError
+		}
 		if jsonData, newAPIError = prepareKimiBatchImages(c, info, jsonData); newAPIError != nil {
 			return newAPIError
 		}

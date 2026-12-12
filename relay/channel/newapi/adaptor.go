@@ -82,7 +82,7 @@ func (a *Adaptor) ConvertOpenAIRequest(c *gin.Context, info *relaycommon.RelayIn
 	if err := openai.NormalizeKimiRequest(info, request); err != nil {
 		return nil, err
 	}
-	if info.IsKimiStructuredRequestChannel() && info.RelayFormat == types.RelayFormatOpenAI {
+	if info.IsKimiStructuredRequestChannel() && info.RelayFormat == types.RelayFormatOpenAI && info.RelayMode == relayconstant.RelayModeChatCompletions {
 		// This proxy only exposes top-level tools to the next generation.
 		// Keep the caller's message history intact for retries and accounting.
 		var outbound *dto.GeneralOpenAIRequest
@@ -121,10 +121,8 @@ func (a *Adaptor) ConvertOpenAIRequest(c *gin.Context, info *relaycommon.RelayIn
 		if outbound != nil {
 			request = outbound
 		}
-		if info.ChannelId == 11 && info.RelayMode == relayconstant.RelayModeChatCompletions {
-			if err := normalizeKimiChatContent(request); err != nil {
-				return nil, err
-			}
+		if err := normalizeKimiChatContent(request); err != nil {
+			return nil, err
 		}
 	}
 	return request, nil

@@ -946,9 +946,13 @@ func (info *RelayInfo) GetIsStream() bool {
 }
 
 func (info *RelayInfo) IsKimiStructuredRequestChannel() bool {
-	if info == nil || info.ChannelMeta == nil || info.ChannelType != constant.ChannelTypeSub2API ||
+	if info == nil || info.ChannelMeta == nil ||
+		(info.ChannelType != constant.ChannelTypeSub2API && info.ChannelType != constant.ChannelTypeNewAPI) ||
 		info.UpstreamModelName != "kimi-k3.1-pro" || info.ChannelId <= 0 {
 		return false
+	}
+	if info.ChannelType == constant.ChannelTypeNewAPI {
+		return true
 	}
 	want := strconv.Itoa(info.ChannelId)
 	for id := range strings.SplitSeq(os.Getenv("KIMI_STRUCTURED_REQUEST_CHANNELS"), ",") {
