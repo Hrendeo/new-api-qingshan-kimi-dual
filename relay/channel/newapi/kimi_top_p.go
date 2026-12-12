@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"reflect"
@@ -43,6 +45,9 @@ func kimiUnsupportedOption(resp *http.Response) string {
 	param, message := root.Get("error.param").String(), root.Get("error.message").String()
 	if strings.Contains(message, "unknown field `type`, expected `ttl` at line ") && strings.HasPrefix(message, "Failed to deserialize the JSON body into the target type:") {
 		return "cache_control.type"
+	}
+	if strings.HasPrefix(message, "cache_control.ttl is not supported by this deployment") {
+		return "cache_control.ttl"
 	}
 	if param == "top_p" && message == "top_p is fixed at 0.95 for this model" ||
 		param == "prompt_cache_options.mode" && message == `prompt_cache_options.mode only supports "implicit"` {
@@ -116,6 +121,11 @@ func (a *Adaptor) doKimiRequest(c *gin.Context, info *relaycommon.RelayInfo, bod
 	for attempt := 0; attempt < 2; attempt++ {
 		var next []byte
 		switch option {
+		case "cache_control.ttl":
+			if !info.IsKimiMessagesTTLOnlyChannel() || c.Request.URL.Path != "/v1/messages" {
+				return resp, nil
+			}
+			next, err = removeKimiMessagesCacheControls(original)
 		case "cache_control.type":
 			control := ojson.GetBytes(original, "cache_control")
 			ttl := control.Get("ttl").String()
@@ -182,6 +192,11 @@ func (a *Adaptor) doKimiRequest(c *gin.Context, info *relaycommon.RelayInfo, bod
 				if usedImplicit {
 					c.Header("X-Kimi-Effective-Prompt-Cache-Mode", "implicit")
 				}
+				if option == "cache_control.ttl" {
+					info.PromptCacheRequestedTTL = ""
+					info.KimiMessagesCacheTTL = ""
+					c.Header("X-Kimi-Cache-Fallback", "upstream-cache-control-unsupported")
+				}
 				if usedEffortFallback {
 					c.Header("X-Kimi-Reasoning-Effort-Fallback", "medium-to-high")
 					c.Header("X-Kimi-Effective-Reasoning-Effort", "high")
@@ -193,4 +208,33 @@ func (a *Adaptor) doKimiRequest(c *gin.Context, info *relaycommon.RelayInfo, bod
 		original = next
 	}
 	return resp, nil
+}
+
+func removeKimiMessagesCacheControls(body []byte) ([]byte, error) {
+	root := ojson.ParseBytes(body)
+	if !root.IsObject() {
+		return nil, errors.New("invalid Kimi Messages request")
+	}
+	var err error
+	deleteControl := func(path string, value ojson.Result) {
+		if err != nil || !value.Exists() {
+			return
+		}
+		body, err = ojson.DeleteBytes(body, path)
+	}
+	deleteControl("cache_control", root.Get("cache_control"))
+	for i, block := range root.Get("system").Array() {
+		deleteControl(fmt.Sprintf("system.%d.cache_control", i), block.Get("cache_control"))
+	}
+	for i, tool := range root.Get("tools").Array() {
+		deleteControl(fmt.Sprintf("tools.%d.cache_control", i), tool.Get("cache_control"))
+	}
+	root.Get("messages").ForEach(func(i, message ojson.Result) bool {
+		message.Get("content").ForEach(func(j, block ojson.Result) bool {
+			deleteControl(fmt.Sprintf("messages.%d.content.%d.cache_control", i.Int(), j.Int()), block.Get("cache_control"))
+			return err == nil
+		})
+		return err == nil
+	})
+	return body, err
 }

@@ -233,3 +233,14 @@ func TestKimiExplicitCacheNegotiation(t *testing.T) {
 		})
 	}
 }
+
+func TestKimiMessagesCacheFallbackOnlyRemovesProtocolControls(t *testing.T) {
+	input := []byte(`{"cache_control":{"type":"ephemeral","ttl":"1h"},"tools":[{"name":"f","cache_control":{"type":"ephemeral","ttl":"1h"},"input_schema":{"properties":{"cache_control":{"type":"string"}}}}],"messages":[{"role":"user","content":[{"type":"text","text":"question","cache_control":{"type":"ephemeral","ttl":"1h"}}]}]}`)
+	got, err := removeKimiMessagesCacheControls(input)
+	require.NoError(t, err)
+	require.False(t, ojson.GetBytes(got, "cache_control").Exists())
+	require.False(t, ojson.GetBytes(got, "tools.0.cache_control").Exists())
+	require.True(t, ojson.GetBytes(got, "tools.0.input_schema.properties.cache_control").Exists())
+	require.False(t, ojson.GetBytes(got, "messages.0.content.0.cache_control").Exists())
+	require.Equal(t, "question", ojson.GetBytes(got, "messages.0.content.0.text").String())
+}
