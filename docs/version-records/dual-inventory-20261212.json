@@ -1,0 +1,1346 @@
+{
+  "checked_at_utc": "2026-12-12T13:36:13.323451+00:00",
+  "deployment_records": [
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/deployment-r22.json",
+      "record": {
+        "image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r22",
+        "image_id": "sha256:9239bd01b2db561401e63b5510d12ae711883f277a8fe988aa5f0f876a803d30",
+        "binary_sha256": "e79c9d1ddfb8d165a97cdc71733ee80cffca239c47ab2e523e7a52b8a6d13bec",
+        "started": "2026-12-03T05:12:12.669850017Z",
+        "health": true,
+        "database_container_unchanged": true,
+        "database_id": "0c011377a441af2dd898b1494a39e1ee0ce79a5c456f7dd8d58156fa55b038cd",
+        "database_started": "2026-11-26T08:28:27.561553925Z",
+        "previous_image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r21",
+        "previous_container_id": "29abe4d9f621cd794e327ba00e8a50115885a503fbe36ef3ad4cc704a6f0333b",
+        "source_sha256": "8880f70c906aa81321015daf16fa3fb23f0c99b947346eab32f3cb7c284f79fd"
+      }
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/deployment-r24.json",
+      "record": {
+        "image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r24",
+        "image_id": "sha256:1795015429ef408150e7c4fee68c15d0ce2543e2e70c6ee359547ebcba071a13",
+        "binary_sha256": "01be693d932c03d2fb262bd4a8180931fd09048467c6f8253250acd58c85d82a",
+        "started": "2026-12-03T10:25:07.905808895Z",
+        "health": true,
+        "database_container_unchanged": true,
+        "database_id": "0c011377a441af2dd898b1494a39e1ee0ce79a5c456f7dd8d58156fa55b038cd",
+        "database_started": "2026-11-26T08:28:27.561553925Z",
+        "previous_image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r23",
+        "previous_container_id": "0f1a8dab907db89fd38cb2af323f4af11157cbcf5a6262d4e362bf23fe0fc298",
+        "source_sha256": "83cb0b7e079685394c68b19c4b44073e28aef148b7d2a96b6e6897b9fdd0116a"
+      }
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/deployment-r17.json",
+      "record": {
+        "image": "miaoyou/new-api:enterprise-kimi-dual-20261202-r17",
+        "image_id": "sha256:8559903591f14e8817ad5c54136c2eac0411ecdcdc8076fe6f2007f4508c9369",
+        "binary_sha256": "60c299119c64555c940c6dd41d98b8603660fb9c402122517cc2155ff47c6f01",
+        "started": "2026-12-02T05:55:56.511774523Z",
+        "health": true,
+        "database_container_unchanged": true,
+        "database_id": "0c011377a441af2dd898b1494a39e1ee0ce79a5c456f7dd8d58156fa55b038cd",
+        "database_started": "2026-11-26T08:28:27.561553925Z",
+        "previous_image": "miaoyou/new-api:enterprise-kimi-dual-20261202-r16",
+        "previous_container_id": "1f742a606f5c31f21c26db625153b23183254223986535763d7d67db05e48f5b"
+      }
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/deployment-r14.json",
+      "record": {
+        "image": "miaoyou/new-api:enterprise-kimi-dual-20261202-r14",
+        "image_id": "sha256:6ad505eb1385c7a3e95e376b4868bdda4af96235e49968b142dad0f5c073082d",
+        "binary_sha256": "12813540866a51dc7e4beecf75ee25fd990dbf600e97251b2ab78930b79d3ae7",
+        "started": "2026-12-02T04:58:46.848132914Z",
+        "health": true,
+        "database_container_unchanged": true,
+        "database_id": "0c011377a441af2dd898b1494a39e1ee0ce79a5c456f7dd8d58156fa55b038cd",
+        "database_started": "2026-11-26T08:28:27.561553925Z",
+        "previous_image": "miaoyou/new-api:enterprise-kimi-dual-20261202-r13",
+        "previous_container_id": "adcb246d80de450eed56d9f8706e7016fa44c8042370861a08a7bf6b3fb16ba1"
+      }
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/deployment-r29.json",
+      "record": {
+        "image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r29",
+        "image_id": "sha256:0ebf2997b5bfdccfd90c9c5db01f8fe4b4874ec637012b80811c5d6e04e2faeb",
+        "binary_sha256": "5adc55da46da48c541be2a7880aff644f2e08f07aa995dc691b826d2cc59efe1",
+        "started": "2026-12-03T18:36:35.651043687Z",
+        "health": true,
+        "database_container_unchanged": true,
+        "database_id": "0c011377a441af2dd898b1494a39e1ee0ce79a5c456f7dd8d58156fa55b038cd",
+        "database_started": "2026-11-26T08:28:27.561553925Z",
+        "previous_image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r28",
+        "previous_container_id": "bd9f1e9e8912c940e1e67901c28f7039da3df43d3d17a684f1ee637994f99b0f",
+        "source_sha256": "73186d522ea02dcfc43c06f17d88380ebdd08e5fd433044e2b04351f8d11f6f6"
+      }
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/deployment-r25.json",
+      "record": {
+        "image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r25",
+        "image_id": "sha256:bb9ba354e1f62840ad02479c0b7b65e12b0622b3369a218cfcbde3983ff1976d",
+        "binary_sha256": "eb546344532115b79693f3957a357691661283ddb6a797f676a9465aaf8f300e",
+        "started": "2026-12-03T17:20:44.161513185Z",
+        "health": true,
+        "database_container_unchanged": true,
+        "database_id": "0c011377a441af2dd898b1494a39e1ee0ce79a5c456f7dd8d58156fa55b038cd",
+        "database_started": "2026-11-26T08:28:27.561553925Z",
+        "previous_image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r24",
+        "previous_container_id": "1148385f5bbf4227fae496b03799ef77fc70779a6aa10169e42d5022d5cad33b",
+        "source_sha256": "76309cd6ad3bf884b7d55e27f0b4e636ae85822d30e65243d910ec6404391b2b"
+      }
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/deployment-r18.json",
+      "record": {
+        "image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r18",
+        "image_id": "sha256:1a411abbf3d4cc9176285b88af0c4ce1060bc117b064f1ef9fff3774698c246e",
+        "binary_sha256": "318be4aca6af552625c9cc74f2a3daa19cc24690b5553685067c74957d941c9d",
+        "started": "2026-12-02T17:09:20.089467265Z",
+        "health": true,
+        "database_container_unchanged": true,
+        "database_id": "0c011377a441af2dd898b1494a39e1ee0ce79a5c456f7dd8d58156fa55b038cd",
+        "database_started": "2026-11-26T08:28:27.561553925Z",
+        "previous_image": "miaoyou/new-api:enterprise-kimi-dual-20261202-r17",
+        "previous_container_id": "e17f71db836d711508f3ade41e53fd6fcbebe5850c1d5ef6ed69ccef339558c8"
+      }
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/deployment-r37.json",
+      "record": {
+        "image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r37",
+        "image_id": "sha256:8a977fda39260bae1bc538746bf63e45d4d916579d2565aa39cc9fa87960cebf",
+        "binary_sha256": "9b5b0162d8d2e721ac89b409f07ad8151512839626a9bcdeafd466d37d3eb330",
+        "source_sha256": "3b8848d33c836a2deb4600f20c664709e73a7b6424c1f0a9b48b6e2bbfa885f3",
+        "started": "2026-12-04T12:31:57.788645491Z",
+        "health": true,
+        "database_container_unchanged": true,
+        "database_id": "0c011377a441af2dd898b1494a39e1ee0ce79a5c456f7dd8d58156fa55b038cd",
+        "database_started": "2026-11-26T08:28:27.561553925Z",
+        "previous_image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r36",
+        "previous_container_id": "93d694675dcc6eeed75009fa1ade7a5147a5ea333794a42f995c26088da76358"
+      }
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/deployment-r5.json",
+      "record": {
+        "image": "miaoyou/new-api:enterprise-kimi-dual-20261202-r5",
+        "image_id": "sha256:b183a5961f6af19c9789239e0e62feb2432884b4376c631e4eb93f5153f80ec0",
+        "binary_sha256": "3c7a290bd470aa7673e306207f2e1629c4c60a972e7ac92ce7f6decf25565154",
+        "started": "2026-12-01T19:04:24.932165207Z",
+        "health": true,
+        "database_container_unchanged": true,
+        "previous_image": "sha256:81b2ab2dd7831c60fa3dcad9913fc6b790cd818362e8c6dc2703f0cd9d8fdc3c"
+      }
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/deployment-r7.json",
+      "record": {
+        "image": "miaoyou/new-api:enterprise-kimi-dual-20261202-r7",
+        "image_id": "sha256:c1522cc7684ae905a757482cc0882e81be017a45dfc7d876f1eb1bbbf7b9b5a7",
+        "binary_sha256": "850414b4f64c536f0bfa4a972eeb2795678843f9e48e762fd00bc4001e8d245a",
+        "started": "2026-12-01T21:07:24.672766761Z",
+        "health": true,
+        "database_container_unchanged": true,
+        "previous_image": "sha256:10125b4bc92baa2a5125a0138c24bc06291213e6b4bc771d95746f97b0f5c1f6"
+      }
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/deployment-r43.json",
+      "record": {
+        "image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r43",
+        "image_id": "sha256:971f51baf1e4f44bf924295b41b7a91b13d588f88fdebac95b2e6422ec798eff",
+        "binary_sha256": "b2b8fa2ff788cc2a0485e2227044a6952d7635745374ec986c7a936652a61e86",
+        "source_sha256": "fe2616ad428cc98a0ebc563a399f13bf347bb755f87b9bffb39d927c5211c351",
+        "started": "2026-12-04T23:09:28.26084855Z",
+        "health": true,
+        "database_container_unchanged": true,
+        "database_id": "0c011377a441af2dd898b1494a39e1ee0ce79a5c456f7dd8d58156fa55b038cd",
+        "database_started": "2026-11-26T08:28:27.561553925Z",
+        "previous_image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r42",
+        "previous_container_id": "d25c986500c5c534e6704722df08d6777667c234eb6670da4c89f15186abe27e"
+      }
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/deployment-r16.json",
+      "record": {
+        "image": "miaoyou/new-api:enterprise-kimi-dual-20261202-r16",
+        "image_id": "sha256:d1abf3839a3fdab1658a483df98ddc981274abaa315ff40ad7ddd329d5b64d79",
+        "binary_sha256": "c495fb7649bbae4d3cf68ee34a12c2b192d97d3cdfd989be614e5938437c0869",
+        "started": "2026-12-02T05:21:22.473100107Z",
+        "health": true,
+        "database_container_unchanged": true,
+        "database_id": "0c011377a441af2dd898b1494a39e1ee0ce79a5c456f7dd8d58156fa55b038cd",
+        "database_started": "2026-11-26T08:28:27.561553925Z",
+        "previous_image": "miaoyou/new-api:enterprise-kimi-dual-20261202-r15",
+        "previous_container_id": "ad4cf91919013c56a60e46a370c394d39fd054d5acf5638a65962f14ad739de4"
+      }
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/deployment-r12.json",
+      "record": {
+        "image": "miaoyou/new-api:enterprise-kimi-dual-20261202-r12",
+        "image_id": "sha256:23f817e891b6ec9e7222e3aff90e99b0fd5d09785170a33877f20d4354cb60f1",
+        "binary_sha256": "ac25e2bf9304e424cac744b434641a25dfc1b0866e14dc9b5942e9087e8bf855",
+        "started": "2026-12-02T02:10:54.079142014Z",
+        "health": true,
+        "database_container_unchanged": true,
+        "database_id": "0c011377a441af2dd898b1494a39e1ee0ce79a5c456f7dd8d58156fa55b038cd",
+        "database_started": "2026-11-26T08:28:27.561553925Z",
+        "previous_image": "miaoyou/new-api:enterprise-kimi-dual-20261202-r11",
+        "previous_container_id": "6b7fe976ffa65f36273fae618547558107f8dd23abc3686e7eb6dc783a72d703"
+      }
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/deployment-r31.json",
+      "record": {
+        "image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r31",
+        "image_id": "sha256:a9e1c5d9df04154a8445878671dcda67acfc7403f63068bdcffde47b4d2cd562",
+        "binary_sha256": "b34c920bf55c3700c987e3ddaf01dc7eb9aeba5f90fabd893464757c985259b3",
+        "started": "2026-12-04T00:56:25.609106104Z",
+        "health": true,
+        "database_container_unchanged": true,
+        "database_id": "0c011377a441af2dd898b1494a39e1ee0ce79a5c456f7dd8d58156fa55b038cd",
+        "database_started": "2026-11-26T08:28:27.561553925Z",
+        "previous_image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r30",
+        "previous_container_id": "eb3fcb04763faeca8d931fe85b2c840afa54e9eb1f7327169a8ab63d31967e48",
+        "source_sha256": "1826b1485bc0f25a61b1da8467a925a93d8bfe698bde83d8b7194ee98a0693b7"
+      }
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/deployment-r39.json",
+      "record": {
+        "image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r39",
+        "image_id": "sha256:dcc59fd992424914896427b75d7d7063701c7e2be32dd69bf937261ed55c24c8",
+        "binary_sha256": "957203eeb0d666d6a305b8d315d1905d5b48c14e3bc72cc9b49f7cddcc78bf16",
+        "source_sha256": "79e8389bb899b763b6e5956a6f66246c92ea79b52cd082857db4f8b33907f5a0",
+        "started": "2026-12-04T21:12:20.626326059Z",
+        "health": true,
+        "database_container_unchanged": true,
+        "database_id": "0c011377a441af2dd898b1494a39e1ee0ce79a5c456f7dd8d58156fa55b038cd",
+        "database_started": "2026-11-26T08:28:27.561553925Z",
+        "previous_image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r38",
+        "previous_container_id": "2e888bdfa9c0039d80bea40bf9d05458bd9e8c29996079400fe411d0ce5ef761"
+      }
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/deployment-r47.json",
+      "record": {
+        "image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r47",
+        "image_id": "sha256:e9a563890aeafb44085563bbce53a84259bcb659761b68ec3f6864ba78853435",
+        "binary_sha256": "44362bf07136f5871f8a6101d12fd744de941acfc0bf6a0e3ae724f2ef46e37d",
+        "source_sha256": "5378506f052b415eadbf37b7313cf3f1564bf9b8d24c2b2e7a8127a7a2b48d27",
+        "started": "2026-12-05T08:20:56.677556304Z",
+        "health": true,
+        "database_container_unchanged": true,
+        "database_id": "0c011377a441af2dd898b1494a39e1ee0ce79a5c456f7dd8d58156fa55b038cd",
+        "database_started": "2026-11-26T08:28:27.561553925Z",
+        "previous_image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r46",
+        "previous_container_id": "e384971902f3980162b875cb61e8e4524b2cffdf7854b2c840580593e51d4b02"
+      }
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/deployment-r9.json",
+      "record": {
+        "image": "miaoyou/new-api:enterprise-kimi-dual-20261202-r9",
+        "image_id": "sha256:9a2aa8b626473ac4d5ca1bf24859780878a8c4d1224f8041279b07dc77337700",
+        "binary_sha256": "65e82d1c76290f4779ad3964c7eee05b8ce25ffac8ca365b89ab7f02e75a9f2b",
+        "started": "2026-12-01T21:28:16.84467585Z",
+        "health": true,
+        "database_container_unchanged": true,
+        "previous_image": "sha256:bf791f525c9bab26582005b99c4b8775fc06a435e9a0a2ddb752e13bd140312c"
+      }
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/deployment-r27.json",
+      "record": {
+        "image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r27",
+        "image_id": "sha256:3253830a82adb7704b6fb8b08b0fa68d367911ae847075e900f905a317e1af29",
+        "binary_sha256": "df69a90969e1b98b91bf14c961ee5c59d0af8c6f9769ce3dd7d0501900f545e2",
+        "started": "2026-12-03T18:22:45.689653848Z",
+        "health": true,
+        "database_container_unchanged": true,
+        "database_id": "0c011377a441af2dd898b1494a39e1ee0ce79a5c456f7dd8d58156fa55b038cd",
+        "database_started": "2026-11-26T08:28:27.561553925Z",
+        "previous_image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r26",
+        "previous_container_id": "051f4c7d8412232edaee5b98027990c30882983d19f136485831e5ac5413efb3",
+        "source_sha256": "7c2be7d52388d3226bd5e13f24fc59d3e6e57a2b2462e956b68c092e2434b2d0"
+      }
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/deployment-r2.json",
+      "record": {
+        "image": "miaoyou/new-api:enterprise-kimi-dual-20261202-r2",
+        "image_id": "sha256:379fd25575bcbad9c35ae76fe16b1dbef7f5e54fc4d4aee82ebe355179f07e4b",
+        "binary_sha256": "a5584e053f7495153caefa5d8b696dcb035c9b1e1ea0233b617f22bcfbdae359",
+        "started": "2026-12-01T17:15:32.438600537Z",
+        "health": true,
+        "database_container_unchanged": true,
+        "previous_image": "sha256:ed66e774228462475325b6fa60980d23da79da04f2aaad16f0727b90d3ed4553"
+      }
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/deployment-r44.json",
+      "record": {
+        "image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r44",
+        "image_id": "sha256:f2671ce3aafcd4c71c92744ea4999d82a6bb26643e97d29028e6b60c0a8497d1",
+        "binary_sha256": "512b0243c2f67be4bded5e1f4958ca5a94191eecd1aadc6969e1a27746f4beda",
+        "source_sha256": "7863cca9e356162aff839617ddf010841aa303c7e9d975bbb5beab3cf80c45e0",
+        "started": "2026-12-05T02:19:17.073698156Z",
+        "health": true,
+        "database_container_unchanged": true,
+        "database_id": "0c011377a441af2dd898b1494a39e1ee0ce79a5c456f7dd8d58156fa55b038cd",
+        "database_started": "2026-11-26T08:28:27.561553925Z",
+        "previous_image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r43",
+        "previous_container_id": "024e1897344c77d78d284f62709ac908cf1a4b4145347046ba9c8c713cac5983"
+      }
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/deployment-r20.json",
+      "record": {
+        "image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r20",
+        "image_id": "sha256:facfd782d9e986a2816e30a7cbcded636ecddc3e8da9035b67993b96e01c802e",
+        "binary_sha256": "75436ba18ef227855694fceeef0f74044d6c1bc8973d547425c0610b02d11b35",
+        "started": "2026-12-03T04:42:55.39308207Z",
+        "health": true,
+        "database_container_unchanged": true,
+        "database_id": "0c011377a441af2dd898b1494a39e1ee0ce79a5c456f7dd8d58156fa55b038cd",
+        "database_started": "2026-11-26T08:28:27.561553925Z",
+        "previous_image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r19",
+        "previous_container_id": "f413aa3f521a98796b9e9c45f18e0e4ba9c829e8fa2b211ed7068018958ad5d8",
+        "source_sha256": "8e18dea981b6f6c94114f533d301ed548a47f06d83ab09d42a47d23b6e190b84"
+      }
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/deployment-r41.json",
+      "record": {
+        "image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r41",
+        "image_id": "sha256:27cd33820f8fe0d4cfbfc8be5d4d51364b2254cebde7793d07be82f12101867d",
+        "binary_sha256": "9ec519e7ceb0e374129fd1e2264993f5c8cbdddc4fee200939d74bd4d7c61c42",
+        "source_sha256": "376114791b859035a6e8173e49cca4e0d468b25bd42025b518bb8703bc93ecf7",
+        "started": "2026-12-04T21:29:25.342506138Z",
+        "health": true,
+        "database_container_unchanged": true,
+        "database_id": "0c011377a441af2dd898b1494a39e1ee0ce79a5c456f7dd8d58156fa55b038cd",
+        "database_started": "2026-11-26T08:28:27.561553925Z",
+        "previous_image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r40",
+        "previous_container_id": "98a17433308ba575765cdb905cd80971cac84eeff7283e836215652adc88a06f"
+      }
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/deployment-r30.json",
+      "record": {
+        "image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r30",
+        "image_id": "sha256:d6be7249d2e5dad88ee8aae182a912c63ef02f988a33b4a0586c668e938e9c55",
+        "binary_sha256": "d0555b3d50715bdb30624f0be832d873f19e7b75fb6a8ed00f83ca5f9bcb845c",
+        "started": "2026-12-04T00:25:52.996545872Z",
+        "health": true,
+        "database_container_unchanged": true,
+        "database_id": "0c011377a441af2dd898b1494a39e1ee0ce79a5c456f7dd8d58156fa55b038cd",
+        "database_started": "2026-11-26T08:28:27.561553925Z",
+        "previous_image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r29",
+        "previous_container_id": "646c94207151ca1b586f2c5b87d03a3a85cac3f9d2ff054665750632a91a303e",
+        "source_sha256": "9f16516a053de4603f95a650fd0252976feccd780c9d2cf8f80e499ab9fd53c0"
+      }
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/deployment-r42.json",
+      "record": {
+        "image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r42",
+        "image_id": "sha256:34c27ed3bb7342ffdc89f75375b11ba26461846e056c3440d6e1d4282f32be77",
+        "binary_sha256": "3fbe8c21c292594c691981a607e330ff9ecb02cb90c73dca41e4ded1c97cc0c3",
+        "source_sha256": "ddb549ba6eae4645a71d2c2e637c99411596d5eca654f2b875f41c1a217116db",
+        "started": "2026-12-04T21:51:46.898574333Z",
+        "health": true,
+        "database_container_unchanged": true,
+        "database_id": "0c011377a441af2dd898b1494a39e1ee0ce79a5c456f7dd8d58156fa55b038cd",
+        "database_started": "2026-11-26T08:28:27.561553925Z",
+        "previous_image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r41",
+        "previous_container_id": "4a9b6c0f6363b3b408508ff6dab82098af00d82770a8e84490ed2c4863d4c049"
+      }
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/deployment-r49.json",
+      "record": {
+        "image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r49",
+        "image_id": "sha256:a503f8f57bbde4f4de457d8bb7e9bb717f080944d198358c2d20c8820da29f44",
+        "binary_sha256": "ca236a4899de35a5b7fabccff3a341e41111aa7e80f655e593baaf386f923157",
+        "source_sha256": "26a7d85c14fdc1e23b913469cca8f11423c7155fa3ee05ca6f4be1245f17b47d",
+        "started": "2026-12-05T14:26:46.740469045Z",
+        "health": true,
+        "database_container_unchanged": true,
+        "database_id": "0c011377a441af2dd898b1494a39e1ee0ce79a5c456f7dd8d58156fa55b038cd",
+        "database_started": "2026-11-26T08:28:27.561553925Z",
+        "previous_image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r48",
+        "previous_container_id": "19c2d3e8e08eb28b345be848d360bd4afa7825b6a6c48713a7587632ecc49cb1"
+      }
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/deployment-r28.json",
+      "record": {
+        "image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r28",
+        "image_id": "sha256:f90617f01406b78be86008ca0099ee242ad0e98b1f6a791f8e231ae72cf369a6",
+        "binary_sha256": "8fe1e7b25d749a9a16ac67e6d8c8f8189f5f951a7b220bddae2eb776080b65d8",
+        "started": "2026-12-03T18:29:47.222769354Z",
+        "health": true,
+        "database_container_unchanged": true,
+        "database_id": "0c011377a441af2dd898b1494a39e1ee0ce79a5c456f7dd8d58156fa55b038cd",
+        "database_started": "2026-11-26T08:28:27.561553925Z",
+        "previous_image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r27",
+        "previous_container_id": "a59bc7f6194c8aaeef28bf63d484684e56d221d774a0c1156d5cbf77032d6744",
+        "source_sha256": "5bc83ebe8e628d6938a3d933b6a4125c91b4ca0b5e942a5f827775a9209c0185"
+      }
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/deployment-r23.json",
+      "record": {
+        "image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r23",
+        "image_id": "sha256:6afcd60b63f4c43f6090d5522ace33118c072fb2b531b276b1a9a99d5f70afdb",
+        "binary_sha256": "13e00838721cacba3ed96c961aa36fee87129b543cee79c367e135a4a2606f9d",
+        "started": "2026-12-03T08:46:26.38400774Z",
+        "health": true,
+        "database_container_unchanged": true,
+        "database_id": "0c011377a441af2dd898b1494a39e1ee0ce79a5c456f7dd8d58156fa55b038cd",
+        "database_started": "2026-11-26T08:28:27.561553925Z",
+        "previous_image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r22",
+        "previous_container_id": "a62aedccdc4de22576cff9b8c033b9edb4e387f980b687e90d6dfa1876a01184",
+        "source_sha256": "d2fad946a3e38eddfeeb83b7a4f56a0f5f5cd7a0acd6c7b692347d83de5601c1"
+      }
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/deployment-r45.json",
+      "record": {
+        "image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r45",
+        "image_id": "sha256:5601463f73f719a678d27aedfaa483bae4abb419be2a7e9a3cefbd49824f0276",
+        "binary_sha256": "cb01f8b0c2daa6a3a55344f1b9a8062cba85abbca0ce035e65c5293a9f3050ce",
+        "source_sha256": "bcb30868946c15eb3ef321b225e0d9b141bb821441165d79ee7249545897336e",
+        "started": "2026-12-05T07:46:00.259330515Z",
+        "health": true,
+        "database_container_unchanged": true,
+        "database_id": "0c011377a441af2dd898b1494a39e1ee0ce79a5c456f7dd8d58156fa55b038cd",
+        "database_started": "2026-11-26T08:28:27.561553925Z",
+        "previous_image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r44",
+        "previous_container_id": "ee34b0e467c47a52eb4d48d01e77f55d28e734ce4107a90e5a97cd2f61765fed"
+      }
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/deployment-r51-20261210.json",
+      "record": {
+        "date": "2026-12-10",
+        "host": "154.83.211.59",
+        "container": "sv-dual-newapi-app-1",
+        "image": "miaoyou/new-api:enterprise-kimi-dual-20261210-r51",
+        "image_id": "sha256:af722880b598755707f3d20408da14f66414749b8cfd714c7ebb843c4541804b",
+        "source_archive_sha256": "e8b93d39ae146879aa8187504399967180384877688c41d471711c7872814ab3",
+        "binary_archive_sha256": "5630caf631491b35edfb2e6f49d7a2b92c1de53176e7f329c06b334bf05edbe4",
+        "previous_image_backup": "miaoyou/new-api:backup-before-retry-20261210-r50",
+        "database_backup_path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/backup-r50-before-retry-20261210/newapi_sv-before-retry.dump",
+        "database_backup_sha256": "f3a86ca02a60b1757b29badebbd0eb4ed7719dc78fe4e364ae6653cdeb15c795",
+        "database_container_unchanged": true,
+        "retry_times": 1,
+        "retry_status_codes": "403,429,500,502-503",
+        "verified": {
+          "go_targeted_test": "passed",
+          "compose_config": "passed",
+          "local_api_status": 200,
+          "public_api_status": 200,
+          "postgres_health": "healthy",
+          "reference_socket": "passed"
+        },
+        "customer_full_report_rerun": false,
+        "other_server_156_modified": false
+      }
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/deployment-r48.json",
+      "record": {
+        "image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r48",
+        "image_id": "sha256:65bf9b8f6591af2cd9580ca246d44c56ecbf5fff626dfc1bf9c6cf96ba8148ce",
+        "binary_sha256": "e718312da4bcf58cb9f4d5a9389acba333c7f7504bcfd4d3849bdb5b7eab8dd3",
+        "source_sha256": "83b745d67eae494f65b7e5dc8f0162c500897e3cd4ffaa9032b9ede3ec284d37",
+        "started": "2026-12-05T08:38:53.593139547Z",
+        "health": true,
+        "database_container_unchanged": true,
+        "database_id": "0c011377a441af2dd898b1494a39e1ee0ce79a5c456f7dd8d58156fa55b038cd",
+        "database_started": "2026-11-26T08:28:27.561553925Z",
+        "previous_image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r47",
+        "previous_container_id": "acf52ef39e788f712d2884550c848adfa3ab2909f276079e80c1ed63c3b67344"
+      }
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/deployment-r19.json",
+      "record": {
+        "image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r19",
+        "image_id": "sha256:19da0591bb4fc36290978d8d5ad1c6cb479af3a5d3c429540569791f000658f4",
+        "binary_sha256": "e3363e2e5b1f0131de24af91275513631a7105617f656eeeaeb6781e658a9cb0",
+        "started": "2026-12-03T04:32:01.591394349Z",
+        "health": true,
+        "database_container_unchanged": true,
+        "database_id": "0c011377a441af2dd898b1494a39e1ee0ce79a5c456f7dd8d58156fa55b038cd",
+        "database_started": "2026-11-26T08:28:27.561553925Z",
+        "previous_image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r18-compact",
+        "previous_container_id": "418ee3a00ad9544050f11d0a9a3a0608709113c7bed78892dbb79291bde9c2f1",
+        "source_sha256": "9ffffab7d7c3a47ff08256178f78dcaafe6f5eae90d7efd0612ad272d42ecfb9"
+      }
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/deployment-r40.json",
+      "record": {
+        "image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r40",
+        "image_id": "sha256:0c764c07e9f05ce775a403d7ad2626aed1a6d3b53411c090ab8c94147dccf850",
+        "binary_sha256": "954f83f39b21f1bf0bfae73f63058b718f4b9e3b7345a2f6213d24410b32649e",
+        "source_sha256": "8c2f9fee21fce3f43b8bb527cad9304fe68e214c002b537a1f7efb3bcdc0691a",
+        "started": "2026-12-04T21:25:18.193906476Z",
+        "health": true,
+        "database_container_unchanged": true,
+        "database_id": "0c011377a441af2dd898b1494a39e1ee0ce79a5c456f7dd8d58156fa55b038cd",
+        "database_started": "2026-11-26T08:28:27.561553925Z",
+        "previous_image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r39",
+        "previous_container_id": "66b92f52b9b414c1ee75d7af84df8543a0becab9d49075faafe5a85ac9017c9a"
+      }
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/deployment-r36.json",
+      "record": {
+        "image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r36",
+        "image_id": "sha256:86f1ab410d880b412137b1c3b55f6b30846af2828198516b99a3f5ad5ebb4125",
+        "binary_sha256": "6a70121689f054df8e498a5cfefbb51455bf97ded1b493d3c7df863bd90ffeda",
+        "source_sha256": "03a8ab9cbbbbe45c58d8dad98a4b855fe2f667a49e00517501c5860f470b5613",
+        "started": "2026-12-04T12:21:02.365249269Z",
+        "health": true,
+        "database_container_unchanged": true,
+        "database_id": "0c011377a441af2dd898b1494a39e1ee0ce79a5c456f7dd8d58156fa55b038cd",
+        "database_started": "2026-11-26T08:28:27.561553925Z",
+        "previous_image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r35",
+        "previous_container_id": "70ea18583a53f64ada16ca53ed4f212214bab5c0e629f779423e98ef7911df70"
+      }
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/deployment-r21.json",
+      "record": {
+        "image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r21",
+        "image_id": "sha256:6ce37302d2077244569d70d1a26771941e6f385956643e6f65a32ba963c51e38",
+        "binary_sha256": "6d68ca7233cf85fe5f05310ffd996fb54fcebceac77cccf2611dadeb04dd3642",
+        "started": "2026-12-03T04:53:08.989048248Z",
+        "health": true,
+        "database_container_unchanged": true,
+        "database_id": "0c011377a441af2dd898b1494a39e1ee0ce79a5c456f7dd8d58156fa55b038cd",
+        "database_started": "2026-11-26T08:28:27.561553925Z",
+        "previous_image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r20",
+        "previous_container_id": "388a2f5f084d1509611c522c763c210c062f720ec3cbfd662bed06d3b11fe235",
+        "source_sha256": "e1127b83686c91ff9ed0669a15cdb1afd47ef69fb41a70535183c080460b62e5"
+      }
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/deployment-r35.json",
+      "record": {
+        "image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r35",
+        "image_id": "sha256:276fc406c32b1e94e54b6f0df86ed80144569afd7fc22a51d68972dc48baee4a",
+        "binary_sha256": "50a32c08534ef93275da11a85ed0560e0ee9043228fdba2f714acfb3cb7d5a1c",
+        "source_sha256": "c4a15eab1b3f3ece04774fa9116baee4922dcbcecc669f4bc1d7cfdaa38f7f57",
+        "started": "2026-12-04T12:12:06.982431222Z",
+        "health": true,
+        "database_container_unchanged": true,
+        "database_id": "0c011377a441af2dd898b1494a39e1ee0ce79a5c456f7dd8d58156fa55b038cd",
+        "database_started": "2026-11-26T08:28:27.561553925Z",
+        "previous_image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r34",
+        "previous_container_id": "0f110992fd1681e7cb31b75202a74270b2e2b0770c2451f5c331c1eda4cb83eb"
+      }
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/deployment-r33.json",
+      "record": {
+        "image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r33",
+        "image_id": "sha256:83b29475e8adb151c53e1690814a55c23271212a98ae9ada5410c2468eb7bc13",
+        "binary_sha256": "de0e723c429eebf54a0f2c201f086418c15538e2603eb522b03d0e2530041b31",
+        "started": "2026-12-04T10:53:40.091861159Z",
+        "health": true,
+        "database_container_unchanged": true,
+        "database_id": "0c011377a441af2dd898b1494a39e1ee0ce79a5c456f7dd8d58156fa55b038cd",
+        "database_started": "2026-11-26T08:28:27.561553925Z",
+        "previous_image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r32",
+        "previous_container_id": "199214ae5899f4719622af5490295f0c356cb83e08c436083f607c425febf51b",
+        "source_sha256": "c1410a6b4bb08a75c3e480d08e4daa8f500c6b74cbe76cff6236a27b3b3c3ece"
+      }
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/deployment-r15.json",
+      "record": {
+        "image": "miaoyou/new-api:enterprise-kimi-dual-20261202-r15",
+        "image_id": "sha256:a9ae043a6ace15589cab5a6ca6c8b5fcd79501b4c4449d5a9af3c537d35b9ef8",
+        "binary_sha256": "960a1f19b99517621b919183bee41dde9d6f6e552daa434f323f6f02326dafb9",
+        "started": "2026-12-02T05:11:44.789602376Z",
+        "health": true,
+        "database_container_unchanged": true,
+        "database_id": "0c011377a441af2dd898b1494a39e1ee0ce79a5c456f7dd8d58156fa55b038cd",
+        "database_started": "2026-11-26T08:28:27.561553925Z",
+        "previous_image": "miaoyou/new-api:enterprise-kimi-dual-20261202-r14",
+        "previous_container_id": "51b54d34668e6f1aede9e9995578707018af5a2332d58f109447e6974b581852"
+      }
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/deployment-r8.json",
+      "record": {
+        "image": "miaoyou/new-api:enterprise-kimi-dual-20261202-r8",
+        "image_id": "sha256:bf791f525c9bab26582005b99c4b8775fc06a435e9a0a2ddb752e13bd140312c",
+        "binary_sha256": "01a313144ebab104257944c572d106316501464b714578ea897663199d5c7f66",
+        "started": "2026-12-01T21:21:28.623210858Z",
+        "health": true,
+        "database_container_unchanged": true,
+        "previous_image": "sha256:c1522cc7684ae905a757482cc0882e81be017a45dfc7d876f1eb1bbbf7b9b5a7"
+      }
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/deployment-r34.json",
+      "record": {
+        "image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r34",
+        "image_id": "sha256:d8132b8ce9b73e540849f49698294ae9a4a4d5f9c000943ad994c5956c114bea",
+        "binary_sha256": "ffb218141a15e05e5e31d5a4f14cf24e0785b09bd2b1ae4d1ed85dce46095ff1",
+        "source_sha256": "e28a36ec445df070b309fcd01cc23bf9ae7aa32ebfb1e97e8fb57e2ebe16d0b5",
+        "started": "2026-12-04T12:01:52.361329991Z",
+        "health": true,
+        "database_container_unchanged": true,
+        "database_id": "0c011377a441af2dd898b1494a39e1ee0ce79a5c456f7dd8d58156fa55b038cd",
+        "database_started": "2026-11-26T08:28:27.561553925Z",
+        "previous_image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r33",
+        "previous_container_id": "a354ab319a233c0b027df570a30514419ead546ded23665f173b2d3a09044b01"
+      }
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/deployment-r50.json",
+      "record": {
+        "image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r50",
+        "image_id": "sha256:e2b62df073d6364eed75e12c2c3fc05efc08ca47d91fa770a5ed83609ff78b65",
+        "binary_sha256": "08ee974834de23a3215d8c7a983e9703b78885f908302aeedd6f321b12c8cea2",
+        "source_sha256": "3a5d40cc68b01d72cc81235ae3565633f8f5f1d466491cd703362be1c4d1daad",
+        "started": "2026-12-06T08:50:13.038787944Z",
+        "health": true,
+        "database_container_unchanged": true,
+        "database_id": "0c011377a441af2dd898b1494a39e1ee0ce79a5c456f7dd8d58156fa55b038cd",
+        "database_started": "2026-11-26T08:28:27.561553925Z",
+        "previous_image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r49",
+        "previous_container_id": "a4d6dd1eddf8cb82a9d44896521a613d7070351cb3325f29b1a07ee9f070980d"
+      }
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/deployment-r13.json",
+      "record": {
+        "image": "miaoyou/new-api:enterprise-kimi-dual-20261202-r13",
+        "image_id": "sha256:9bab2791f2d54a405428ff0c27e8b48fe29d32edb1e7c3b1d3a540acccae1385",
+        "binary_sha256": "20db31629fca6894853f1f6398e1a16009d84763cd53a1edc70b3f9230b8aa34",
+        "started": "2026-12-02T02:57:27.690099334Z",
+        "health": true,
+        "database_container_unchanged": true,
+        "database_id": "0c011377a441af2dd898b1494a39e1ee0ce79a5c456f7dd8d58156fa55b038cd",
+        "database_started": "2026-11-26T08:28:27.561553925Z",
+        "previous_image": "miaoyou/new-api:enterprise-kimi-dual-20261202-r12",
+        "previous_container_id": "dd16e56195422fd7aa85296163e4f5bc439ceaf5fb3c14d7611629fce75601b8"
+      }
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/deployment-r26.json",
+      "record": {
+        "image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r26",
+        "image_id": "sha256:a46a0a052b55538d6d7cb9d45b462c3fd058ce30a69e2218d0ca54aeca0af709",
+        "binary_sha256": "d36771ad1aa47e8a5bb168bcf4d1fb340541cfcccf9447affb7d441c7fd008cb",
+        "started": "2026-12-03T18:14:49.2951734Z",
+        "health": true,
+        "database_container_unchanged": true,
+        "database_id": "0c011377a441af2dd898b1494a39e1ee0ce79a5c456f7dd8d58156fa55b038cd",
+        "database_started": "2026-11-26T08:28:27.561553925Z",
+        "previous_image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r25",
+        "previous_container_id": "1cf3343dc399e5a65c7fc8bef1926a10a52ec2a6fc61661673ad51be03c2604b",
+        "source_sha256": "ea2a54b2927c50e7d5856f0703775d13ad23eac151d06f0ae358db0033649f6a"
+      }
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/deployment-r32.json",
+      "record": {
+        "image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r32",
+        "image_id": "sha256:9a0598d44d9c9795a378d638b8b7b650f2d58476e572fae00e29f3233b894bed",
+        "binary_sha256": "0760f4f9c9197701e3e7676bca4ec36763b4877f0a63634878a739ff9b4d8271",
+        "started": "2026-12-04T04:53:44.413517577Z",
+        "health": true,
+        "database_container_unchanged": true,
+        "database_id": "0c011377a441af2dd898b1494a39e1ee0ce79a5c456f7dd8d58156fa55b038cd",
+        "database_started": "2026-11-26T08:28:27.561553925Z",
+        "previous_image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r31",
+        "previous_container_id": "629b25657e05d2b1b6b74062bfae0bc4b353ad98c480c1026c3eeced80c08ebc",
+        "source_sha256": "a04af24e7ca8d661efaea6ec4ba0317577ce42f034ea5681abf1a1018ed15926"
+      }
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/deployment-r11.json",
+      "record": {
+        "image": "miaoyou/new-api:enterprise-kimi-dual-20261202-r11",
+        "image_id": "sha256:e394af4bcc6c9a6649525dfe5b86f7f62b8afafd621a63e1405eb6f242c5ddef",
+        "binary_sha256": "b953d578abf4a546a09e65a3f3354ac01bfafd02e82c3d10e8e04380d371d1e4",
+        "started": "2026-12-01T23:29:47.569948492Z",
+        "health": true,
+        "database_container_unchanged": true,
+        "previous_image": "sha256:6de11917d52d907b7091dd2cab95f5763b361bc81eb458adb728ec5582c91694"
+      }
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/deployment-r3.json",
+      "record": {
+        "image": "miaoyou/new-api:enterprise-kimi-dual-20261202-r3",
+        "image_id": "sha256:555b3b7332369e5a6faf5a1eeb98a9a4012af75954b8b96b5c311867c8dc89d3",
+        "binary_sha256": "6c36bcafe490c82e8b2fc911333d7a25f670141c9e060137cbba39ce66e13f79",
+        "started": "2026-12-01T18:48:09.03209707Z",
+        "health": true,
+        "database_container_unchanged": true,
+        "previous_image": "sha256:379fd25575bcbad9c35ae76fe16b1dbef7f5e54fc4d4aee82ebe355179f07e4b"
+      }
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/deployment-r46.json",
+      "record": {
+        "image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r46",
+        "image_id": "sha256:3b26149ea2ebc8903a7f2f097220626a2287d48a9a36151e4b30e22878756705",
+        "binary_sha256": "22f3e77b5ccf624b701b5ae79f58f44e3645df2b24f4bcaecf0f2dd6d15973ac",
+        "source_sha256": "040d9415de8d02eafe56369df38f6690a1683eefb1356447e119f9ea3ef9d1c2",
+        "started": "2026-12-05T08:06:26.889419738Z",
+        "health": true,
+        "database_container_unchanged": true,
+        "database_id": "0c011377a441af2dd898b1494a39e1ee0ce79a5c456f7dd8d58156fa55b038cd",
+        "database_started": "2026-11-26T08:28:27.561553925Z",
+        "previous_image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r45",
+        "previous_container_id": "c2c51527b030ccae64c41f4ef582e541a82715bf3b679bd07b362b0e79bf0269"
+      }
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/deployment-r6.json",
+      "record": {
+        "image": "miaoyou/new-api:enterprise-kimi-dual-20261202-r6",
+        "image_id": "sha256:10125b4bc92baa2a5125a0138c24bc06291213e6b4bc771d95746f97b0f5c1f6",
+        "binary_sha256": "36a31da489531f6d1aab04fd727aac4702019e4dbfadbc7f378d3118e7180f2a",
+        "started": "2026-12-01T20:18:06.933394713Z",
+        "health": true,
+        "database_container_unchanged": true,
+        "previous_image": "sha256:b183a5961f6af19c9789239e0e62feb2432884b4376c631e4eb93f5153f80ec0"
+      }
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/deployment-r4.json",
+      "record": {
+        "image": "miaoyou/new-api:enterprise-kimi-dual-20261202-r4",
+        "image_id": "sha256:81b2ab2dd7831c60fa3dcad9913fc6b790cd818362e8c6dc2703f0cd9d8fdc3c",
+        "binary_sha256": "16a93bbcacc8770d74493b45aac2cf1939eae5094e4c9da13429235b4f2af87e",
+        "started": "2026-12-01T18:58:24.697625363Z",
+        "health": true,
+        "database_container_unchanged": true,
+        "previous_image": "sha256:555b3b7332369e5a6faf5a1eeb98a9a4012af75954b8b96b5c311867c8dc89d3"
+      }
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/deployment-r38.json",
+      "record": {
+        "image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r38",
+        "image_id": "sha256:fd4a64f05e96f2b1c46cd4129cfc58486e2524711fa1b633fd8bb7e5a2aafadc",
+        "binary_sha256": "bfd260e1b407ba37dc52f118097bcb151466f935bc4ceff4e3d44c4613226705",
+        "source_sha256": "543db9c3b9795ba7d37b8bfe8cdd346ebcbf41d1a6865f9bc13bb5d7cf3a845e",
+        "started": "2026-12-04T14:15:18.156568723Z",
+        "health": true,
+        "database_container_unchanged": true,
+        "database_id": "0c011377a441af2dd898b1494a39e1ee0ce79a5c456f7dd8d58156fa55b038cd",
+        "database_started": "2026-11-26T08:28:27.561553925Z",
+        "previous_image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r37",
+        "previous_container_id": "25023da0b97c1ee5bbd83681f1d890b5afd1992d0df0c8b4e3541ab06c504aab"
+      }
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/deployment-r10.json",
+      "record": {
+        "image": "miaoyou/new-api:enterprise-kimi-dual-20261202-r10",
+        "image_id": "sha256:6de11917d52d907b7091dd2cab95f5763b361bc81eb458adb728ec5582c91694",
+        "binary_sha256": "90d807343093c59be747043b7edf1d57292d5d5d008f7cb56fcbfafa9e52a151",
+        "started": "2026-12-01T21:43:01.017763267Z",
+        "health": true,
+        "database_container_unchanged": true,
+        "previous_image": "sha256:9a2aa8b626473ac4d5ca1bf24859780878a8c4d1224f8041279b07dc77337700"
+      }
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/backup-r45-before-r46/deployment-r45.json",
+      "record": {
+        "image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r45",
+        "image_id": "sha256:5601463f73f719a678d27aedfaa483bae4abb419be2a7e9a3cefbd49824f0276",
+        "binary_sha256": "cb01f8b0c2daa6a3a55344f1b9a8062cba85abbca0ce035e65c5293a9f3050ce",
+        "source_sha256": "bcb30868946c15eb3ef321b225e0d9b141bb821441165d79ee7249545897336e",
+        "started": "2026-12-05T07:46:00.259330515Z",
+        "health": true,
+        "database_container_unchanged": true,
+        "database_id": "0c011377a441af2dd898b1494a39e1ee0ce79a5c456f7dd8d58156fa55b038cd",
+        "database_started": "2026-11-26T08:28:27.561553925Z",
+        "previous_image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r44",
+        "previous_container_id": "ee34b0e467c47a52eb4d48d01e77f55d28e734ce4107a90e5a97cd2f61765fed"
+      }
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/backup-r43-before-r44/deployment-r43.json",
+      "record": {
+        "image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r43",
+        "image_id": "sha256:971f51baf1e4f44bf924295b41b7a91b13d588f88fdebac95b2e6422ec798eff",
+        "binary_sha256": "b2b8fa2ff788cc2a0485e2227044a6952d7635745374ec986c7a936652a61e86",
+        "source_sha256": "fe2616ad428cc98a0ebc563a399f13bf347bb755f87b9bffb39d927c5211c351",
+        "started": "2026-12-04T23:09:28.26084855Z",
+        "health": true,
+        "database_container_unchanged": true,
+        "database_id": "0c011377a441af2dd898b1494a39e1ee0ce79a5c456f7dd8d58156fa55b038cd",
+        "database_started": "2026-11-26T08:28:27.561553925Z",
+        "previous_image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r42",
+        "previous_container_id": "d25c986500c5c534e6704722df08d6777667c234eb6670da4c89f15186abe27e"
+      }
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/backup-r42-before-r43/deployment-r42.json",
+      "record": {
+        "image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r42",
+        "image_id": "sha256:34c27ed3bb7342ffdc89f75375b11ba26461846e056c3440d6e1d4282f32be77",
+        "binary_sha256": "3fbe8c21c292594c691981a607e330ff9ecb02cb90c73dca41e4ded1c97cc0c3",
+        "source_sha256": "ddb549ba6eae4645a71d2c2e637c99411596d5eca654f2b875f41c1a217116db",
+        "started": "2026-12-04T21:51:46.898574333Z",
+        "health": true,
+        "database_container_unchanged": true,
+        "database_id": "0c011377a441af2dd898b1494a39e1ee0ce79a5c456f7dd8d58156fa55b038cd",
+        "database_started": "2026-11-26T08:28:27.561553925Z",
+        "previous_image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r41",
+        "previous_container_id": "4a9b6c0f6363b3b408508ff6dab82098af00d82770a8e84490ed2c4863d4c049"
+      }
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/backup-r47-before-r48/deployment-r47.json",
+      "record": {
+        "image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r47",
+        "image_id": "sha256:e9a563890aeafb44085563bbce53a84259bcb659761b68ec3f6864ba78853435",
+        "binary_sha256": "44362bf07136f5871f8a6101d12fd744de941acfc0bf6a0e3ae724f2ef46e37d",
+        "source_sha256": "5378506f052b415eadbf37b7313cf3f1564bf9b8d24c2b2e7a8127a7a2b48d27",
+        "started": "2026-12-05T08:20:56.677556304Z",
+        "health": true,
+        "database_container_unchanged": true,
+        "database_id": "0c011377a441af2dd898b1494a39e1ee0ce79a5c456f7dd8d58156fa55b038cd",
+        "database_started": "2026-11-26T08:28:27.561553925Z",
+        "previous_image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r46",
+        "previous_container_id": "e384971902f3980162b875cb61e8e4524b2cffdf7854b2c840580593e51d4b02"
+      }
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/backup-r46-before-r47/deployment-r46.json",
+      "record": {
+        "image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r46",
+        "image_id": "sha256:3b26149ea2ebc8903a7f2f097220626a2287d48a9a36151e4b30e22878756705",
+        "binary_sha256": "22f3e77b5ccf624b701b5ae79f58f44e3645df2b24f4bcaecf0f2dd6d15973ac",
+        "source_sha256": "040d9415de8d02eafe56369df38f6690a1683eefb1356447e119f9ea3ef9d1c2",
+        "started": "2026-12-05T08:06:26.889419738Z",
+        "health": true,
+        "database_container_unchanged": true,
+        "database_id": "0c011377a441af2dd898b1494a39e1ee0ce79a5c456f7dd8d58156fa55b038cd",
+        "database_started": "2026-11-26T08:28:27.561553925Z",
+        "previous_image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r45",
+        "previous_container_id": "c2c51527b030ccae64c41f4ef582e541a82715bf3b679bd07b362b0e79bf0269"
+      }
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/backup-r50-before-retry-20261210/deployment-r50.json",
+      "record": {
+        "image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r50",
+        "image_id": "sha256:e2b62df073d6364eed75e12c2c3fc05efc08ca47d91fa770a5ed83609ff78b65",
+        "binary_sha256": "08ee974834de23a3215d8c7a983e9703b78885f908302aeedd6f321b12c8cea2",
+        "source_sha256": "3a5d40cc68b01d72cc81235ae3565633f8f5f1d466491cd703362be1c4d1daad",
+        "started": "2026-12-06T08:50:13.038787944Z",
+        "health": true,
+        "database_container_unchanged": true,
+        "database_id": "0c011377a441af2dd898b1494a39e1ee0ce79a5c456f7dd8d58156fa55b038cd",
+        "database_started": "2026-11-26T08:28:27.561553925Z",
+        "previous_image": "miaoyou/new-api:enterprise-kimi-dual-20261203-r49",
+        "previous_container_id": "a4d6dd1eddf8cb82a9d44896521a613d7070351cb3325f29b1a07ee9f070980d"
+      }
+    }
+  ],
+  "images": [
+    {
+      "Containers": "1",
+      "CreatedAt": "2026-12-11 20:19:56 +0000 UTC",
+      "CreatedSince": "17 hours ago",
+      "Digest": "<none>",
+      "ID": "sha256:58ff62deb697f5295abe944552d9e2a2639ce5f40b01e855b82a2d1048e27787",
+      "Repository": "miaoyou/new-api",
+      "SharedSize": "N/A",
+      "Size": "972MB",
+      "Tag": "enterprise-kimi-dual-20261212-r63",
+      "UniqueSize": "N/A"
+    },
+    {
+      "Containers": "0",
+      "CreatedAt": "2026-12-11 19:28:11 +0000 UTC",
+      "CreatedSince": "18 hours ago",
+      "Digest": "<none>",
+      "ID": "sha256:abdd7d8689e53d617bc6d4c735583c09455ce8bd286f71223b0e944a594f0c37",
+      "Repository": "miaoyou/new-api",
+      "SharedSize": "N/A",
+      "Size": "972MB",
+      "Tag": "enterprise-kimi-dual-20261212-r62",
+      "UniqueSize": "N/A"
+    },
+    {
+      "Containers": "0",
+      "CreatedAt": "2026-12-11 18:44:23 +0000 UTC",
+      "CreatedSince": "19 hours ago",
+      "Digest": "<none>",
+      "ID": "sha256:6851bbc780e5011c0192a99e4cb623f586011aa798db19d882ba5456f8161925",
+      "Repository": "miaoyou/new-api",
+      "SharedSize": "N/A",
+      "Size": "972MB",
+      "Tag": "enterprise-kimi-dual-20261212-r61",
+      "UniqueSize": "N/A"
+    },
+    {
+      "Containers": "0",
+      "CreatedAt": "2026-12-11 18:00:35 +0000 UTC",
+      "CreatedSince": "20 hours ago",
+      "Digest": "<none>",
+      "ID": "sha256:20ec721a9dc2a07f3911ec2ebcf817b8824b719d507bf5635aabfd2f3d27bf2b",
+      "Repository": "miaoyou/new-api",
+      "SharedSize": "N/A",
+      "Size": "972MB",
+      "Tag": "enterprise-kimi-dual-20261212-r60",
+      "UniqueSize": "N/A"
+    },
+    {
+      "Containers": "0",
+      "CreatedAt": "2026-12-11 17:18:05 +0000 UTC",
+      "CreatedSince": "20 hours ago",
+      "Digest": "<none>",
+      "ID": "sha256:46ea826f6657ec2f767338fe2e2759dcf4f5d29a1c3010f96af82607686d55d0",
+      "Repository": "miaoyou/new-api",
+      "SharedSize": "N/A",
+      "Size": "972MB",
+      "Tag": "enterprise-kimi-dual-20261212-r59",
+      "UniqueSize": "N/A"
+    },
+    {
+      "Containers": "0",
+      "CreatedAt": "2026-12-11 16:23:08 +0000 UTC",
+      "CreatedSince": "21 hours ago",
+      "Digest": "<none>",
+      "ID": "sha256:fea2da047945ba084ddac3d6ebfa7e5b8d0f367b984eceedf22bcd6f083996cc",
+      "Repository": "miaoyou/new-api",
+      "SharedSize": "N/A",
+      "Size": "972MB",
+      "Tag": "enterprise-kimi-dual-20261212-r58",
+      "UniqueSize": "N/A"
+    },
+    {
+      "Containers": "0",
+      "CreatedAt": "2026-12-11 15:28:20 +0000 UTC",
+      "CreatedSince": "22 hours ago",
+      "Digest": "<none>",
+      "ID": "sha256:9f9b6b7a7b4ea65d31d208c20bbcadc6bfd1800b732b055b3d7c2a8eb4e4a783",
+      "Repository": "miaoyou/new-api",
+      "SharedSize": "N/A",
+      "Size": "972MB",
+      "Tag": "enterprise-kimi-dual-20261211-r57",
+      "UniqueSize": "N/A"
+    },
+    {
+      "Containers": "0",
+      "CreatedAt": "2026-12-11 14:53:09 +0000 UTC",
+      "CreatedSince": "23 hours ago",
+      "Digest": "<none>",
+      "ID": "sha256:34473c3f3e386bbf21a051024cae927249b26229e3e1ed2620561ec77b54fe6c",
+      "Repository": "miaoyou/new-api",
+      "SharedSize": "N/A",
+      "Size": "972MB",
+      "Tag": "enterprise-kimi-dual-20261211-r56",
+      "UniqueSize": "N/A"
+    },
+    {
+      "Containers": "0",
+      "CreatedAt": "2026-12-11 14:21:20 +0000 UTC",
+      "CreatedSince": "23 hours ago",
+      "Digest": "<none>",
+      "ID": "sha256:1bd980fd0bbb9361b32a398928cd1f2e3618fb66d8bbb1f50de1cd01341dc078",
+      "Repository": "miaoyou/new-api",
+      "SharedSize": "N/A",
+      "Size": "972MB",
+      "Tag": "backup-r55-before-kimi-r56-20261211",
+      "UniqueSize": "N/A"
+    },
+    {
+      "Containers": "0",
+      "CreatedAt": "2026-12-11 14:21:20 +0000 UTC",
+      "CreatedSince": "23 hours ago",
+      "Digest": "<none>",
+      "ID": "sha256:1bd980fd0bbb9361b32a398928cd1f2e3618fb66d8bbb1f50de1cd01341dc078",
+      "Repository": "miaoyou/new-api",
+      "SharedSize": "N/A",
+      "Size": "972MB",
+      "Tag": "enterprise-kimi-dual-20261211-r55",
+      "UniqueSize": "N/A"
+    },
+    {
+      "Containers": "0",
+      "CreatedAt": "2026-12-11 13:37:51 +0000 UTC",
+      "CreatedSince": "24 hours ago",
+      "Digest": "<none>",
+      "ID": "sha256:f23eed855dfed5e6f13d45fef11f7734932127f386ee0f340db6aacd4f693c72",
+      "Repository": "miaoyou/new-api",
+      "SharedSize": "N/A",
+      "Size": "972MB",
+      "Tag": "enterprise-kimi-dual-20261211-r54",
+      "UniqueSize": "N/A"
+    },
+    {
+      "Containers": "0",
+      "CreatedAt": "2026-12-11 13:03:56 +0000 UTC",
+      "CreatedSince": "25 hours ago",
+      "Digest": "<none>",
+      "ID": "sha256:1ba055038011cd338d209c78a9ebdb38457b049f5e13eb42d31ee9a6e9701062",
+      "Repository": "miaoyou/new-api",
+      "SharedSize": "N/A",
+      "Size": "972MB",
+      "Tag": "enterprise-kimi-dual-20261211-r53",
+      "UniqueSize": "N/A"
+    },
+    {
+      "Containers": "0",
+      "CreatedAt": "2026-12-11 12:14:18 +0000 UTC",
+      "CreatedSince": "25 hours ago",
+      "Digest": "<none>",
+      "ID": "sha256:304db4891d9d49270f359e3e912f30d269aa303fb76c9ff24c0466c7e90022a7",
+      "Repository": "miaoyou/new-api",
+      "SharedSize": "N/A",
+      "Size": "972MB",
+      "Tag": "enterprise-kimi-dual-20261211-r52",
+      "UniqueSize": "N/A"
+    },
+    {
+      "Containers": "1",
+      "CreatedAt": "2026-12-10 15:48:31 +0000 UTC",
+      "CreatedSince": "46 hours ago",
+      "Digest": "<none>",
+      "ID": "sha256:36f07fa1978a727a8222069e993cc956eab139eaa3e8949c855b2edaf3b020ce",
+      "Repository": "worldtree/new-api",
+      "SharedSize": "N/A",
+      "Size": "711MB",
+      "Tag": "v1.0.0-rc.52-claude-official-20261210",
+      "UniqueSize": "N/A"
+    },
+    {
+      "Containers": "0",
+      "CreatedAt": "2026-12-10 14:09:19 +0000 UTC",
+      "CreatedSince": "47 hours ago",
+      "Digest": "<none>",
+      "ID": "sha256:0761b3cd7f2c68322b611de96d72306509d72b86ac753e61c9914685af7f22a5",
+      "Repository": "worldtree/new-api",
+      "SharedSize": "N/A",
+      "Size": "522MB",
+      "Tag": "v1.0.0-rc.52-upstream-log-pricing-20261210",
+      "UniqueSize": "N/A"
+    },
+    {
+      "Containers": "1",
+      "CreatedAt": "2026-12-10 13:26:01 +0000 UTC",
+      "CreatedSince": "2 days ago",
+      "Digest": "<none>",
+      "ID": "sha256:af722880b598755707f3d20408da14f66414749b8cfd714c7ebb843c4541804b",
+      "Repository": "miaoyou/new-api",
+      "SharedSize": "N/A",
+      "Size": "4GB",
+      "Tag": "backup-before-kimi-compat-20261211-r51",
+      "UniqueSize": "N/A"
+    },
+    {
+      "Containers": "1",
+      "CreatedAt": "2026-12-10 13:26:01 +0000 UTC",
+      "CreatedSince": "2 days ago",
+      "Digest": "<none>",
+      "ID": "sha256:af722880b598755707f3d20408da14f66414749b8cfd714c7ebb843c4541804b",
+      "Repository": "miaoyou/new-api",
+      "SharedSize": "N/A",
+      "Size": "4GB",
+      "Tag": "backup-before-kimi-r56-20261211",
+      "UniqueSize": "N/A"
+    },
+    {
+      "Containers": "1",
+      "CreatedAt": "2026-12-10 13:26:01 +0000 UTC",
+      "CreatedSince": "2 days ago",
+      "Digest": "<none>",
+      "ID": "sha256:af722880b598755707f3d20408da14f66414749b8cfd714c7ebb843c4541804b",
+      "Repository": "miaoyou/new-api",
+      "SharedSize": "N/A",
+      "Size": "4GB",
+      "Tag": "enterprise-kimi-dual-20261210-r51",
+      "UniqueSize": "N/A"
+    },
+    {
+      "Containers": "0",
+      "CreatedAt": "2026-12-06 08:50:07 +0000 UTC",
+      "CreatedSince": "6 days ago",
+      "Digest": "<none>",
+      "ID": "sha256:e2b62df073d6364eed75e12c2c3fc05efc08ca47d91fa770a5ed83609ff78b65",
+      "Repository": "miaoyou/new-api",
+      "SharedSize": "N/A",
+      "Size": "3.8GB",
+      "Tag": "backup-before-retry-20261210-r50",
+      "UniqueSize": "N/A"
+    },
+    {
+      "Containers": "0",
+      "CreatedAt": "2026-12-04 14:15:12 +0000 UTC",
+      "CreatedSince": "7 days ago",
+      "Digest": "<none>",
+      "ID": "sha256:fd4a64f05e96f2b1c46cd4129cfc58486e2524711fa1b633fd8bb7e5a2aafadc",
+      "Repository": "miaoyou/new-api",
+      "SharedSize": "N/A",
+      "Size": "1.52GB",
+      "Tag": "enterprise-kimi-dual-20261203-r38",
+      "UniqueSize": "N/A"
+    },
+    {
+      "Containers": "0",
+      "CreatedAt": "2026-11-27 17:35:30 +0000 UTC",
+      "CreatedSince": "2 weeks ago",
+      "Digest": "<none>",
+      "ID": "sha256:3015ce453f9a0cc1b4f332e145b5006a813f0b9a03e7c7573fde9a6ae528f015",
+      "Repository": "calciumion/new-api",
+      "SharedSize": "N/A",
+      "Size": "336MB",
+      "Tag": "v1.0.0-rc.52",
+      "UniqueSize": "N/A"
+    },
+    {
+      "Containers": "0",
+      "CreatedAt": "2026-11-26 02:53:16 +0000 UTC",
+      "CreatedSince": "2 weeks ago",
+      "Digest": "<none>",
+      "ID": "sha256:35a78f5fe8262896d7e534b4fa485f2b5d4ee7176b4b51b8b95662dd674437fe",
+      "Repository": "miaoyou/new-api",
+      "SharedSize": "N/A",
+      "Size": "330MB",
+      "Tag": "enterprise-complete-20261126",
+      "UniqueSize": "N/A"
+    }
+  ],
+  "containers": [
+    {
+      "Command": "\"/new-api\"",
+      "CreatedAt": "2026-12-11 20:31:05 +0000 UTC",
+      "ID": "be097a99226f",
+      "Image": "miaoyou/new-api:enterprise-kimi-dual-20261212-r63",
+      "Labels": "com.docker.compose.config-hash=ea40b10df87323c5dffe226569ba87dd8a0b58d8c692e7b081a0f63a040677d0,com.docker.compose.container-number=1,com.docker.compose.depends_on=,com.docker.compose.image=sha256:58ff62deb697f5295abe944552d9e2a2639ce5f40b01e855b82a2d1048e27787,com.docker.compose.oneoff=False,com.docker.compose.project.config_files=/opt/zheyun-newapi/compose.yaml,/opt/zheyun-newapi/compose.kimi-r63.yaml,com.docker.compose.project.working_dir=/opt/zheyun-newapi,com.docker.compose.project=sv-dual-newapi,com.docker.compose.replace=app-1,com.docker.compose.service=app,com.docker.compose.version=2.40.3",
+      "LocalVolumes": "0",
+      "Mounts": "/opt/zheyun-ne…,/run/kimi-refe…",
+      "Names": "sv-dual-newapi-app-1",
+      "Networks": "sv-dual-newapi_default",
+      "Platform": {
+        "architecture": "amd64",
+        "os": "linux"
+      },
+      "Ports": "127.0.0.1:13000->3000/tcp",
+      "RunningFor": "17 hours ago",
+      "Size": "12.3kB (virtual 718MB)",
+      "State": "running",
+      "Status": "Up 17 hours"
+    },
+    {
+      "Command": "\"/new-api\"",
+      "CreatedAt": "2026-12-11 10:37:07 +0000 UTC",
+      "ID": "0f3bdf8ff6e9",
+      "Image": "miaoyou/new-api:enterprise-kimi-dual-20261210-r51",
+      "Labels": "com.docker.compose.config-hash=02c7dfa0e789bfeecb87a3520ac082cb11a44a05296786e0a494a0fc80384cdb,com.docker.compose.container-number=1,com.docker.compose.depends_on=db:service_healthy:false,com.docker.compose.image=sha256:af722880b598755707f3d20408da14f66414749b8cfd714c7ebb843c4541804b,com.docker.compose.oneoff=False,com.docker.compose.project.config_files=/opt/qingshan-newapi-sv/newapi-3010/compose.yaml,com.docker.compose.project.working_dir=/opt/qingshan-newapi-sv/newapi-3010,com.docker.compose.project=dual-ip-newapi-3010,com.docker.compose.service=app,com.docker.compose.version=2.40.3",
+      "LocalVolumes": "0",
+      "Mounts": "/opt/qingshan-…",
+      "Names": "dual-ip-newapi-3010-app-1",
+      "Networks": "dual-ip-newapi-3010_default",
+      "Platform": {
+        "architecture": "amd64",
+        "os": "linux"
+      },
+      "Ports": "127.0.0.1:13010->3000/tcp",
+      "RunningFor": "27 hours ago",
+      "Size": "4.1kB (virtual 3.02GB)",
+      "State": "running",
+      "Status": "Up 27 hours"
+    },
+    {
+      "Command": "\"docker-entrypoint.s…\"",
+      "CreatedAt": "2026-12-11 10:37:06 +0000 UTC",
+      "ID": "8bcbf6e694df",
+      "Image": "postgres:15.20",
+      "Labels": "com.docker.compose.config-hash=96b441f045f5324fa0c3bb839c8babf62cbc02034fa2e283e326fcc79b618123,com.docker.compose.container-number=1,com.docker.compose.depends_on=,com.docker.compose.image=sha256:91b9edc40277faf94bc1e3d7ae621b185fa70f3099b94309c4731a8296114870,com.docker.compose.oneoff=False,com.docker.compose.project.config_files=/opt/qingshan-newapi-sv/newapi-3010/compose.yaml,com.docker.compose.project.working_dir=/opt/qingshan-newapi-sv/newapi-3010,com.docker.compose.project=dual-ip-newapi-3010,com.docker.compose.service=db,com.docker.compose.version=2.40.3",
+      "LocalVolumes": "0",
+      "Mounts": "/opt/qingshan-…",
+      "Names": "dual-ip-newapi-3010-db-1",
+      "Networks": "dual-ip-newapi-3010_default",
+      "Platform": {
+        "architecture": "amd64",
+        "os": "linux"
+      },
+      "Ports": "5432/tcp",
+      "RunningFor": "27 hours ago",
+      "Size": "20.5kB (virtual 489MB)",
+      "State": "running",
+      "Status": "Up 27 hours (healthy)"
+    },
+    {
+      "Command": "\"docker-entrypoint.s…\"",
+      "CreatedAt": "2026-11-26 08:28:27 +0000 UTC",
+      "ID": "0c011377a441",
+      "Image": "postgres:15.20",
+      "Labels": "com.docker.compose.config-hash=4a07c292e12c16ddeb0099c3611caf90ea8c534964e0425738e110390c149b4b,com.docker.compose.container-number=1,com.docker.compose.depends_on=,com.docker.compose.image=sha256:91b9edc40277faf94bc1e3d7ae621b185fa70f3099b94309c4731a8296114870,com.docker.compose.oneoff=False,com.docker.compose.project.config_files=/opt/zheyun-newapi/compose.yaml,com.docker.compose.project.working_dir=/opt/zheyun-newapi,com.docker.compose.project=sv-dual-newapi,com.docker.compose.service=postgres,com.docker.compose.version=2.40.3",
+      "LocalVolumes": "0",
+      "Mounts": "/opt/zheyun-ne…",
+      "Names": "sv-dual-newapi-postgres-1",
+      "Networks": "sv-dual-newapi_default",
+      "Platform": {
+        "architecture": "amd64",
+        "os": "linux"
+      },
+      "Ports": "5432/tcp",
+      "RunningFor": "2 weeks ago",
+      "Size": "20.5kB (virtual 489MB)",
+      "State": "running",
+      "Status": "Up 2 weeks (healthy)"
+    }
+  ],
+  "backup_directories": [
+    "/opt/qingshan-newapi-sv/kimi-dual-20261202/backup-r45-before-r46",
+    "/opt/qingshan-newapi-sv/kimi-dual-20261202/backup-r43-before-r44",
+    "/opt/qingshan-newapi-sv/kimi-dual-20261202/backup-r44-before-r45",
+    "/opt/qingshan-newapi-sv/kimi-dual-20261202/backup-r42-before-r43",
+    "/opt/qingshan-newapi-sv/kimi-dual-20261202/backup-r38-20261205",
+    "/opt/qingshan-newapi-sv/kimi-dual-20261202/backup-r32-before-r33",
+    "/opt/qingshan-newapi-sv/kimi-dual-20261202/backup-r47-before-r48",
+    "/opt/qingshan-newapi-sv/kimi-dual-20261202/backup-r46-before-r47",
+    "/opt/qingshan-newapi-sv/kimi-dual-20261202/backup-r50-before-retry-20261210",
+    "/opt/qingshan-newapi-sv/kimi-metering-20261127/rollback",
+    "/opt/qingshan-newapi-sv/newapi-3010/backup-nginx-20261211",
+    "/opt/qingshan-newapi-sv/kimi-ttl-20261128/rollback"
+  ],
+  "source_archives": [
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/source2-r33.tar.gz",
+      "bytes": 28577940,
+      "sha256": "c1410a6b4bb08a75c3e480d08e4daa8f500c6b74cbe76cff6236a27b3b3c3ece"
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/kimi-r59-source.tar.gz",
+      "bytes": 39351712,
+      "sha256": "f7baddb39a22971ddc7bcba35f30f9a800a089b2cbb3413d040fcc3b7bfb10c2"
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/kimi-r60-source.tar.gz",
+      "bytes": 39352065,
+      "sha256": "b318533d052622fc81817f993b3bbf318b883551f78b69546cf6c78a0a485a4a"
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/build-r54-source.tar.gz",
+      "bytes": 9806971,
+      "sha256": "b0a8531589768e00f32d99dba4310fbdbc8629662f3b4efff81301bf7f51ab7e"
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/build-r56-source.tar.gz",
+      "bytes": 9807454,
+      "sha256": "7ec244ff75d1ff4a19cfd50de389834a418e23f1bac3cf1398c1ea6dc4b18122"
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/build-r57-source.tar.gz",
+      "bytes": 9807454,
+      "sha256": "006f819b45bf328e58140b1ab879cc1b20c65b14d9d07c771052f48fd504c13a"
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/build-r55-source.tar.gz",
+      "bytes": 9807390,
+      "sha256": "678448666a0f67eb9e5fd09c959333508510691ea6bd57a91bb241bb15e8c863"
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/kimi-r62-source.tar.gz",
+      "bytes": 39353351,
+      "sha256": "fe09d78414304784ccd7b62c5226ee3c70ece0b3e1f7d3e0ce5d71aced2c356a"
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/build-r53-source.tar.gz",
+      "bytes": 9806341,
+      "sha256": "ce53bb719ac7b16b929743763878ea9e29f2968ae6baba810876d19502ca3751"
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/kimi-r61-source.tar.gz",
+      "bytes": 39352530,
+      "sha256": "bba9e53cf3fef5ce5a34a442b20c2a2f8d859649373ee9db566bc70712184a28"
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/source2-r50.tar.gz",
+      "bytes": 33673078,
+      "sha256": "3a5d40cc68b01d72cc81235ae3565633f8f5f1d466491cd703362be1c4d1daad"
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/kimi-r58-source.tar.gz",
+      "bytes": 39349845,
+      "sha256": "f32b817f6a05c1167c1ed6b00f2d67c8ba3e80a3a48fc0ded2d5bbeda64d3980"
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/source2-r51.tar.gz",
+      "bytes": 9946599,
+      "sha256": "e8b93d39ae146879aa8187504399967180384877688c41d471711c7872814ab3"
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/backup-r45-before-r46/source2-r45.tar.gz",
+      "bytes": 33670203,
+      "sha256": "bcb30868946c15eb3ef321b225e0d9b141bb821441165d79ee7249545897336e"
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/backup-r43-before-r44/source2-r43.tar.gz",
+      "bytes": 33667381,
+      "sha256": "fe2616ad428cc98a0ebc563a399f13bf347bb755f87b9bffb39d927c5211c351"
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/backup-r44-before-r45/source2-r44.tar.gz",
+      "bytes": 33668827,
+      "sha256": "7863cca9e356162aff839617ddf010841aa303c7e9d975bbb5beab3cf80c45e0"
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/backup-r42-before-r43/source2-r42.tar.gz",
+      "bytes": 33653556,
+      "sha256": "ddb549ba6eae4645a71d2c2e637c99411596d5eca654f2b875f41c1a217116db"
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/backup-r38-20261205/source2-r38.tar.gz",
+      "bytes": 33641856,
+      "sha256": "543db9c3b9795ba7d37b8bfe8cdd346ebcbf41d1a6865f9bc13bb5d7cf3a845e"
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/build-r63/source-r63.tar.gz",
+      "bytes": 9811185,
+      "sha256": "d3591cefb8f5d398e7aa4119d8773b4ca93b569bc0a810d8ebc12f0065b7a180"
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/backup-r47-before-r48/source2-r47.tar.gz",
+      "bytes": 33672715,
+      "sha256": "5378506f052b415eadbf37b7313cf3f1564bf9b8d24c2b2e7a8127a7a2b48d27"
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/build-r52/source2.tar.gz",
+      "bytes": 9743757,
+      "sha256": "6f751afc5bd956c4f3b415dddf648b2fa6c7a9b253936f98b94707686b9cb17e"
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/backup-r46-before-r47/source2-r46.tar.gz",
+      "bytes": 33672290,
+      "sha256": "040d9415de8d02eafe56369df38f6690a1683eefb1356447e119f9ea3ef9d1c2"
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/kimi-dual-20261202/backup-r50-before-retry-20261210/source2-r50.tar.gz",
+      "bytes": 33673078,
+      "sha256": "3a5d40cc68b01d72cc81235ae3565633f8f5f1d466491cd703362be1c4d1daad"
+    }
+  ],
+  "collection_note": "Selected deployment fields, image metadata, backup directory paths and SHA-256 inventory. Text replacement characters, when present, originate in existing server metadata."
+}

@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-11-24T02:16:32.7799562Z",
+  "sourceRoot": "tmp/qingshan-http-timing/production-source",
+  "purpose": "Kimi prompt-cache TTL and usage-log gateway changes",
+  "files": {
+    "relay/channel/openai/usage.go": "f967ac9b4a8f46fff71b56250238d49fcd4706e111e2f723c481f9bfe03d58b7",
+    "relay/channel/openai/relay-openai.go": "6b510317508945351a1cb95516c42760f198b8fab2eb6cd4815de26cc8b8929a",
+    "relay/channel/openai/relay_responses.go": "f8cb8dfbcc6536236910ccad05144450fcb70cecdcca67ace97f1a21632a84ea",
+    "relay/channel/openai/responses_via_chat.go": "a821d1a7ca64d498a7409e7748bcfe86f5733c0e3297741e592c13a430f0d7af",
+    "relay/channel/openai/chat_via_responses.go": "a5cb5f73cf3124a11348e3f83a179ef7b3d003a4ea1a484763562198e4438fa2",
+    "relay/channel/openai/cache_requested_ttl_test.go": "a7b2c07f132c966cdb26a44e9e18318d49b6db4a5730c60b712d9e4a95426969",
+    "relay/channel/openai/adaptor.go": "7e882d0963a20807f449b3aa62a73f298695af812b29e06e3ae1da508bc27bd8",
+    "relay/channel/openai/helper.go": "e7f269d1815ada9966ffc94b562ca9575be5719ea6528293b89ecd4c7549b8bc",
+    "relay/claude_handler.go": "e0d254f07217b3626008154300627f46dca9c8292df232790f7782f4d8089569",
+    "relay/compatible_handler.go": "1fe547895afacbd2e99b1661578aeba9bf9ae231f7edc5e52b7b64ba9ec5b47f",
+    "relay/responses_request.go": "06e261c28daf2f249c6e2b1b443d4ebf450f88c6f6eb641dbed8577a54df29d9",
+    "relay/common/kimi_prompt_cache.go": "c394c67a9cfbe9bc430efc97ef6b5fbaa225dc42bad40a3cdad1ab7957d55c67",
+    "relay/common/kimi_prompt_cache_test.go": "d7b3af850267d948a47ae739614c1574232d896fa0194edbc839ba1512165d41",
+    "service/text_quota.go": "fa543e07a598ec993bed7c39246cd8dba8a6aa8c666f930b6f2f094561202527",
+    "service/log_info_generate.go": "aa9443a1a8a607dfe9bb3297bfb34c1949b8015ade379756e9006dc7a97b9398",
+    "relaykit/dto/claude.go": "f060eda39f395e43733215732af2b43641dd2765e16f8ad954864b4632d53874",
+    "relaykit/dto/openai_response.go": "c3d27190f61dd63a290c4b4e436b3dda1b86ac736bf35c19f492b2968161e89d",
+    "relaykit/dto/billing_usage.go": "dc6dc0bc47b6104cd70abf3269b87ddce2d48751b482b733b2ebebfe13e9a13b",
+    "relaykit/dto/claude_prompt_cache.go": "6036b84e113c5397f98eecd02c2896349af21c56e8de6c4e92ae1ad2e722f655",
+    "relaykit/dto/usage_merge.go": "3cc9fc41024af21347c7b2b3ffb2d80362409b12c6e846e59b833bae24536036",
+    "relaykit/relayconvert/internal/shared/claude/usage.go": "a851e0c6b6da7caa9f0d3025066058b7bd0c73220822a2e4a8bca5b6661d77be",
+    "relaykit/relayconvert/internal/oai_responses/to_oai_chat_resp.go": "882f11121b46120ad1998632c5ecd8fd6007b0f3e7e87910bbe6f717ef146420",
+    "relaykit/relayconvert/internal/oai_chat/to_oai_responses_resp.go": "264c6abe827b859bf937f93bf97ba4b09f771cf0a3471dd90c5656aa3e65c3a9"
+  },
+  "verification": {
+    "rootBuild": "GOWORK=off go build ./...",
+    "rootBuildResult": "pass",
+    "tests": [
+      "go test ./relay/channel/openai ./relay/common",
+      "go test -count=1 ./relay/channel/openai -run Test(CacheRequestedTTL|KimiCache|ExplicitZero)",
+      "go test -count=1 ./service -run Test(PostTextConsumeQuotaLogsReportedCacheTTLWithoutExtraCharge|CalculateTextQuotaSummaryBillsOpenAICacheWriteTokens|CacheWriteTokensTotal)",
+      "relaykit: go test ./dto ./relayconvert/..."
+    ],
+    "allPassed": true
+  }
+}

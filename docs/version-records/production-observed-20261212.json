@@ -1,0 +1,66 @@
+{
+  "dual": {
+    "checked_at_utc": "2026-12-12T13:41:37.801893+00:00",
+    "containers": [
+      {
+        "Names": "sv-dual-newapi-app-1",
+        "Image": "miaoyou/new-api:enterprise-kimi-dual-20261212-r63",
+        "ID": "be097a99226f415161218750e793148e3f5453f86f07f02b21ce9839bd553f77",
+        "State": "running",
+        "Status": "Up 17 hours",
+        "CreatedAt": "2026-12-11 20:31:05 +0000 UTC",
+        "Ports": "127.0.0.1:13000->3000/tcp"
+      },
+      {
+        "Names": "dual-ip-newapi-3010-app-1",
+        "Image": "miaoyou/new-api:enterprise-kimi-dual-20261210-r51",
+        "ID": "0f3bdf8ff6e9aa270d794952a9835d1fe398876b0fcafdd1f055bc7913cffad8",
+        "State": "running",
+        "Status": "Up 27 hours",
+        "CreatedAt": "2026-12-11 10:37:07 +0000 UTC",
+        "Ports": "127.0.0.1:13010->3000/tcp"
+      },
+      {
+        "Names": "dual-ip-newapi-3010-db-1",
+        "Image": "postgres:15.20",
+        "ID": "8bcbf6e694dfed1498f3d81d451322e764b5da801e6587fe1699f442ab6899e6",
+        "State": "running",
+        "Status": "Up 27 hours (healthy)",
+        "CreatedAt": "2026-12-11 10:37:06 +0000 UTC",
+        "Ports": "5432/tcp"
+      },
+      {
+        "Names": "sv-dual-newapi-postgres-1",
+        "Image": "postgres:15.20",
+        "ID": "0c011377a441af2dd898b1494a39e1ee0ce79a5c456f7dd8d58156fa55b038cd",
+        "State": "running",
+        "Status": "Up 2 weeks (healthy)",
+        "CreatedAt": "2026-11-26 08:28:27 +0000 UTC",
+        "Ports": "5432/tcp"
+      }
+    ]
+  },
+  "fold": {
+    "checked_at_utc": "2026-12-12T13:41:37.894673+00:00",
+    "containers": [
+      {
+        "Names": "zheyun-newapi-standalone-app-1",
+        "Image": "miaoyou/new-api:enterprise-kimi-fold-20261212-r65",
+        "ID": "3b59d2a382e55d829f50e2d7e4dbab88cbf2ad0a86a8350a74e465d18849576f",
+        "State": "running",
+        "Status": "Up 15 minutes",
+        "CreatedAt": "2026-12-12 13:25:43 +0000 UTC",
+        "Ports": "127.0.0.1:13000->3000/tcp"
+      },
+      {
+        "Names": "zheyun-newapi-standalone-zy-local-db-1",
+        "Image": "postgres:15.20",
+        "ID": "c6a559f0d4a0f6571b636a5a3789e2393cca26c0ebe03ca2800a964d4f25c9c0",
+        "State": "running",
+        "Status": "Up 2 weeks (healthy)",
+        "CreatedAt": "2026-11-28 12:42:23 +0000 UTC",
+        "Ports": "5432/tcp"
+      }
+    ]
+  }
+}

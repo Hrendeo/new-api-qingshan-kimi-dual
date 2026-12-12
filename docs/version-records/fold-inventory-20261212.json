@@ -1,0 +1,402 @@
+{
+  "checked_at_utc": "2026-12-12T13:37:04.697220+00:00",
+  "deployment_records": [
+    {
+      "path": "/opt/zheyun-newapi/deployment-r51-20261210.json",
+      "record": {
+        "date": "2026-12-10",
+        "server": "156.238.252.194",
+        "service": "折云 standalone",
+        "public_domain": "edge.laum.top",
+        "container": "zheyun-newapi-standalone-app-1",
+        "image": "miaoyou/new-api:enterprise-kimi-dual-20261210-r51",
+        "image_id": "sha256:af722880b598755707f3d20408da14f66414749b8cfd714c7ebb843c4541804b",
+        "source_archive": "/opt/qingshan-newapi-sv/source2-r51-20261210.tar.gz",
+        "source_archive_sha256": "e8b93d39ae146879aa8187504399967180384877688c41d471711c7872814ab3",
+        "source_tree": "/opt/qingshan-newapi-sv/source2-r51-20261210",
+        "backup_directory": "/opt/zheyun-newapi/backups/r51-deploy-20261210",
+        "backup_sha256": {
+          "image-before-r51.tar.gz": "5d8738f22fb21aaf7baa6f8a103acbe0bd455c16a7ce3186b685d2297ca9608e",
+          "newapi_sv-before-r51.dump": "acf140a3036573529133618d448d8a72acc45000c4b123a3a7936c84857e5a91",
+          "postgres-globals-before-r51.sql": "2fbe786bc8b6f104c502297399a2877e7a9acd6fad082a22116a31166dc4a14b",
+          "deploy-config-before-r51.tar.gz": "755ede35301442afab0665557f508e064842e79d8f87c29c55a07077818b6776",
+          "source-enterprise-complete-20261126.tar.gz": "f2d562e90669ba57a2ad3c6a79ca3437f4ba840cfabfb93b48b18fa345f7cbb2"
+        },
+        "database_container_unchanged": true,
+        "database_health": "healthy",
+        "database_channel_rows": 5,
+        "retry_times": 1,
+        "retry_status_codes": "403,429,500,502-503",
+        "checks": {
+          "compose_config": "passed",
+          "local_api_status": 200,
+          "public_https_api_status": 200,
+          "tls_validation": "passed",
+          "image_digest": "matched_dual_ip"
+        },
+        "full_customer_report_rerun": false
+      }
+    }
+  ],
+  "images": [
+    {
+      "Containers": "1",
+      "CreatedAt": "2026-12-12 12:13:53 +0000 UTC",
+      "CreatedSince": "About an hour ago",
+      "Digest": "<none>",
+      "ID": "sha256:ed1b139345a9813157023fdd7eadf14a6ca7894d406e476e3270d8b580686c61",
+      "Repository": "miaoyou/new-api",
+      "SharedSize": "N/A",
+      "Size": "971MB",
+      "Tag": "enterprise-kimi-fold-20261212-r65",
+      "UniqueSize": "N/A"
+    },
+    {
+      "Containers": "0",
+      "CreatedAt": "2026-12-11 20:19:56 +0000 UTC",
+      "CreatedSince": "17 hours ago",
+      "Digest": "<none>",
+      "ID": "sha256:58ff62deb697f5295abe944552d9e2a2639ce5f40b01e855b82a2d1048e27787",
+      "Repository": "miaoyou/new-api",
+      "SharedSize": "N/A",
+      "Size": "972MB",
+      "Tag": "backup-zheyun-r63-pre-r65-20261212-130127",
+      "UniqueSize": "N/A"
+    },
+    {
+      "Containers": "0",
+      "CreatedAt": "2026-12-11 20:19:56 +0000 UTC",
+      "CreatedSince": "17 hours ago",
+      "Digest": "<none>",
+      "ID": "sha256:58ff62deb697f5295abe944552d9e2a2639ce5f40b01e855b82a2d1048e27787",
+      "Repository": "miaoyou/new-api",
+      "SharedSize": "N/A",
+      "Size": "972MB",
+      "Tag": "enterprise-kimi-dual-20261212-r63",
+      "UniqueSize": "N/A"
+    },
+    {
+      "Containers": "0",
+      "CreatedAt": "2026-12-11 19:28:11 +0000 UTC",
+      "CreatedSince": "18 hours ago",
+      "Digest": "<none>",
+      "ID": "sha256:abdd7d8689e53d617bc6d4c735583c09455ce8bd286f71223b0e944a594f0c37",
+      "Repository": "miaoyou/new-api",
+      "SharedSize": "N/A",
+      "Size": "972MB",
+      "Tag": "enterprise-kimi-dual-20261212-r62",
+      "UniqueSize": "N/A"
+    },
+    {
+      "Containers": "0",
+      "CreatedAt": "2026-12-11 18:44:23 +0000 UTC",
+      "CreatedSince": "19 hours ago",
+      "Digest": "<none>",
+      "ID": "sha256:6851bbc780e5011c0192a99e4cb623f586011aa798db19d882ba5456f8161925",
+      "Repository": "miaoyou/new-api",
+      "SharedSize": "N/A",
+      "Size": "972MB",
+      "Tag": "enterprise-kimi-dual-20261212-r61",
+      "UniqueSize": "N/A"
+    },
+    {
+      "Containers": "0",
+      "CreatedAt": "2026-12-11 18:00:35 +0000 UTC",
+      "CreatedSince": "20 hours ago",
+      "Digest": "<none>",
+      "ID": "sha256:20ec721a9dc2a07f3911ec2ebcf817b8824b719d507bf5635aabfd2f3d27bf2b",
+      "Repository": "miaoyou/new-api",
+      "SharedSize": "N/A",
+      "Size": "972MB",
+      "Tag": "enterprise-kimi-dual-20261212-r60",
+      "UniqueSize": "N/A"
+    },
+    {
+      "Containers": "0",
+      "CreatedAt": "2026-12-11 17:18:05 +0000 UTC",
+      "CreatedSince": "20 hours ago",
+      "Digest": "<none>",
+      "ID": "sha256:46ea826f6657ec2f767338fe2e2759dcf4f5d29a1c3010f96af82607686d55d0",
+      "Repository": "miaoyou/new-api",
+      "SharedSize": "N/A",
+      "Size": "972MB",
+      "Tag": "enterprise-kimi-dual-20261212-r59",
+      "UniqueSize": "N/A"
+    },
+    {
+      "Containers": "0",
+      "CreatedAt": "2026-12-11 16:23:08 +0000 UTC",
+      "CreatedSince": "21 hours ago",
+      "Digest": "<none>",
+      "ID": "sha256:fea2da047945ba084ddac3d6ebfa7e5b8d0f367b984eceedf22bcd6f083996cc",
+      "Repository": "miaoyou/new-api",
+      "SharedSize": "N/A",
+      "Size": "972MB",
+      "Tag": "enterprise-kimi-dual-20261212-r58",
+      "UniqueSize": "N/A"
+    },
+    {
+      "Containers": "0",
+      "CreatedAt": "2026-12-11 15:28:20 +0000 UTC",
+      "CreatedSince": "22 hours ago",
+      "Digest": "<none>",
+      "ID": "sha256:9f9b6b7a7b4ea65d31d208c20bbcadc6bfd1800b732b055b3d7c2a8eb4e4a783",
+      "Repository": "miaoyou/new-api",
+      "SharedSize": "N/A",
+      "Size": "972MB",
+      "Tag": "enterprise-kimi-dual-20261211-r57",
+      "UniqueSize": "N/A"
+    },
+    {
+      "Containers": "0",
+      "CreatedAt": "2026-12-11 14:53:09 +0000 UTC",
+      "CreatedSince": "23 hours ago",
+      "Digest": "<none>",
+      "ID": "sha256:34473c3f3e386bbf21a051024cae927249b26229e3e1ed2620561ec77b54fe6c",
+      "Repository": "miaoyou/new-api",
+      "SharedSize": "N/A",
+      "Size": "972MB",
+      "Tag": "enterprise-kimi-dual-20261211-r56",
+      "UniqueSize": "N/A"
+    },
+    {
+      "Containers": "0",
+      "CreatedAt": "2026-12-11 14:21:20 +0000 UTC",
+      "CreatedSince": "23 hours ago",
+      "Digest": "<none>",
+      "ID": "sha256:1bd980fd0bbb9361b32a398928cd1f2e3618fb66d8bbb1f50de1cd01341dc078",
+      "Repository": "miaoyou/new-api",
+      "SharedSize": "N/A",
+      "Size": "972MB",
+      "Tag": "backup-before-kimi-r56-20261211",
+      "UniqueSize": "N/A"
+    },
+    {
+      "Containers": "0",
+      "CreatedAt": "2026-12-11 14:21:20 +0000 UTC",
+      "CreatedSince": "23 hours ago",
+      "Digest": "<none>",
+      "ID": "sha256:1bd980fd0bbb9361b32a398928cd1f2e3618fb66d8bbb1f50de1cd01341dc078",
+      "Repository": "miaoyou/new-api",
+      "SharedSize": "N/A",
+      "Size": "972MB",
+      "Tag": "enterprise-kimi-dual-20261211-r55",
+      "UniqueSize": "N/A"
+    },
+    {
+      "Containers": "0",
+      "CreatedAt": "2026-12-11 13:37:51 +0000 UTC",
+      "CreatedSince": "24 hours ago",
+      "Digest": "<none>",
+      "ID": "sha256:f23eed855dfed5e6f13d45fef11f7734932127f386ee0f340db6aacd4f693c72",
+      "Repository": "miaoyou/new-api",
+      "SharedSize": "N/A",
+      "Size": "972MB",
+      "Tag": "enterprise-kimi-dual-20261211-r54",
+      "UniqueSize": "N/A"
+    },
+    {
+      "Containers": "0",
+      "CreatedAt": "2026-12-11 13:03:56 +0000 UTC",
+      "CreatedSince": "25 hours ago",
+      "Digest": "<none>",
+      "ID": "sha256:1ba055038011cd338d209c78a9ebdb38457b049f5e13eb42d31ee9a6e9701062",
+      "Repository": "miaoyou/new-api",
+      "SharedSize": "N/A",
+      "Size": "972MB",
+      "Tag": "enterprise-kimi-dual-20261211-r53",
+      "UniqueSize": "N/A"
+    },
+    {
+      "Containers": "0",
+      "CreatedAt": "2026-12-11 12:14:18 +0000 UTC",
+      "CreatedSince": "25 hours ago",
+      "Digest": "<none>",
+      "ID": "sha256:304db4891d9d49270f359e3e912f30d269aa303fb76c9ff24c0466c7e90022a7",
+      "Repository": "miaoyou/new-api",
+      "SharedSize": "N/A",
+      "Size": "972MB",
+      "Tag": "enterprise-kimi-dual-20261211-r52",
+      "UniqueSize": "N/A"
+    },
+    {
+      "Containers": "1",
+      "CreatedAt": "2026-12-10 13:26:01 +0000 UTC",
+      "CreatedSince": "2 days ago",
+      "Digest": "<none>",
+      "ID": "sha256:af722880b598755707f3d20408da14f66414749b8cfd714c7ebb843c4541804b",
+      "Repository": "miaoyou/new-api",
+      "SharedSize": "N/A",
+      "Size": "4GB",
+      "Tag": "backup-before-kimi-compat-20261211-r51",
+      "UniqueSize": "N/A"
+    },
+    {
+      "Containers": "1",
+      "CreatedAt": "2026-12-10 13:26:01 +0000 UTC",
+      "CreatedSince": "2 days ago",
+      "Digest": "<none>",
+      "ID": "sha256:af722880b598755707f3d20408da14f66414749b8cfd714c7ebb843c4541804b",
+      "Repository": "miaoyou/new-api",
+      "SharedSize": "N/A",
+      "Size": "4GB",
+      "Tag": "backup-before-kimi-r55-20261211",
+      "UniqueSize": "N/A"
+    },
+    {
+      "Containers": "1",
+      "CreatedAt": "2026-12-10 13:26:01 +0000 UTC",
+      "CreatedSince": "2 days ago",
+      "Digest": "<none>",
+      "ID": "sha256:af722880b598755707f3d20408da14f66414749b8cfd714c7ebb843c4541804b",
+      "Repository": "miaoyou/new-api",
+      "SharedSize": "N/A",
+      "Size": "4GB",
+      "Tag": "backup-zheyun-before-kimi-compat-20261211-r51",
+      "UniqueSize": "N/A"
+    },
+    {
+      "Containers": "1",
+      "CreatedAt": "2026-12-10 13:26:01 +0000 UTC",
+      "CreatedSince": "2 days ago",
+      "Digest": "<none>",
+      "ID": "sha256:af722880b598755707f3d20408da14f66414749b8cfd714c7ebb843c4541804b",
+      "Repository": "miaoyou/new-api",
+      "SharedSize": "N/A",
+      "Size": "4GB",
+      "Tag": "enterprise-kimi-dual-20261210-r51",
+      "UniqueSize": "N/A"
+    },
+    {
+      "Containers": "0",
+      "CreatedAt": "2026-11-28 18:37:12 +0000 UTC",
+      "CreatedSince": "13 days ago",
+      "Digest": "<none>",
+      "ID": "sha256:ad1f66bccfbf671a7531b515d840d4a67cd3a39da210ef4a30c2e4a1bc1bb22e",
+      "Repository": "miaoyou/new-api",
+      "SharedSize": "N/A",
+      "Size": "886MB",
+      "Tag": "backup-zheyun-before-r51-20261210",
+      "UniqueSize": "N/A"
+    },
+    {
+      "Containers": "0",
+      "CreatedAt": "2026-11-28 18:37:12 +0000 UTC",
+      "CreatedSince": "13 days ago",
+      "Digest": "<none>",
+      "ID": "sha256:ad1f66bccfbf671a7531b515d840d4a67cd3a39da210ef4a30c2e4a1bc1bb22e",
+      "Repository": "miaoyou/new-api",
+      "SharedSize": "N/A",
+      "Size": "886MB",
+      "Tag": "enterprise-kimi-default-20261129",
+      "UniqueSize": "N/A"
+    },
+    {
+      "Containers": "1",
+      "CreatedAt": "2026-11-27 17:28:57 +0000 UTC",
+      "CreatedSince": "2 weeks ago",
+      "Digest": "<none>",
+      "ID": "sha256:208b3293dff9347ddfa1762b400c6b8d92fdb1ce61965e0d92d93c2ebd6e1f39",
+      "Repository": "miaoyou/new-api",
+      "SharedSize": "N/A",
+      "Size": "701MB",
+      "Tag": "enterprise-kimi-ttl-20261128",
+      "UniqueSize": "N/A"
+    },
+    {
+      "Containers": "1",
+      "CreatedAt": "2026-11-26 02:53:16 +0000 UTC",
+      "CreatedSince": "2 weeks ago",
+      "Digest": "<none>",
+      "ID": "sha256:35a78f5fe8262896d7e534b4fa485f2b5d4ee7176b4b51b8b95662dd674437fe",
+      "Repository": "miaoyou/new-api",
+      "SharedSize": "N/A",
+      "Size": "330MB",
+      "Tag": "enterprise-complete-20261126",
+      "UniqueSize": "N/A"
+    },
+    {
+      "Containers": "1",
+      "CreatedAt": "2026-11-26 02:53:16 +0000 UTC",
+      "CreatedSince": "2 weeks ago",
+      "Digest": "<none>",
+      "ID": "sha256:35a78f5fe8262896d7e534b4fa485f2b5d4ee7176b4b51b8b95662dd674437fe",
+      "Repository": "miaoyou/new-api",
+      "SharedSize": "N/A",
+      "Size": "330MB",
+      "Tag": "rollback-zheyun-running-20261128",
+      "UniqueSize": "N/A"
+    }
+  ],
+  "containers": [
+    {
+      "Command": "\"/new-api\"",
+      "CreatedAt": "2026-12-12 13:25:43 +0000 UTC",
+      "HealthStatus": "none",
+      "ID": "3b59d2a382e5",
+      "Image": "miaoyou/new-api:enterprise-kimi-fold-20261212-r65",
+      "Labels": "com.docker.compose.config-hash=9db8cc92412fa02afe92f193fb02a8c0a29b9bcfb2c40970470064ee3b7170e1,com.docker.compose.container-number=1,com.docker.compose.depends_on=,com.docker.compose.image=sha256:ed1b139345a9813157023fdd7eadf14a6ca7894d406e476e3270d8b580686c61,com.docker.compose.oneoff=False,com.docker.compose.project.config_files=/opt/zheyun-newapi/compose.yaml,/opt/zheyun-newapi/compose.kimi-r63.yaml,/opt/zheyun-newapi/compose.kimi-r65.yaml,com.docker.compose.project.working_dir=/opt/zheyun-newapi,com.docker.compose.project=zheyun-newapi-standalone,com.docker.compose.replace=app-1,com.docker.compose.service=app,com.docker.compose.version=5.8.0,local.source.archive.sha256=80346a24b8dfb7979b9a80aaaeafce241f31f6a9f6ce55972613e87059ccfc4a,org.opencontainers.image.version=v1.0.0-rc.65-喵喵柚子企业版",
+      "LocalVolumes": "0",
+      "Mounts": "/opt/zheyun-ne…",
+      "Names": "zheyun-newapi-standalone-app-1",
+      "Networks": "zheyun-newapi_default",
+      "Platform": {
+        "architecture": "amd64",
+        "os": "linux"
+      },
+      "Ports": "127.0.0.1:13000->3000/tcp",
+      "RunningFor": "11 minutes ago",
+      "Size": "4.1kB (virtual 718MB)",
+      "State": "running",
+      "Status": "Up 11 minutes"
+    },
+    {
+      "Command": "\"docker-entrypoint.s…\"",
+      "CreatedAt": "2026-11-28 12:42:23 +0000 UTC",
+      "HealthStatus": "healthy",
+      "ID": "c6a559f0d4a0",
+      "Image": "postgres:15.20",
+      "Labels": "com.docker.compose.config-hash=9839aeef9f966e8d4d1605b06c651c668d1a308a360d3d71e7dda8a7c17c902f,com.docker.compose.container-number=1,com.docker.compose.depends_on=,com.docker.compose.image=sha256:b14fdb40f71c4ccdaf0f01afb3207f1f7e50fe281ad7480fe24e9974632bd892,com.docker.compose.oneoff=False,com.docker.compose.project.config_files=/opt/zheyun-newapi/compose.standalone.yaml,com.docker.compose.project.working_dir=/opt/zheyun-newapi,com.docker.compose.project=zheyun-newapi-standalone,com.docker.compose.service=zy-local-db,com.docker.compose.version=5.8.0",
+      "LocalVolumes": "0",
+      "Mounts": "/opt/zheyun-ne…",
+      "Names": "zheyun-newapi-standalone-zy-local-db-1",
+      "Networks": "zheyun-newapi_default",
+      "Platform": {
+        "architecture": "amd64",
+        "os": "linux"
+      },
+      "Ports": "5432/tcp",
+      "RunningFor": "2 weeks ago",
+      "Size": "20.5kB (virtual 489MB)",
+      "State": "running",
+      "Status": "Up 2 weeks (healthy)"
+    }
+  ],
+  "backup_directories": [
+    "/opt/zheyun-newapi/backups",
+    "/opt/zheyun-newapi/nginx-backups"
+  ],
+  "source_archives": [
+    {
+      "path": "/opt/qingshan-newapi-sv/source2-r51-20261210.tar.gz",
+      "bytes": 9946599,
+      "sha256": "e8b93d39ae146879aa8187504399967180384877688c41d471711c7872814ab3"
+    },
+    {
+      "path": "/opt/qingshan-newapi-sv/build-r52/kimi-ms-r52-source-20261211.tar.gz",
+      "bytes": 9743757,
+      "sha256": "6f751afc5bd956c4f3b415dddf648b2fa6c7a9b253936f98b94707686b9cb17e"
+    },
+    {
+      "path": "/opt/zheyun-newapi/backups/r51-deploy-20261210/source-enterprise-complete-20261126.tar.gz",
+      "bytes": 8494943,
+      "sha256": "f2d562e90669ba57a2ad3c6a79ca3437f4ba840cfabfb93b48b18fa345f7cbb2"
+    },
+    {
+      "path": "/opt/zheyun-newapi/import/source-r65.tar.gz",
+      "bytes": 10095276,
+      "sha256": "80346a24b8dfb7979b9a80aaaeafce241f31f6a9f6ce55972613e87059ccfc4a"
+    }
+  ],
+  "collection_note": "Selected deployment fields, image metadata, backup directory paths and SHA-256 inventory. Text replacement characters, when present, originate in existing server metadata."
+}

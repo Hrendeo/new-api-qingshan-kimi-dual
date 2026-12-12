@@ -1,0 +1,39 @@
+源码归档交付记录
+交付日期为 2026年12月12日，时区为 Asia/Shanghai。
+
+私有仓库为 Hrendeo/new-api-qingshan-kimi-dual。
+默认分支 main 的根目录采用 r65 完整源码，共 3005 个源码文件。
+本地最新源码目录为 E:\文件文档Documents\ChatGPT\newapi源码\tmp\kimi-ms-1211\source2。
+本地 source2 与 r65 源码按文本换行规范化后逐文件一致，15 个文件存在 CRLF 与 LF 表示差异。
+r65 原始源码包 SHA256 为 80346a24b8dfb7979b9a80aaaeafce241f31f6a9f6ce55972613e87059ccfc4a。
+折云服务器现有同名源码包的 SHA256 与该值一致。
+
+仓库共保存 73 个标签。
+r02 至 r65 共 64 份版本，依据现存源码包重建快照提交。r01 尚未找到。
+archive/shanghai-cache-ttl-20261124 保存 9 条真实原始 Git 提交。
+另有 8 份独立归档快照，包含 6 份本地开发快照和 2 份服务器快照。
+http-timing-partial 标签保存当时找到的部分源码，完整性范围见快照清单。
+上海 write-alias 与本地回滚目录逐文件一致，归并为同一归档标签并保留两个来源目录。
+双服务器 enterprise-complete 源码与本地 enterprise-theme 快照逐文件一致，来源目录共同登记。
+当前源码选择依据为 r65 版本序列、本地源码比对结果及折云现有运行版本。
+
+2026年12月12日21时41分回读生产状态。
+双IP服务器 154.83.211.59 的主应用 sv-dual-newapi-app-1 运行 r63。
+折云服务器 156.238.252.194 的主应用 zheyun-newapi-standalone-app-1 运行 r65。
+两端主数据库健康状态均为 healthy。
+双IP服务器另有 3010 应用运行 r51，容器记录同时保存。
+
+源码包、镜像与部署记录的对照见 docs/archive-manifest.csv。
+逐版本文件新增、修改、删除清单见 docs/version-records/file-changes-r02-r65.json。
+逐版本变更数量见 docs/version-records/file-change-summary.csv。
+独立快照来源、标签、提交和逐文件 SHA256 见 docs/version-records/archive-snapshots-20261212.json。
+独立快照与最近已知版本的差异见 docs/version-records/archive-file-changes-20261212.json。
+服务器镜像、部署、源码包哈希和回滚目录见 dual-inventory-20261212.json 与 fold-inventory-20261212.json，均位于 docs/version-records。
+生产状态回读见 docs/version-records/production-observed-20261212.json。
+原始 Git 历史和补充构建清单也位于 docs/version-records。
+docs/production-r51.md 是 2026年12月10日的历史检查点说明。
+
+镜像归档记录包含镜像标签、ID、创建时间和大小。
+源码归档经过凭据检查，收录代码、示例配置、测试文件和安全部署元数据。
+生产凭据、数据库内容、实时请求日志、依赖目录与构建生成目录保留在原有位置。
+本轮读取本地与服务器现有文件，在系统临时目录生成传输对象，通过 Git push 上传归档标签，通过 GitHub API 更新交付文档。

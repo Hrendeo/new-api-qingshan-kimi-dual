@@ -5,5 +5,8 @@
   "source_file_count": 3005,
   "duplicate_tar_entries": 0,
   "snapshot_reconstructed": true,
-  "deployment_status": "local build archive, production servers observed on r63 on 2026-12-12"
+  "deployment_status": "Observed on 2026-12-12: fold production runs r65, dual production runs r63.",
+  "production_observation": "docs/version-records/production-observed-20261212.json",
+  "fold_production_image": "miaoyou/new-api:enterprise-kimi-fold-20261212-r65",
+  "fold_production_image_id": "sha256:ed1b139345a9813157023fdd7eadf14a6ca7894d406e476e3270d8b580686c61"
 }
