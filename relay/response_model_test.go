@@ -62,40 +62,38 @@ func TestResponseModelComparisonAndLog(t *testing.T) {
 				info.ObserveResponseModel(name)
 			}
 			other := service.GenerateTextOtherInfo(c, info, 1, 1, 1, 0, 0, 0, 1)
-			var stored struct {
-				ResponseModel *relaycommon.ResponseModel `json:"response_model"`
-			}
-			require.NoError(t, common.UnmarshalJsonStr(other.JSONString(), &stored))
+			assert.NotContains(t, other.Snapshot(), "response_model")
+			assert.NotContains(t, other.Snapshot(), "upstream_model_name")
+			assert.NotContains(t, other.Snapshot(), "is_model_mapped")
 			if tc.returned == "" {
-				assert.Nil(t, stored.ResponseModel)
+				assert.Nil(t, info.ResponseModel)
 				return
 			}
-			require.NotNil(t, stored.ResponseModel)
+			require.NotNil(t, info.ResponseModel)
 			assert.Equal(t, &relaycommon.ResponseModel{
 				RequestedModel: "requested", UpstreamModel: "mapped", ReturnedModel: tc.returned,
-			}, stored.ResponseModel)
+			}, info.ResponseModel)
 			assert.NotContains(t, other.JSONString(), "mismatch")
-			assert.Equal(t, tc.mismatch, stored.ResponseModel.Mismatch())
+			assert.Equal(t, tc.mismatch, info.ResponseModel.Mismatch())
 			assert.Equal(t, "mapped", info.UpstreamModelName)
 		})
 	}
 }
 
-func TestResponseModelLogOmitsUnchangedModel(t *testing.T) {
+func TestResponseModelLogOmitsModelMetadata(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		upstream string
 		returned string
 		mapped   bool
-		record   bool
 	}{
 		{name: "same model", upstream: "requested", returned: "requested"},
 		{name: "no upstream name", returned: "requested"},
-		{name: "mapped model", upstream: "mapped", returned: "mapped", mapped: true, record: true},
-		{name: "mapped response echoes request", upstream: "mapped", returned: "requested", mapped: true, record: true},
-		{name: "prefix difference", upstream: "requested", returned: "requested-2026-09-01", record: true},
-		{name: "case difference", upstream: "requested", returned: "REQUESTED", record: true},
-		{name: "mismatch", upstream: "requested", returned: "other", record: true},
+		{name: "mapped model", upstream: "mapped", returned: "mapped", mapped: true},
+		{name: "mapped response echoes request", upstream: "mapped", returned: "requested", mapped: true},
+		{name: "prefix difference", upstream: "requested", returned: "requested-2026-09-01"},
+		{name: "case difference", upstream: "requested", returned: "REQUESTED"},
+		{name: "mismatch", upstream: "requested", returned: "other"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c, _ := gin.CreateTestContext(httptest.NewRecorder())
@@ -107,11 +105,9 @@ func TestResponseModelLogOmitsUnchangedModel(t *testing.T) {
 			other := service.GenerateTextOtherInfo(c, info, 1, 1, 1, 0, 0, 0, 1)
 			require.NotNil(t, info.ResponseModel)
 			assert.Equal(t, float64(1), other.Snapshot()["model_ratio"])
-			if tc.record {
-				assert.Equal(t, *info.ResponseModel, other.Snapshot()["response_model"])
-			} else {
-				assert.NotContains(t, other.Snapshot(), "response_model")
-			}
+			assert.NotContains(t, other.Snapshot(), "response_model")
+			assert.NotContains(t, other.Snapshot(), "upstream_model_name")
+			assert.NotContains(t, other.Snapshot(), "is_model_mapped")
 		})
 	}
 }
@@ -232,7 +228,9 @@ func TestResponseModelHandlersCaptureBeforeConversion(t *testing.T) {
 			assert.Equal(t, &relaycommon.ResponseModel{RequestedModel: "requested", UpstreamModel: "mapped", ReturnedModel: "returned"}, info.ResponseModel)
 			assert.True(t, info.ResponseModel.Mismatch())
 			other := service.GenerateTextOtherInfo(c, info, 1, 1, 1, 0, 0, 0, 1)
-			assert.Equal(t, *info.ResponseModel, other.Snapshot()["response_model"])
+			assert.NotContains(t, other.Snapshot(), "response_model")
+			assert.NotContains(t, other.Snapshot(), "upstream_model_name")
+			assert.NotContains(t, other.Snapshot(), "is_model_mapped")
 		})
 	}
 }

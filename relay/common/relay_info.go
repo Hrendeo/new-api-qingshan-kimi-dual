@@ -369,6 +369,16 @@ func (info *RelayInfo) InitChannelMeta(c *gin.Context) {
 		channelMeta.SupportStreamOptions = true
 	}
 
+	// Pin the sidecar to the configured channel and origin, including on retries.
+	if channelType == constant.ChannelTypeNewAPI && channelMeta.ChannelId > 0 &&
+		channelMeta.UpstreamModelName == "kimi-k3.1-pro" && c.Request != nil && c.Request.URL != nil &&
+		strconv.Itoa(channelMeta.ChannelId) == os.Getenv("KIMI_SIDECAR_CHANNEL_ID") &&
+		channelMeta.ChannelBaseUrl != "" && strings.TrimRight(channelMeta.ChannelBaseUrl, "/") == os.Getenv("KIMI_SIDECAR_ORIGIN") {
+		switch c.Request.URL.Path {
+		case "/v1/chat/completions", "/v1/messages", "/v1/responses":
+			channelMeta.ChannelBaseUrl = "http://kimi-cache-sidecar:8080"
+		}
+	}
 	info.ChannelMeta = channelMeta
 	// The Kimi compatibility deployment requires request conversion for thinking,
 	// custom tools and bulk image inputs. Limit this override to configured proxy

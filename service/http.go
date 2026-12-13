@@ -29,7 +29,8 @@ func CloseResponseBodyGracefully(httpResponse *http.Response) {
 // ID). When the upstream header is X-Oneapi-Request-Id, the value is captured
 // into the Gin context for later logging.
 func ShouldCopyUpstreamHeader(c *gin.Context, k string, v []string) bool {
-	if strings.EqualFold(k, "Content-Length") {
+	switch strings.ToLower(k) {
+	case "content-length", "x-upstream-model", "x-response-model", "x-actual-model", "openai-model", "x-msh-model", "x-model":
 		return false
 	}
 	if strings.EqualFold(k, common.RequestIdKey) {
@@ -46,6 +47,7 @@ func IOCopyBytesGracefully(c *gin.Context, src *http.Response, data []byte) {
 		return
 	}
 
+	data = common.PublicModelPayload(c, data)
 	body := io.NopCloser(bytes.NewBuffer(data))
 
 	// We shouldn't set the header before we parse the response body, because the parse part may fail.

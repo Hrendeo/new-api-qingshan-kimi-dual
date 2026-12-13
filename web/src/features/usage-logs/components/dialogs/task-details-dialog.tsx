@@ -149,13 +149,6 @@ export function TaskDetailsDialog(props: TaskDetailsDialogProps) {
               mono
             />
           ) : null}
-          {properties?.upstream_model_name ? (
-            <DetailRow
-              label={t('Actual Model')}
-              value={properties.upstream_model_name}
-              mono
-            />
-          ) : null}
           {props.log.fail_reason ? (
             <DetailRow
               label={t('Fail Reason')}

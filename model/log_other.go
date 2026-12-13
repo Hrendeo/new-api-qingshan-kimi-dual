@@ -49,7 +49,7 @@ func NewLogOther() *LogOther {
 
 func isReservedLogOtherKey(key string) bool {
 	switch key {
-	case logOtherAdminInfoKey, logOtherRootInfoKey, logOtherAuditInfoKey:
+	case logOtherAdminInfoKey, logOtherRootInfoKey, logOtherAuditInfoKey, "response_model", "upstream_model_name", "is_model_mapped":
 		return true
 	default:
 		return slices.Contains(legacySensitiveLogOtherKeys, key)
@@ -266,6 +266,13 @@ func formatLogOtherJSON(value string, visibility logOtherVisibility) string {
 		}
 	}
 
+	// Historical rows may still contain model routing metadata.
+	for _, key := range []string{"response_model", "upstream_model_name", "is_model_mapped"} {
+		if _, exists := values[key]; exists {
+			delete(values, key)
+			changed = true
+		}
+	}
 	if !changed {
 		return value
 	}

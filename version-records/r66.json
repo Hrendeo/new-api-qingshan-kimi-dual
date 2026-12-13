@@ -1,0 +1,31 @@
+{
+  "version": "r66",
+  "source_archive": "source-r66.tar.gz",
+  "source_archive_sha256": "947aa2cfaafce8fcc86c283fe51d10c13bc70bd48af9b6c68348079275300ff8",
+  "source_file_count": 3006,
+  "duplicate_tar_entries": 0,
+  "snapshot_reconstructed": true,
+  "source_version_file": "v1.0.0-rc.65-喵喵柚子企业版",
+  "previous_version": "r65",
+  "added": [
+    "common/public_model.go"
+  ],
+  "modified": [
+    "model/log_other.go",
+    "relay/common/relay_info.go",
+    "relay/helper/common.go",
+    "relay/response_model_test.go",
+    "service/http.go",
+    "service/log_info_generate.go",
+    "service/relay_error.go",
+    "service/task_billing.go",
+    "web/src/features/usage-logs/components/columns/common-logs-columns.tsx",
+    "web/src/features/usage-logs/components/common-log-mobile-card.tsx",
+    "web/src/features/usage-logs/components/dialogs/details-dialog.tsx",
+    "web/src/features/usage-logs/components/dialogs/task-details-dialog.tsx",
+    "web/src/features/usage-logs/components/model-badge.tsx",
+    "web/src/features/usage-logs/lib/format.ts"
+  ],
+  "deleted": [],
+  "deployment_status": "Source archive digest verified against the deployed application image label on 2026-12-13. The archived VERSION file identifies rc.65."
+}
