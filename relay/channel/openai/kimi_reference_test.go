@@ -16,7 +16,8 @@ import (
 )
 
 func TestKimiReferenceClientUsageAndNativeSettlement(t *testing.T) {
-	const original = `{"model":"kimi-k3.1-pro","messages":[{"role":"user","content":"text"}]}`
+	const original = `{"model":"kimi-k3.1-pro","messages":[{"role":"user","content":"text"},{"role":"system","content":"","tools":[{"type":"function","function":{"name":"lookup"}}]}]}`
+	const flattened = `{"model":"kimi-k3.1-pro","messages":[{"role":"user","content":"text"}],"tools":[{"type":"function","function":{"name":"lookup"}}]}`
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		data, err := io.ReadAll(r.Body)
 		if err != nil || string(data) != original || r.URL.Path != "/count" || r.Method != "POST" {
@@ -28,6 +29,8 @@ func TestKimiReferenceClientUsageAndNativeSettlement(t *testing.T) {
 	defer server.Close()
 	t.Setenv("KIMI_REFERENCE_COUNT_URL", server.URL+"/count")
 	t.Setenv("KIMI_REFERENCE_COUNT_CHANNELS", "11,20")
+	t.Setenv("KIMI_SIDECAR_CHANNEL_ID", "19")
+	t.Setenv("KIMI_SIDECAR_ORIGIN", "https://example.invalid")
 	t.Setenv("KIMI_STREAM_USAGE_HEADER_CHANNELS", "11")
 	oldTimeout := constant.StreamingTimeout
 	constant.StreamingTimeout = 20
@@ -37,7 +40,11 @@ func TestKimiReferenceClientUsageAndNativeSettlement(t *testing.T) {
 		id     int
 		typeID int
 		name   string
-	}{{11, constant.ChannelTypeSub2API, "sub2api"}, {20, constant.ChannelTypeNewAPI, "newapi"}} {
+	}{
+		{11, constant.ChannelTypeSub2API, "sub2api"},
+		{20, constant.ChannelTypeNewAPI, "newapi"},
+		{19, constant.ChannelTypeNewAPI, "sidecar"},
+	} {
 		for _, stream := range []bool{false, true} {
 			t.Run(fmt.Sprintf("channel=%s/stream=%t", channel.name, stream), func(t *testing.T) {
 				body := `{"id":"id","model":"kimi-k3.1-pro","choices":[{"index":0,"message":{"role":"assistant","content":"yes"},"finish_reason":"stop"}],"usage":` + native + `}`
@@ -50,14 +57,25 @@ func TestKimiReferenceClientUsageAndNativeSettlement(t *testing.T) {
 				info.UpstreamModelName, info.OriginModelName = "kimi-k3.1-pro", "kimi-k3.1-pro"
 				info.ChannelId, info.ChannelType, info.RelayMode = channel.id, channel.typeID, relayconstant.RelayModeChatCompletions
 				stored := original
-				if stream {
+				if stream || channel.name == "sidecar" {
 					c.Set(common.KeyReferenceOriginalBody, []byte(original))
-					stored = `{"messages":[]}`
+					stored = flattened
 				}
 				storage, err := common.CreateBodyStorage([]byte(stored))
 				require.NoError(t, err)
 				defer storage.Close()
 				c.Set(common.KeyBodyStorage, storage)
+				if channel.name == "sidecar" {
+					common.SetContextKey(c, constant.ContextKeyChannelType, channel.typeID)
+					common.SetContextKey(c, constant.ContextKeyChannelId, channel.id)
+					common.SetContextKey(c, constant.ContextKeyOriginalModel, info.OriginModelName)
+					common.SetContextKey(c, constant.ContextKeyChannelBaseUrl, "https://another-origin.invalid")
+					info.InitChannelMeta(c)
+					require.Zero(t, kimiReferenceCount(c, info), "channel id alone must not enable local counting")
+					common.SetContextKey(c, constant.ContextKeyChannelBaseUrl, "https://example.invalid")
+					info.InitChannelMeta(c)
+					require.True(t, info.IsKimiSidecarChannel())
+				}
 				handler := OpenaiHandler
 				if stream {
 					handler = OaiStreamHandler

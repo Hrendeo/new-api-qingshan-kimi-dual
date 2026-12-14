@@ -88,7 +88,7 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 	var inputSplit *dto.ClaudeCacheCreationUsage
 	var measuredID string
 	var buffer *helper.KimiUsageBufferWriter
-	if info.IsKimiPromptCacheChannel() && helper.KimiChannelRequiresUsageHeaders(info.ChannelId) {
+	if info.IsKimiPromptCacheChannel() && (info.IsKimiSidecarChannel() || helper.KimiChannelRequiresUsageHeaders(info.ChannelId)) {
 		clientWriter := c.Writer
 		buffer = helper.NewKimiUsageBufferWriter(clientWriter)
 		c.Writer = buffer

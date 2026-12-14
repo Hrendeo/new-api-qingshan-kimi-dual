@@ -155,15 +155,27 @@ func normalizeKimiCacheWriteSplit(usage *dto.Usage, header http.Header, rawBody 
 	if total < 0 {
 		return nil, false
 	}
+	// The local sidecar estimates stream headers before it knows the input
+	// count. Responses can also inherit the upstream's *pre-sidecar* tier.
+	// Only classify the actual write measurement from this cache layer.
+	if info.IsKimiSidecarChannel() && (info.IsStream || info.RelayFormat == types.RelayFormatOpenAIResponses && measured) {
+		header = nil
+	}
 	// The typed OpenAI fields collapse zero and absence. Keep the presence
 	// of each native tier before converting either Chat or Responses usage.
 	if usage.CacheCreation == nil {
-		p := "usage.prompt_tokens_details.cache_write_tokens_details."
+		p := "usage.prompt_tokens_details."
 		if ojson.GetBytes(rawBody, "usage.input_tokens").Exists() {
-			p = "usage.input_tokens_details.cache_write_tokens_details."
+			p = "usage.input_tokens_details."
 		}
-		five, hasFive := kimiCacheCounter(rawBody, []string{p + "ttl_5m_tokens"})
-		hour, hasHour := kimiCacheCounter(rawBody, []string{p + "ttl_1h_tokens"})
+		// Some bridges report ephemeral_* directly in the details object.
+		// Preserve explicit zeroes, and never pick one of two conflicting aliases.
+		five, hasFive := kimiCacheCounter(rawBody, []string{p + "cache_write_tokens_details.ttl_5m_tokens", p + "ephemeral_5m_input_tokens"})
+		hour, hasHour := kimiCacheCounter(rawBody, []string{p + "cache_write_tokens_details.ttl_1h_tokens", p + "ephemeral_1h_input_tokens"})
+		if five < 0 || hour < 0 {
+			clearKimiCacheCreation(usage)
+			return nil, false
+		}
 		sum := int64(five) + int64(hour)
 		if (hasFive || hasHour) && five >= 0 && hour >= 0 && (!measured ||
 			sum == int64(total) || sum < int64(total) && (!hasFive || !hasHour)) {

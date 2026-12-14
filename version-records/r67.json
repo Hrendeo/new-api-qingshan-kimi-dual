@@ -1,0 +1,36 @@
+{
+  "version": "r67",
+  "source_archive": "source-r67.tar.gz",
+  "source_archive_sha256": "2af862835b4f006eed110e28a869bc45cfb51bc49fd4a959f396f991620d6886",
+  "source_file_count": 3011,
+  "duplicate_tar_entries": 0,
+  "snapshot_reconstructed": true,
+  "source_version_file": "v1.0.0-rc.65-喵喵柚子企业版",
+  "previous_version": "r66",
+  "added": [
+    "cmd/kimi-usage-normalizer/main.go",
+    "cmd/kimi-usage-normalizer/main_test.go",
+    "cmd/kimi-usage-normalizer/stream.go",
+    "relay/channel/newapi/kimi_sidecar_tools.go",
+    "relay/channel/newapi/kimi_sidecar_tools_test.go"
+  ],
+  "modified": [
+    "relay/channel/claude/relay-claude.go",
+    "relay/channel/newapi/adaptor.go",
+    "relay/channel/openai/cache_requested_ttl_test.go",
+    "relay/channel/openai/kimi_reference.go",
+    "relay/channel/openai/kimi_reference_test.go",
+    "relay/channel/openai/relay-openai.go",
+    "relay/channel/openai/relay_responses.go",
+    "relay/channel/openai/responses_via_chat.go",
+    "relay/channel/openai/usage.go",
+    "relay/common/kimi_prompt_cache.go",
+    "relay/common/kimi_prompt_cache_test.go",
+    "relay/common/kimi_tool_sequence.go",
+    "relay/common/relay_info.go"
+  ],
+  "deleted": [],
+  "summary": "Add Kimi usage normalization, tool handling and cache metering",
+  "production_image": "miaoyou/new-api:enterprise-kimi-fold-20261213-r67",
+  "deployment_scope_recorded": "dual"
+}

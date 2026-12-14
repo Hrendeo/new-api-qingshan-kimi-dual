@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 
+	"github.com/MoeForge/moego/ojson"
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/logger"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
@@ -64,6 +65,10 @@ func OaiChatToResponsesHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 		return nil, types.NewOpenAIError(err, types.ErrorCodeJsonMarshalFailed, http.StatusInternalServerError)
 	}
 
+	responseBody, err = info.KimiResponsesCalls.PatchResponse(responseBody, "", true)
+	if err != nil {
+		return nil, types.NewOpenAIError(err, types.ErrorCodeBadResponseBody, http.StatusBadGateway, types.ErrOptionWithSkipRetry())
+	}
 	service.IOCopyBytesGracefully(c, resp, responseBody)
 	return usage, nil
 }
@@ -87,6 +92,15 @@ func OaiChatToResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo
 	// upstreamFailure is the upstream or conversion failure the client was
 	// told about with response.failed.
 	var upstreamFailure *types.NewAPIError
+	// The tool bridge has its own SSE writer. As in the native Responses
+	// path, commit initial headers only once the provider's usage is known.
+	var buffer *helper.KimiUsageBufferWriter
+	if info.IsKimiSidecarChannel() && info.IsKimiPromptCacheChannel() {
+		writer := c.Writer
+		buffer = helper.NewKimiUsageBufferWriter(writer)
+		c.Writer = buffer
+		defer func() { c.Writer = writer }()
+	}
 
 	sendEvent := func(event relayconvert.ChatToResponsesStreamEvent) bool {
 		data, err := common.Marshal(event.Payload)
@@ -94,7 +108,24 @@ func OaiChatToResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo
 			streamErr = types.NewOpenAIError(err, types.ErrorCodeJsonMarshalFailed, http.StatusInternalServerError)
 			return false
 		}
-		if err := helper.ResponseChunkData(c, dto.ResponsesStreamResponse{Type: event.Type}, string(data)); err != nil {
+		patched, err := info.KimiResponsesCalls.PatchEvent(string(data), event.Type)
+		if err != nil {
+			streamErr = types.NewOpenAIError(err, types.ErrorCodeBadResponseBody, http.StatusBadGateway, types.ErrOptionWithSkipRetry())
+			return false
+		}
+		if buffer != nil && !buffer.Released() && (event.Type == "response.completed" || event.Type == "response.incomplete" || event.Type == "response.failed") {
+			if usage := ojson.Get(patched, "response.usage"); info.PromptCacheRequestedTTL != "" && usage.IsObject() && !ojson.Get(patched, "usage").Exists() {
+				patched, err = ojson.SetRaw(patched, "usage", usage.Raw)
+			}
+			if err == nil {
+				err = buffer.FlushToClient()
+			}
+			if err != nil {
+				streamErr = types.NewOpenAIError(err, types.ErrorCodeBadResponseBody, http.StatusBadGateway, types.ErrOptionWithSkipRetry())
+				return false
+			}
+		}
+		if err := helper.ResponseChunkData(c, dto.ResponsesStreamResponse{Type: event.Type}, patched); err != nil {
 			// When the client went away the upstream already produced output,
 			// so the stream stops and settles normally instead of failing; any
 			// other write error stays a server error.
@@ -160,7 +191,21 @@ func OaiChatToResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo
 			return
 		}
 
-		normalizeKimiResponseUsage(info, resp.Header, chunk.Usage, []byte(data), "usage")
+		raw := []byte(data)
+		if buffer != nil && chunk.Usage == nil && len(chunk.Choices) == 1 && chunk.Choices[0].FinishReason != nil {
+			if candidate := kimiCandidateUsage(ojson.Result{}, ojson.Get(data, "choices.0.usage")); candidate != nil {
+				var native dto.Usage
+				if common.Unmarshal(candidate, &native) == nil {
+					chunk.Usage = &native
+					raw = []byte(`{"usage":` + string(candidate) + `}`)
+				}
+			}
+		}
+		raw = normalizeKimiResponseUsage(info, resp.Header, chunk.Usage, raw, "usage")
+		if buffer != nil && !buffer.Released() && chunk.Usage != nil {
+			total, measured := kimiCacheWriteTotal(raw)
+			kimiCacheResponseHeaders(&http.Response{Header: buffer.Header()}, chunk.Usage, info.PromptCacheRequestedTTL, measured && total > 0, raw)
+		}
 		info.ObserveResponseModel(chunk.Model)
 		results, err := service.ConvertStreamResponseChunk(c, info, state, &chunk)
 		if err != nil {
@@ -226,6 +271,9 @@ func OaiChatToResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo
 		}
 	}
 
+	if buffer != nil && !buffer.Released() {
+		return nil, types.NewOpenAIError(fmt.Errorf("converted Responses stream ended before its terminal event"), types.ErrorCodeBadResponseBody, http.StatusBadGateway, types.ErrOptionWithSkipRetry())
+	}
 	return usage, nil
 }
 

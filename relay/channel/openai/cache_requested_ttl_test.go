@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
+	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	relayconstant "github.com/QuantumNous/new-api/relay/constant"
@@ -152,6 +153,10 @@ func TestKimiChatNativeWriteTierPresence(t *testing.T) {
 		{"explicit zeros", `"cache_write_tokens_details":{"ttl_5m_tokens":0,"ttl_1h_tokens":0}`, "0", "0"},
 		{"one hour with explicit five minute zero", `"cache_write_tokens_details":{"ttl_5m_tokens":0,"ttl_1h_tokens":32}`, "0", "32"},
 		{"one measured zero", `"cache_write_tokens_details":{"ttl_5m_tokens":0}`, "0", ""},
+		{"sidecar five minute", `"cache_write_tokens":32,"ephemeral_5m_input_tokens":32,"ephemeral_1h_input_tokens":0`, "32", "0"},
+		{"sidecar one hour", `"cache_write_tokens":32,"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":32`, "0", "32"},
+		{"sidecar reported zeroes", `"cache_write_tokens":0,"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":0`, "0", "0"},
+		{"conflicting aliases", `"cache_write_tokens":32,"ephemeral_5m_input_tokens":32,"cache_write_tokens_details":{"ttl_5m_tokens":0,"ttl_1h_tokens":32}`, "", ""},
 		{"unreported", `"cached_tokens":0`, "", ""},
 	} {
 		for _, stream := range []bool{false, true} {
@@ -188,6 +193,66 @@ func TestKimiChatNativeWriteTierPresence(t *testing.T) {
 				require.Equal(t, tc.want1, ojson.GetBytes(payload, path+"ephemeral_1h_input_tokens").Raw)
 			})
 		}
+	}
+}
+
+func TestKimiSidecarMeasuredInitialHeaders(t *testing.T) {
+	t.Setenv("KIMI_SIDECAR_CHANNEL_ID", "19")
+	t.Setenv("KIMI_SIDECAR_ORIGIN", "https://example.invalid")
+	t.Setenv("KIMI_STREAM_USAGE_HEADER_CHANNELS", "11,20")
+	t.Setenv("KIMI_REFERENCE_COUNT_URL", "")
+	old := constant.StreamingTimeout
+	constant.StreamingTimeout = 10
+	t.Cleanup(func() { constant.StreamingTimeout = old })
+	const chatUsage = `{"prompt_tokens":5762,"completion_tokens":1,"total_tokens":5763,"prompt_tokens_details":{"cached_tokens":0,"cache_write_tokens":5632}}`
+	const chatStream = "data: " + `{"choices":[{"index":0,"delta":{"content":"ok"},"finish_reason":"stop","usage":` + chatUsage + `}]}` + "\n\ndata: [DONE]\n\n"
+	const responses = `{"id":"resp_1","model":"kimi-k3.1-pro","status":"completed","usage":{"input_tokens":5762,"output_tokens":1,"total_tokens":5763,"input_tokens_details":{"cached_tokens":0,"cache_write_tokens":5632}}}`
+	for _, route := range []string{"chat", "responses", "responses-stream", "responses-via-chat"} {
+		t.Run(route, func(t *testing.T) {
+			body := chatStream
+			if route == "responses" {
+				body = responses
+			} else if route == "responses-stream" {
+				body = "data: " + `{"type":"response.output_text.delta","delta":"ok"}` + "\n\ndata: " + `{"type":"response.completed","response":` + responses + "}\n\n"
+			}
+			c, w, resp, info := newResponsesChatTestContext(t, body, route != "responses")
+			info.OriginModelName = "kimi-k3.1-pro"
+			info.RelayMode = relayconstant.RelayModeChatCompletions
+			if route != "chat" {
+				c.Request.URL.Path = "/v1/responses"
+				info.RelayMode, info.RelayFormat = relayconstant.RelayModeResponses, types.RelayFormatOpenAIResponses
+			}
+			common.SetContextKey(c, constant.ContextKeyChannelType, constant.ChannelTypeNewAPI)
+			common.SetContextKey(c, constant.ContextKeyChannelId, 19)
+			common.SetContextKey(c, constant.ContextKeyOriginalModel, info.OriginModelName)
+			common.SetContextKey(c, constant.ContextKeyChannelBaseUrl, "https://example.invalid")
+			info.InitChannelMeta(c)
+			require.True(t, info.IsKimiSidecarChannel())
+			handler := OaiStreamHandler
+			switch route {
+			case "responses":
+				handler = OaiResponsesHandler
+			case "responses-stream":
+				handler = OaiResponsesStreamHandler
+			case "responses-via-chat":
+				info.FinalRequestRelayFormat = types.RelayFormatOpenAI
+				handler = OaiChatToResponsesStreamHandler
+			}
+			info.ReadKimiPromptCacheBody([]byte(`{"prompt_cache_options":{"mode":"implicit","ttl":"1h"}}`))
+			require.Equal(t, "1h", info.PromptCacheRequestedTTL)
+			resp.Header.Set(mshCacheWrite5m, "999")
+			resp.Header.Set(mshCacheWrite1h, "0")
+			resp.Header.Set(kimiPromptUsageHeader, "999")
+			resp.Header.Set(kimiCachedUsageHeader, "999")
+			_, relayErr := handler(c, info, resp)
+			require.Nil(t, relayErr)
+			headers := w.Result().Header
+			require.Equal(t, "5762", headers.Get(kimiPromptUsageHeader))
+			require.Equal(t, "0", headers.Get(kimiCachedUsageHeader))
+			require.Equal(t, "0", headers.Get(mshCacheWrite5m))
+			require.Equal(t, "5632", headers.Get(mshCacheWrite1h))
+			require.Contains(t, w.Body.String(), `"ephemeral_1h_input_tokens":5632`)
+		})
 	}
 }
 

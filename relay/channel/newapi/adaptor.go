@@ -29,18 +29,20 @@ type Adaptor struct {
 	geminiAdaptor         gemini.Adaptor
 	collectCustomResponse bool
 	namedMessagesViaChat  bool
+	responsesToolsViaChat bool
 }
 
 func (a *Adaptor) Init(info *relaycommon.RelayInfo) {
 	a.collectCustomResponse = false
 	a.namedMessagesViaChat = false
+	a.responsesToolsViaChat = false
 	a.openaiAdaptor.Init(info)
 	a.claudeAdaptor.Init(info)
 	a.geminiAdaptor.Init(info)
 }
 
 func (a *Adaptor) GetRequestURL(info *relaycommon.RelayInfo) (string, error) {
-	if a.namedMessagesViaChat {
+	if a.namedMessagesViaChat || a.responsesToolsViaChat {
 		return relaycommon.GetFullRequestURL(info.ChannelBaseUrl, "/v1/chat/completions", info.ChannelType), nil
 	}
 	if info.RelayMode == relayconstant.RelayModeAlphaSearch {
@@ -50,7 +52,7 @@ func (a *Adaptor) GetRequestURL(info *relaycommon.RelayInfo) (string, error) {
 }
 
 func (a *Adaptor) SetupRequestHeader(c *gin.Context, req *http.Header, info *relaycommon.RelayInfo) error {
-	if a.namedMessagesViaChat {
+	if a.namedMessagesViaChat || a.responsesToolsViaChat {
 		return a.openaiAdaptor.SetupRequestHeader(c, req, info)
 	}
 	channel.SetupApiRequestHeader(info, c, req)
@@ -130,6 +132,14 @@ func (a *Adaptor) ConvertOpenAIRequest(c *gin.Context, info *relaycommon.RelayIn
 
 func (a *Adaptor) ConvertOpenAIResponsesRequest(c *gin.Context, info *relaycommon.RelayInfo, request dto.OpenAIResponsesRequest) (any, error) {
 	openai.NormalizeKimiTopP(info, &request.TopP)
+	if info.IsKimiSidecarChannel() && info.IsKimiStructuredRequestChannel() && info.RelayMode == relayconstant.RelayModeResponses && kimiNeedsToolBridge(request) {
+		chat, err := kimiResponsesToolsToChat(c, info, request)
+		if err != nil {
+			return nil, err
+		}
+		a.responsesToolsViaChat = true
+		return chat, nil
+	}
 	// Kimi proxy backends can serve custom tools through SSE while rejecting
 	// the synchronous transport. Keep the caller's synchronous response shape.
 	if info.IsKimiPromptCacheChannel() && !info.IsStream {
@@ -154,6 +164,13 @@ func (a *Adaptor) ConvertClaudeRequest(c *gin.Context, info *relaycommon.RelayIn
 		return nil, errors.New("request is nil")
 	}
 	openai.NormalizeKimiTopP(info, &request.TopP)
+	if info.IsKimiSidecarChannel() && info.IsKimiStructuredRequestChannel() && request.Tools != nil {
+		outbound := *request
+		if err := kimiDefaultToolSchemas(&outbound); err != nil {
+			return nil, err
+		}
+		request = &outbound
+	}
 	if info.IsKimiStructuredRequestChannel() {
 		choice, _ := request.ToolChoice.(map[string]any)
 		name, _ := choice["name"].(string)
@@ -248,6 +265,12 @@ func setKimiReasoningFallbackHeaders(c *gin.Context, info *relaycommon.RelayInfo
 }
 
 func (a *Adaptor) DoResponse(c *gin.Context, resp *http.Response, info *relaycommon.RelayInfo) (usage any, err *types.NewAPIError) {
+	if a.responsesToolsViaChat {
+		if info.IsStream {
+			return openai.OaiChatToResponsesStreamHandler(c, info, resp)
+		}
+		return openai.OaiChatToResponsesHandler(c, info, resp)
+	}
 	if a.namedMessagesViaChat {
 		return a.openaiAdaptor.DoResponse(c, resp, info)
 	}

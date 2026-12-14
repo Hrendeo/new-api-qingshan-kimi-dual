@@ -8,7 +8,28 @@ import (
 	"github.com/QuantumNous/new-api/constant"
 	relayconstant "github.com/QuantumNous/new-api/relay/constant"
 	"github.com/QuantumNous/new-api/relaykit/types"
+	"github.com/stretchr/testify/require"
 )
+
+func TestKimiSidecarControlFromSystemBlock(t *testing.T) {
+	info := &RelayInfo{ChannelMeta: &ChannelMeta{ChannelType: constant.ChannelTypeNewAPI, ChannelId: 19, UpstreamModelName: "kimi-k3.1-pro", kimiSidecar: true}, RelayFormat: types.RelayFormatClaude}
+	for _, tt := range []struct{ body, want string }{
+		{`{"system":[{"type":"text","text":"long","cache_control":{"type":"ephemeral","ttl":"1h"}}],"messages":[{"role":"user","content":"question"}]}`, "1h"},
+		{`{"tools":[{"name":"weather","cache_control":{"type":"ephemeral"}}]}`, "5m"},
+		{`{"system":[{"cache_control":{"ttl":"1h"}}],"messages":[{"content":[{"cache_control":{"ttl":"5m"}}]}]}`, ""},
+		{`{"system":[{"cache_control":{"ttl":"10h"}}]}`, ""},
+	} {
+		out, err := info.MaterializeKimiMessagesCacheControl([]byte(tt.body))
+		require.NoError(t, err)
+		require.Equal(t, tt.want, ojson.GetBytes(out, "cache_control.ttl").String())
+		again, err := info.MaterializeKimiMessagesCacheControl(out)
+		require.NoError(t, err)
+		require.Equal(t, out, again)
+		original, err := ojson.DeleteBytes(out, "cache_control")
+		require.NoError(t, err)
+		require.JSONEq(t, tt.body, string(original))
+	}
+}
 
 func TestKimiMessagesAutomaticCacheBreakpoint(t *testing.T) {
 	t.Setenv("KIMI_STRUCTURED_REQUEST_CHANNELS", "11")

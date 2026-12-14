@@ -21,6 +21,16 @@ func (info *RelayInfo) MaterializeKimiMessagesCacheControl(body []byte) ([]byte,
 	}
 	root := ojson.ParseBytes(body)
 	control := root.Get("cache_control")
+	// The sidecar reads a single request-level lifetime. Preserve all explicit
+	// breakpoints and mirror the TTL only when every declaration agrees.
+	if info.IsKimiSidecarChannel() {
+		if !control.Exists() {
+			if ttl := kimiMessagesCacheTTL(body); ttl != "" {
+				return ojson.SetRawBytes(body, "cache_control", []byte(`{"type":"ephemeral","ttl":"`+ttl+`"}`))
+			}
+		}
+		return body, nil
+	}
 	if control.Exists() && control.Get("type").String() != "ephemeral" {
 		return body, nil
 	}
@@ -96,7 +106,8 @@ func (info *RelayInfo) IsKimiPromptCacheChannel() bool {
 		}
 		format := info.GetFinalRequestRelayFormat()
 		return (info.RelayMode == relayconstant.RelayModeChatCompletions && (format == types.RelayFormatOpenAI || format == types.RelayFormatClaude)) ||
-			(info.RelayMode == relayconstant.RelayModeResponses && format == types.RelayFormatOpenAIResponses)
+			(info.RelayMode == relayconstant.RelayModeResponses && (format == types.RelayFormatOpenAIResponses ||
+				(format == types.RelayFormatOpenAI && info.IsKimiSidecarChannel())))
 	default:
 		return false
 	}

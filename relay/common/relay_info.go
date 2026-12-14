@@ -58,6 +58,7 @@ type ResponsesUsageInfo struct {
 }
 
 type ChannelMeta struct {
+	kimiSidecar          bool
 	ChannelType          int
 	ChannelId            int
 	ChannelIsMultiKey    bool
@@ -377,6 +378,7 @@ func (info *RelayInfo) InitChannelMeta(c *gin.Context) {
 		switch c.Request.URL.Path {
 		case "/v1/chat/completions", "/v1/messages", "/v1/responses":
 			channelMeta.ChannelBaseUrl = "http://kimi-cache-sidecar:8080"
+			channelMeta.kimiSidecar = true
 		}
 	}
 	info.ChannelMeta = channelMeta
@@ -955,20 +957,19 @@ func (info *RelayInfo) GetIsStream() bool {
 	return info != nil && info.IsStream
 }
 
+// The origin and endpoint checks are applied once per attempt in InitChannelMeta.
+func (info *RelayInfo) IsKimiSidecarChannel() bool {
+	return info.HasChannelMeta() && info.ChannelMeta.kimiSidecar
+}
+
 func (info *RelayInfo) IsKimiStructuredRequestChannel() bool {
 	if info == nil || info.ChannelMeta == nil ||
 		(info.ChannelType != constant.ChannelTypeSub2API && info.ChannelType != constant.ChannelTypeNewAPI) ||
 		info.UpstreamModelName != "kimi-k3.1-pro" || info.ChannelId <= 0 {
 		return false
 	}
-	if info.ChannelType == constant.ChannelTypeNewAPI {
-		want := strconv.Itoa(info.ChannelId)
-		for id := range strings.SplitSeq(os.Getenv("KIMI_STRUCTURED_REQUEST_CHANNELS"), ",") {
-			if strings.TrimSpace(id) == want {
-				return true
-			}
-		}
-		return false
+	if info.IsKimiSidecarChannel() {
+		return true
 	}
 	want := strconv.Itoa(info.ChannelId)
 	for id := range strings.SplitSeq(os.Getenv("KIMI_STRUCTURED_REQUEST_CHANNELS"), ",") {

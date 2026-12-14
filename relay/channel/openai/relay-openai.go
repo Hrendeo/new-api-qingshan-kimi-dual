@@ -178,6 +178,10 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 	clientWriter := c.Writer
 	reference := 0
 	if kimiStream != nil {
+		if info.IsKimiSidecarChannel() {
+			resp.Header.Del(kimiPromptUsageHeader)
+			resp.Header.Del(kimiCachedUsageHeader)
+		}
 		reference = kimiReferenceCount(c, info)
 		c.Set(referenceContext, reference)
 		if reference > 0 {
@@ -186,13 +190,13 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 			}
 			referenceHeaders(resp.Header, reference)
 		}
-		requireMeasuredHeaders = helper.KimiChannelRequiresUsageHeaders(info.ChannelId)
+		requireMeasuredHeaders = info.IsKimiSidecarChannel() || helper.KimiChannelRequiresUsageHeaders(info.ChannelId)
 		allowCachedDefault = requireMeasuredHeaders && len(resp.Header.Values(kimiCachedUsageHeader)) == 0
 		hasPrompt := validKimiUsageHeader(resp.Header, kimiPromptUsageHeader)
 		hasCached := validKimiUsageHeader(resp.Header, kimiCachedUsageHeader)
 		// Headers are committed on the first SSE write. A channel promising
 		// measured initial headers must wait even when cache options are omitted.
-		waitForWriteSplit := requireMeasuredHeaders && info.PromptCacheRequestedTTL != ""
+		waitForWriteSplit := requireMeasuredHeaders && (info.PromptCacheRequestedTTL != "" || info.IsKimiSidecarChannel())
 		waitForUsage := waitForWriteSplit || (!(hasPrompt && hasCached) && (requireMeasuredHeaders || (!info.KimiCacheOptionsOmitted && info.ShouldIncludeUsage)))
 		realtime := info.ChannelId == 11 && info.IsKimiStructuredRequestChannel() && c.GetHeader("X-Kimi-Stream-Mode") == "realtime"
 		if realtime {
@@ -246,7 +250,7 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 				}
 				// A requested TTL can have its authoritative write split in a
 				// later summary. Finalize its headers together with settlement.
-				if usageBuffer != nil && !usageBuffer.Released() && info.PromptCacheRequestedTTL == "" &&
+				if usageBuffer != nil && !usageBuffer.Released() && info.PromptCacheRequestedTTL == "" && !info.IsKimiSidecarChannel() &&
 					clientWriter.Header().Get(kimiPromptUsageHeader) != "" && clientWriter.Header().Get(kimiCachedUsageHeader) != "" {
 					// Both upstream measurements are known. Resume real-time delivery
 					// without waiting for a subsequent summary frame or [DONE].
@@ -346,6 +350,9 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 		if measured, frame := kimiStream.settlementUsage(info, aggregate); measured != nil {
 			usage, usageFrame, containStreamUsage = measured, frame, true
 			writeKimiStreamUsage(clientWriter, []byte(frame))
+			if !clientWriter.Written() {
+				referenceHeaders(clientWriter.Header(), reference)
+			}
 		}
 	}
 	if allowCachedDefault && info.StreamStatus.EndReason == relaycommon.StreamEndReasonDone {
@@ -1113,7 +1120,7 @@ func (s *kimiChatStream) cacheWriteUsage(info *relaycommon.RelayInfo, raw json.R
 	total, measured := kimiCacheWriteTotal(body)
 	// A normalized summary may have had contradictory tiers removed. Its
 	// zero aggregate must not recreate them when the summary is reused.
-	if total < 0 || measured && total == 0 {
+	if total < 0 || measured && total == 0 && !kimiBodyHasCacheCreationSplit(body) {
 		return raw
 	}
 	var counters dto.Usage

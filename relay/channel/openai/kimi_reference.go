@@ -3,7 +3,6 @@ package openai
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"io"
 	"net"
 	"net/http"
@@ -42,7 +41,9 @@ func kimiReferenceCount(c *gin.Context, info *relaycommon.RelayInfo) int {
 			break
 		}
 	}
-	if !configured {
+	// A routed sidecar normalizes dynamic tools before forwarding. Tokenize
+	// the client's original message boundaries even if the channel list lags.
+	if !configured && !info.IsKimiSidecarChannel() {
 		return 0
 	}
 	u, err := url.Parse(endpoint)
@@ -105,7 +106,7 @@ func kimiReferenceCount(c *gin.Context, info *relaycommon.RelayInfo) int {
 		Count            int `json:"reference_input_tokens"`
 		Source, Revision string
 	}
-	if json.NewDecoder(io.LimitReader(resp.Body, 2048)).Decode(&result) != nil || result.Source != referenceSource ||
+	if common.DecodeJson(io.LimitReader(resp.Body, 2048), &result) != nil || result.Source != referenceSource ||
 		result.Revision != referenceRevision || result.Count <= 0 || result.Count > 16<<20 {
 		return 0
 	}

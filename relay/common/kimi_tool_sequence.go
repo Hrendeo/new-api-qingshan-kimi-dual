@@ -58,7 +58,8 @@ func (s *KimiToolSequence) observeMessageID(id string) {
 }
 
 func (info *RelayInfo) NextKimiMessageToolID(block *dto.ClaudeMediaMessage) string {
-	if block == nil || block.Type != "tool_use" || block.Name == "" || info == nil || info.ChannelMeta == nil || info.ChannelId != 11 || info.RelayFormat != types.RelayFormatClaude {
+	if block == nil || block.Type != "tool_use" || block.Name == "" || info == nil || info.ChannelMeta == nil || info.RelayFormat != types.RelayFormatClaude ||
+		(info.ChannelId != 11 && !info.IsKimiSidecarChannel()) {
 		return ""
 	}
 	if info.kimiMessagesSequence == nil {
