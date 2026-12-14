@@ -1,6 +1,8 @@
 package newapi
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
@@ -10,8 +12,40 @@ import (
 	relayconstant "github.com/QuantumNous/new-api/relay/constant"
 	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/QuantumNous/new-api/relaykit/types"
+	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 )
+
+func TestKimiStrictSchemasRestrictedToNexaxis(t *testing.T) {
+	t.Setenv("KIMI_SIDECAR_CHANNEL_ID", "")
+	t.Setenv("KIMI_SIDECAR_ROUTES", `{"42":{"origin":"https://example.invalid","target":"http://kimi-cache-nexaxis:8080"},"43":{"origin":"https://example.invalid","target":"http://kimi-cache-sidecar:8080"}}`)
+	t.Setenv("KIMI_STRUCTURED_REQUEST_CHANNELS", "42,43,44")
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+	common.SetContextKey(c, constant.ContextKeyOriginalModel, "kimi-k3.1-pro")
+	common.SetContextKey(c, constant.ContextKeyChannelType, constant.ChannelTypeNewAPI)
+	common.SetContextKey(c, constant.ContextKeyChannelBaseUrl, "https://example.invalid")
+	for _, id := range []int{42, 43, 44} {
+		common.SetContextKey(c, constant.ContextKeyChannelId, id)
+		info := &relaycommon.RelayInfo{RelayFormat: types.RelayFormatOpenAI, RelayMode: relayconstant.RelayModeChatCompletions}
+		info.InitChannelMeta(c)
+		var req dto.GeneralOpenAIRequest
+		const raw = `{"model":"kimi-k3.1-pro","messages":[{"role":"user","content":"lookup"},{"role":"system","tools":[{"type":"function","function":{"name":"search","strict":true,"parameters":{"type":"object","properties":{"city":{"type":"string"}},"required":["city","state"]}}}]}]}`
+		require.NoError(t, common.UnmarshalJsonStr(raw, &req))
+		out, err := (&Adaptor{}).ConvertOpenAIRequest(c, info, &req)
+		require.NoError(t, err)
+		encoded, err := common.Marshal(out)
+		require.NoError(t, err)
+		required := ojson.GetBytes(encoded, "tools.0.function.parameters.required")
+		if id == 42 {
+			require.JSONEq(t, `["city"]`, required.Raw)
+		} else {
+			require.JSONEq(t, `["city","state"]`, required.Raw)
+		}
+		require.Empty(t, req.Tools)
+		require.Contains(t, string(req.Messages[1].Tools), `"state"`)
+	}
+}
 
 func TestKimiChatContentCompatibility(t *testing.T) {
 	t.Setenv("KIMI_STRUCTURED_REQUEST_CHANNELS", "11")

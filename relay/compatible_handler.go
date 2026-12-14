@@ -10,6 +10,7 @@ import (
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/logger"
+	"github.com/QuantumNous/new-api/relay/channel/openai"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	relayconstant "github.com/QuantumNous/new-api/relay/constant"
 	"github.com/QuantumNous/new-api/relay/helper"
@@ -240,6 +241,11 @@ func TextHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *types
 
 	if multi {
 		return kimiCandidatePair(c, info, adaptor, request, requestBody)
+	}
+	if kimiChat && info.IsStream {
+		if cancel := openai.PrefetchKimiReference(c, info); cancel != nil {
+			defer cancel()
+		}
 	}
 	var httpResp *http.Response
 	var resp any

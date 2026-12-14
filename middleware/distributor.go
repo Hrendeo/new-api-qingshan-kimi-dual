@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -130,10 +131,15 @@ func Distribute() func(c *gin.Context) {
 				return
 			}
 		}
+		originalChannel := channel
+		if !pinned && c.GetBool(kimiLargeLogprobsKey) {
+			channel = kimiLogprobsChannel(c, channel, modelRequest.Model, model.CacheGetChannel, model.IsChannelEnabledForGroupModel)
+		}
 		common.SetContextKey(c, constant.ContextKeyRequestStartTime, time.Now())
 		SetupContextForSelectedChannel(c, channel, modelRequest.Model)
 		c.Next()
-		if channel != nil && c.Writer != nil && c.Writer.Status() < http.StatusBadRequest {
+		// A capability-specific dispatch must never rebind ordinary traffic.
+		if channel != nil && channel == originalChannel && c.Writer != nil && c.Writer.Status() < http.StatusBadRequest {
 			service.RecordChannelAffinity(c, channel.Id)
 		}
 	}
@@ -326,6 +332,14 @@ func getModelFromJSONBody(c *gin.Context) (*ModelRequest, error) {
 	if err != nil {
 		return nil, err
 	}
+	if model == kimiLogprobsModel && keys.topCount == 1 && keys.logCount == 1 && c.Request.Method == http.MethodPost && c.Request.URL.Path == "/v1/chat/completions" {
+		options, e := common.ReadBodyJSONFields(storage, "logprobs", "top_logprobs")
+		if e == nil && options[0].Type == ojson.True && options[1].Type == ojson.Number {
+			if n, e := strconv.Atoi(options[1].Raw); e == nil && n >= 6 && n <= 20 {
+				c.Set(kimiLargeLogprobsKey, true)
+			}
+		}
+	}
 
 	if _, seekErr := storage.Seek(0, io.SeekStart); seekErr != nil {
 		return nil, seekErr
@@ -350,6 +364,8 @@ type jsonModelKeyCounter struct {
 	key          [32]byte
 	keyLen       int
 	count        int
+	topCount     int
+	logCount     int
 }
 
 func (c *jsonModelKeyCounter) Write(data []byte) (int, error) {
@@ -375,8 +391,15 @@ func (c *jsonModelKeyCounter) Write(data []byte) (int, error) {
 			c.inString = false
 			if c.isKey {
 				var key string
-				if c.keyLen <= len(c.key) && common.Unmarshal(c.key[:c.keyLen], &key) == nil && key == "model" {
-					c.count++
+				if c.keyLen <= len(c.key) && common.Unmarshal(c.key[:c.keyLen], &key) == nil {
+					switch key {
+					case "model":
+						c.count++
+					case "logprobs":
+						c.logCount++
+					case "top_logprobs":
+						c.topCount++
+					}
 				}
 				c.expectingKey = false
 				c.isKey = false

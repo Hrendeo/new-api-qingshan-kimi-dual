@@ -1,0 +1,27 @@
+{
+  "version": "r75",
+  "source_archive": "source-r75.tar.gz",
+  "source_archive_sha256": "1361140366be2fd1f82fbc5bac5e79b9867624515dff355222447eb4dbf59074",
+  "source_file_count": 3021,
+  "duplicate_tar_entries": 0,
+  "snapshot_reconstructed": true,
+  "source_version_file": "v1.0.0-rc.65-喵喵柚子企业版",
+  "previous_version": "r74",
+  "added": [
+    "middleware/kimi_logprobs.go",
+    "middleware/kimi_logprobs_test.go"
+  ],
+  "modified": [
+    "middleware/distributor.go",
+    "relay/channel/newapi/kimi_chat_content_test.go",
+    "relay/channel/openai/kimi_reference.go",
+    "relay/channel/openai/kimi_reference_test.go",
+    "relay/compatible_handler.go"
+  ],
+  "deleted": [],
+  "summary": "Prefetch reference counts and support opt-in high top_logprobs routing",
+  "production_image": "miaoyou/new-api:enterprise-kimi-fold-20261214-r75",
+  "deployment_scope_recorded": "both",
+  "application_binary_sha256": "3a8785d08138d1101dfd195f082aa8bbff0e1e4f3f4a6e25efa0b70e821986d8",
+  "build_delta_sha256": "9e3044b835a62312699b2a79be03c3f4c0ae1208d0fffce1d185303afd8b51e2"
+}

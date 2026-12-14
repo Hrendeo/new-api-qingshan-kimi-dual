@@ -22,15 +22,65 @@ import (
 const referenceSource = "kimi-k3.1-pro-public-template"
 const referenceRevision = "80aff651e9b2d2f5b9f70f92a0a7a77054418e16"
 const referenceContext = "kimi_wire_reference_input"
+const referencePending = "kimi_wire_reference_pending"
 
 var referenceSlots = make(chan struct{}, 8)
 
-// A plugin may have replaced body storage before the upstream attempt.
+type kimiReferenceTask struct {
+	channel *relaycommon.ChannelMeta
+	done    chan struct{}
+	count   int
+}
+
+// Start the local tokenizer alongside the upstream round trip. The worker
+// owns an independent body reader and never touches Gin or mutable relay data.
+func PrefetchKimiReference(c *gin.Context, info *relaycommon.RelayInfo) context.CancelFunc {
+	if info == nil || !info.IsStream {
+		return nil
+	}
+	work := prepareKimiReference(c, info)
+	if work == nil {
+		return nil
+	}
+	ctx, cancel := context.WithCancel(c.Request.Context())
+	task := &kimiReferenceTask{channel: info.ChannelMeta, done: make(chan struct{})}
+	c.Set(referencePending, task)
+	go func() {
+		defer close(task.done)
+		task.count = work(ctx)
+	}()
+	return func() {
+		cancel()
+		c.Set(referencePending, nil)
+	}
+}
+
 func kimiReferenceCount(c *gin.Context, info *relaycommon.RelayInfo) int {
+	if info != nil {
+		v, _ := c.Get(referencePending)
+		if task, ok := v.(*kimiReferenceTask); ok && task.channel == info.ChannelMeta {
+			select {
+			case <-task.done:
+				return task.count
+			case <-c.Request.Context().Done():
+				return 0
+			}
+		}
+	}
+	// Also covers a busy tokenizer at dispatch. Try the original slot
+	// admission once at response time, without queueing behind other streams.
+	if work := prepareKimiReference(c, info); work != nil {
+		return work(c.Request.Context())
+	}
+	return 0
+}
+
+// A plugin may have replaced body storage before the upstream attempt.
+func prepareKimiReference(c *gin.Context, info *relaycommon.RelayInfo) func(context.Context) int {
 	endpoint := os.Getenv("KIMI_REFERENCE_COUNT_URL")
 	if endpoint == "" || info == nil || !info.IsKimiPromptCacheChannel() ||
 		info.OriginModelName != "kimi-k3.1-pro" || info.RelayFormat != types.RelayFormatOpenAI {
-		return 0
+		return nil
 	}
 
 	channelID := strconv.Itoa(info.ChannelId)
@@ -44,11 +94,11 @@ func kimiReferenceCount(c *gin.Context, info *relaycommon.RelayInfo) int {
 	// A routed sidecar normalizes dynamic tools before forwarding. Tokenize
 	// the client's original message boundaries even if the channel list lags.
 	if !configured && !info.IsKimiSidecarChannel() {
-		return 0
+		return nil
 	}
 	u, err := url.Parse(endpoint)
 	if err != nil || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
-		return 0
+		return nil
 	}
 	transport := &http.Transport{DisableKeepAlives: true}
 	if u.Scheme == "unix" && u.Host == "" && strings.HasPrefix(u.Path, "/") {
@@ -57,36 +107,43 @@ func kimiReferenceCount(c *gin.Context, info *relaycommon.RelayInfo) int {
 		}
 		endpoint = "http://localhost/count"
 	} else if u.Scheme != "http" || !net.ParseIP(u.Hostname()).IsLoopback() {
-		return 0
-	}
-	select {
-	case referenceSlots <- struct{}{}:
-		defer func() { <-referenceSlots }()
-	default:
-		return 0
+		return nil
 	}
 	var reader io.ReadCloser
 	var size int64
 	if raw, replaced := c.Get(common.KeyReferenceOriginalBody); replaced {
 		data, _ := raw.([]byte)
 		if len(data) == 0 || len(data) > common.ReferenceOriginalBodyLimit {
-			return 0
+			return nil
 		}
 		reader, size = io.NopCloser(bytes.NewReader(data)), int64(len(data))
 	} else {
 		raw, _ := c.Get(common.KeyBodyStorage)
 		body, ok := raw.(common.BodyStorage)
 		if !ok || body.Size() <= 0 || body.Size() > common.ReferenceOriginalBodyLimit {
-			return 0
+			return nil
 		}
 		reader, err = body.NewReader()
 		if err != nil {
-			return 0
+			return nil
 		}
 		size = body.Size()
 	}
-	defer reader.Close()
-	req, err := http.NewRequestWithContext(c.Request.Context(), http.MethodPost, endpoint, reader)
+	select {
+	case referenceSlots <- struct{}{}:
+		return func(ctx context.Context) int {
+			defer func() { <-referenceSlots }()
+			defer reader.Close()
+			return fetchKimiReference(ctx, endpoint, transport, reader, size)
+		}
+	default:
+		reader.Close()
+		return nil
+	}
+}
+
+func fetchKimiReference(ctx context.Context, endpoint string, transport *http.Transport, reader io.ReadCloser, size int64) int {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, reader)
 	if err != nil {
 		return 0
 	}
