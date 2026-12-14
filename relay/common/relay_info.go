@@ -999,30 +999,11 @@ func (info *RelayInfo) IsKimiSidecarChannel() bool {
 	return info.HasChannelMeta() && info.ChannelMeta.kimiSidecar
 }
 
-// Initial headers are immutable after the first SSE write. Keep requests
-// for measured cache headers strict without holding interactive streams.
-func (info *RelayInfo) KimiSidecarRealtime(mode string) bool {
-	if !info.IsKimiSidecarChannel() || !info.IsStream {
-		return false
-	}
-	switch strings.ToLower(strings.TrimSpace(mode)) {
-	case "realtime":
-		return true
-	case "buffered":
-		return false
-	}
-	if info.PromptCacheRequestedTTL != "" || info.KimiMessagesCacheTTL != "" {
-		return false
-	}
-	switch info.RelayFormat {
-	case types.RelayFormatOpenAI:
-		return info.KimiCacheOptionsOmitted && !info.ShouldIncludeUsage
-	case types.RelayFormatOpenAIResponses:
-		return info.KimiCacheOptionsOmitted
-	case types.RelayFormatClaude:
-		return !info.kimiHasCacheControl
-	}
-	return false
+// Client usage options control the terminal snapshot, never delivery latency.
+// The server-only switch retains the previous measured-header path for rollback.
+func (info *RelayInfo) KimiSidecarRealtime(_ string) bool {
+	return info.IsKimiSidecarChannel() && info.IsStream &&
+		!strings.EqualFold(strings.TrimSpace(os.Getenv("KIMI_SIDECAR_STREAM_BUFFERED")), "true")
 }
 
 func (info *RelayInfo) IsKimiStructuredRequestChannel() bool {

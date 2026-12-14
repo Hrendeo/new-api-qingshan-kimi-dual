@@ -95,10 +95,10 @@ func OaiChatToResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo
 	// upstreamFailure is the upstream or conversion failure the client was
 	// told about with response.failed.
 	var upstreamFailure *types.NewAPIError
-	// The tool bridge has its own SSE writer. As in the native Responses
-	// path, commit initial headers only once the provider's usage is known.
+	// The tool bridge follows the same stream delivery policy as native Responses.
 	var buffer *helper.KimiUsageBufferWriter
-	if info.KimiSidecarRealtime(c.GetHeader("X-Kimi-Stream-Mode")) {
+	realtime := info.KimiSidecarRealtime(c.GetHeader("X-Kimi-Stream-Mode"))
+	if realtime {
 		c.Writer.Header().Set("X-Kimi-Stream-Mode", "realtime")
 	} else if info.IsKimiSidecarChannel() && info.IsKimiPromptCacheChannel() {
 		writer := c.Writer
@@ -121,11 +121,11 @@ func OaiChatToResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo
 		if info.IsKimiSidecarChannel() && info.KimiResponsesTopPDefaulted && ojson.Get(patched, "response").IsObject() {
 			patched = string(echoKimiResponsesTopP(info, []byte(patched), "response."))
 		}
-		if buffer != nil && !buffer.Released() && (event.Type == "response.completed" || event.Type == "response.incomplete" || event.Type == "response.failed") {
+		if event.Type == "response.completed" || event.Type == "response.incomplete" || event.Type == "response.failed" {
 			if usage := ojson.Get(patched, "response.usage"); info.PromptCacheRequestedTTL != "" && usage.IsObject() && !ojson.Get(patched, "usage").Exists() {
 				patched, err = ojson.SetRaw(patched, "usage", usage.Raw)
 			}
-			if err == nil {
+			if err == nil && buffer != nil && !buffer.Released() {
 				err = buffer.FlushToClient()
 			}
 			if err != nil {
@@ -210,7 +210,9 @@ func OaiChatToResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo
 			}
 		}
 		raw = normalizeKimiResponseUsage(info, resp.Header, chunk.Usage, raw, "usage")
-		if buffer != nil && !buffer.Released() && chunk.Usage != nil {
+		if realtime && chunk.Usage != nil {
+			publishKimiResponsesInput(c, info, chunk.Usage, raw)
+		} else if buffer != nil && !buffer.Released() && chunk.Usage != nil {
 			total, measured := kimiCacheWriteTotal(raw)
 			kimiCacheResponseHeaders(&http.Response{Header: buffer.Header()}, chunk.Usage, info.PromptCacheRequestedTTL, measured && total > 0, raw)
 		}

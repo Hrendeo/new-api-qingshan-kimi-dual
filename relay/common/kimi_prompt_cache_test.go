@@ -32,24 +32,27 @@ func TestKimiSidecarControlFromSystemBlock(t *testing.T) {
 }
 
 func TestKimiSidecarStreamingModes(t *testing.T) {
+	t.Setenv("KIMI_SIDECAR_STREAM_BUFFERED", "")
 	info := &RelayInfo{ChannelMeta: &ChannelMeta{kimiSidecar: true, ChannelType: constant.ChannelTypeNewAPI, ChannelId: 19, UpstreamModelName: "kimi-k3.1-pro"}, IsStream: true, RelayFormat: types.RelayFormatOpenAI}
-	info.ReadKimiPromptCacheOptions(nil)
-	require.True(t, info.KimiSidecarRealtime(""))
-	require.False(t, info.KimiSidecarRealtime("buffered"))
-	info.ShouldIncludeUsage = true
-	require.False(t, info.KimiSidecarRealtime(""))
-	require.True(t, info.KimiSidecarRealtime("realtime"))
-	info.RelayFormat = types.RelayFormatOpenAIResponses
-	require.True(t, info.KimiSidecarRealtime(""))
-	info.ReadKimiPromptCacheOptions([]byte(`{"mode":"implicit","ttl":"1h"}`))
-	require.False(t, info.KimiSidecarRealtime(""))
-	info.RelayFormat = types.RelayFormatClaude
-	info.RelayMode = relayconstant.RelayModeChatCompletions
-	info.ReadKimiPromptCacheBody([]byte(`{"messages":[]}`))
-	require.True(t, info.KimiSidecarRealtime(""))
-	info.ReadKimiPromptCacheBody([]byte(`{"system":[{"cache_control":{"ttl":"1h"}},{"cache_control":{"ttl":"5m"}}]}`))
-	require.False(t, info.KimiSidecarRealtime(""))
-	info.kimiSidecar = false
+	for _, format := range []types.RelayFormat{types.RelayFormatOpenAI, types.RelayFormatOpenAIResponses, types.RelayFormatClaude} {
+		info.RelayFormat = format
+		for _, usage := range []bool{false, true} {
+			info.ShouldIncludeUsage = usage
+			for _, ttl := range []string{"", "5m", "1h"} {
+				info.PromptCacheRequestedTTL, info.KimiMessagesCacheTTL = ttl, ttl
+				info.kimiHasCacheControl = ttl != ""
+				for _, mode := range []string{"", "realtime", "buffered", "invalid"} {
+					require.True(t, info.KimiSidecarRealtime(mode), "format=%s usage=%t ttl=%s mode=%s", format, usage, ttl, mode)
+				}
+			}
+		}
+	}
+	t.Setenv("KIMI_SIDECAR_STREAM_BUFFERED", "true")
+	require.False(t, info.KimiSidecarRealtime("realtime"), "client cannot override the server rollback switch")
+	t.Setenv("KIMI_SIDECAR_STREAM_BUFFERED", "")
+	info.IsStream = false
+	require.False(t, info.KimiSidecarRealtime("realtime"))
+	info.IsStream, info.kimiSidecar = true, false
 	require.False(t, info.KimiSidecarRealtime("realtime"))
 }
 

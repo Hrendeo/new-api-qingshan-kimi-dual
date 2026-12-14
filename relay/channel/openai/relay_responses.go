@@ -88,7 +88,8 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 	var inputSplit *dto.ClaudeCacheCreationUsage
 	var measuredID string
 	var buffer *helper.KimiUsageBufferWriter
-	if info.KimiSidecarRealtime(c.GetHeader("X-Kimi-Stream-Mode")) {
+	realtime := info.KimiSidecarRealtime(c.GetHeader("X-Kimi-Stream-Mode"))
+	if realtime {
 		c.Writer.Header().Set("X-Kimi-Stream-Mode", "realtime")
 	} else if info.IsKimiPromptCacheChannel() && (info.IsKimiSidecarChannel() || helper.KimiChannelRequiresUsageHeaders(info.ChannelId)) {
 		clientWriter := c.Writer
@@ -139,14 +140,18 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 			data = string(rewriteSGLangResponsesCreatedAt(info, []byte(data), "response.created_at", streamResponse.Response.CreatedAt))
 		}
 		accumulator.Observe(&streamResponse, common.StringToByteSlice(data))
-		if buffer != nil && !buffer.Released() && streamResponse.Response != nil &&
-			(streamResponse.Type == "response.completed" || streamResponse.Type == "response.done" || streamResponse.Type == "response.incomplete" || streamResponse.Type == "response.failed") {
+		terminal := streamResponse.Type == "response.completed" || streamResponse.Type == "response.done" || streamResponse.Type == "response.incomplete" || streamResponse.Type == "response.failed"
+		if realtime && streamResponse.Response != nil && streamResponse.Response.Usage != nil && (terminal || !c.Writer.Written()) {
+			publishKimiResponsesInput(c, info, streamResponse.Response.Usage, []byte(ojson.Get(data, "response").Raw))
+		}
+		if terminal && streamResponse.Response != nil {
 			if streamResponse.Response.Usage != nil {
-				body := []byte(ojson.Get(data, "response").Raw)
-				total, measured := kimiCacheWriteTotal(body)
-				kimiCacheResponseHeaders(&http.Response{Header: buffer.Header()}, streamResponse.Response.Usage, info.PromptCacheRequestedTTL, measured && total > 0, body)
-				// Cross-protocol cache clients also read usage on the event itself.
-				// Copy the finalized native snapshot, preserving provider extensions.
+				if buffer != nil && !buffer.Released() {
+					body := []byte(ojson.Get(data, "response").Raw)
+					total, measured := kimiCacheWriteTotal(body)
+					kimiCacheResponseHeaders(&http.Response{Header: buffer.Header()}, streamResponse.Response.Usage, info.PromptCacheRequestedTTL, measured && total > 0, body)
+				}
+				// Publish the same terminal snapshot on the event in both delivery modes.
 				if info.PromptCacheRequestedTTL != "" && !ojson.Get(data, "usage").Exists() {
 					if usage := ojson.Get(data, "response.usage"); usage.IsObject() {
 						updated, err := ojson.SetRaw(data, "usage", usage.Raw)
@@ -158,9 +163,11 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 					}
 				}
 			}
-			if err := buffer.FlushToClient(); err != nil {
-				sr.Stop(err)
-				return
+			if buffer != nil && !buffer.Released() {
+				if err := buffer.FlushToClient(); err != nil {
+					sr.Stop(err)
+					return
+				}
 			}
 		}
 		if err := helper.ResponseChunkData(c, streamResponse, data); err != nil {
@@ -183,6 +190,28 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 		return nil, types.NewOpenAIError(err, types.ErrorCodeBadResponseBody, http.StatusBadGateway, types.ErrOptionWithSkipRetry())
 	}
 	return accumulator.Finish(), nil
+}
+
+// The Sidecar may send a zero placeholder in response.created. Only publish an
+// observed input snapshot. Late counters are trailers, never initial headers.
+func publishKimiResponsesInput(c *gin.Context, info *relaycommon.RelayInfo, usage *dto.Usage, body []byte) {
+	if n, measured := kimiCacheCounter(body, []string{"usage.prompt_tokens", "usage.input_tokens"}); !measured || n <= 0 {
+		return
+	}
+	total, measured := kimiCacheWriteTotal(body)
+	h := make(http.Header)
+	kimiCacheResponseHeaders(&http.Response{Header: h}, usage, info.PromptCacheRequestedTTL, measured && total > 0, body)
+	out := c.Writer.Header()
+	for name := range h {
+		value := h.Get(name)
+		if c.Writer.Written() {
+			if out.Get(name) != "" {
+				continue
+			}
+			name = http.TrailerPrefix + name
+		}
+		out.Set(name, value)
+	}
 }
 
 // The client contract echoes its request. Keep the value sent to the

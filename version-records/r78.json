@@ -1,0 +1,30 @@
+{
+  "version": "r78",
+  "source_archive": "source-r78.tar.gz",
+  "source_archive_sha256": "85973160bdd30dea0e0ef4ca34eff7b1f045bd99038fe24574502440cad7888b",
+  "source_file_count": 3023,
+  "duplicate_tar_entries": 0,
+  "snapshot_reconstructed": true,
+  "source_version_file": "v1.0.0-rc.65-喵喵柚子企业版",
+  "previous_version": "r77",
+  "added": [
+    "relay/channel/claude/kimi_realtime_test.go",
+    "relay/channel/openai/kimi_realtime_responses_test.go"
+  ],
+  "modified": [
+    "relay/channel/claude/relay-claude.go",
+    "relay/channel/openai/cache_requested_ttl_test.go",
+    "relay/channel/openai/kimi_reference_test.go",
+    "relay/channel/openai/relay-openai.go",
+    "relay/channel/openai/relay_responses.go",
+    "relay/channel/openai/responses_via_chat.go",
+    "relay/common/kimi_prompt_cache_test.go",
+    "relay/common/relay_info.go"
+  ],
+  "deleted": [],
+  "summary": "Stream responses with usage and explicit cache TTL in real time",
+  "production_image": "miaoyou/new-api:enterprise-kimi-fold-20261214-r78",
+  "deployment_scope_recorded": "fold",
+  "application_binary_sha256": "eaf3eb7c4a831eb07e70519d5b0e178bf85591165f1c8e0e6ec16065807c8ce1",
+  "build_delta_sha256": "c243fcdeac52eb8925f82fd3b16ecf7ccdd0ec99a9ec3be75da1ca7d5279d716"
+}

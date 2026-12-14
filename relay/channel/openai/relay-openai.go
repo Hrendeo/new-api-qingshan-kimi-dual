@@ -158,6 +158,7 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 	var lastStreamData string
 	var lastRawStreamData string
 	var firstVisibleTextAt time.Time
+	var firstReasoningAt time.Time
 	immediateChat := info.RelayFormat == types.RelayFormatOpenAI && info.RelayMode == relayconstant.RelayModeChatCompletions
 	observeKimiFirstText := info.IsKimiPromptCacheChannel() && info.IsStream && immediateChat
 	var secondLastStreamData string // 保留倒数第二个stream data；部分兼容网关把完整usage放在倒数第二个事件
@@ -215,6 +216,11 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 		waitForUsage := waitForWriteSplit || (!(hasPrompt && hasCached) && (requireMeasuredHeaders || (!info.KimiCacheOptionsOmitted && info.ShouldIncludeUsage)))
 		if realtime {
 			clientWriter.Header().Set("X-Kimi-Stream-Mode", "realtime")
+			if info.IsKimiSidecarChannel() {
+				// This proxy's early write headers are estimates. Actual cache
+				// measurements stay on the terminal event and HTTP trailers.
+				clientWriter.Header().Set("X-Kimi-Usage-Availability", "final-event-and-trailers")
+			}
 		} else if waitForUsage {
 			if info.IsKimiSidecarChannel() {
 				clientWriter.Header().Set("X-Kimi-Stream-Mode", "buffered")
@@ -279,6 +285,14 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 			}
 			if observeKimiFirstText && firstVisibleTextAt.IsZero() && hasVisibleTextDelta(chunk) {
 				firstVisibleTextAt = time.Now()
+			}
+			if observeKimiFirstText && firstReasoningAt.IsZero() && chunk != nil {
+				for _, choice := range chunk.Choices {
+					if choice.Delta.ReasoningContent != nil && strings.TrimSpace(*choice.Delta.ReasoningContent) != "" {
+						firstReasoningAt = time.Now()
+						break
+					}
+				}
 			}
 			if chunk != nil && chunk.Usage != nil && info.IsKimiPromptCacheChannel() {
 				frame := normalizeKimiResponseUsage(info, resp.Header, chunk.Usage, []byte(data), "usage")
@@ -476,6 +490,9 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 	}
 	if observeKimiFirstText && !info.StartTime.IsZero() {
 		metrics := map[string]any{"usage_buffer": usageBuffer != nil, "deferred_count": deferCount}
+		if !firstReasoningAt.IsZero() {
+			metrics["reasoning_in_ms"] = firstReasoningAt.Sub(info.StartTime).Milliseconds()
+		}
 		if !firstVisibleTextAt.IsZero() {
 			metrics["text_in_ms"] = firstVisibleTextAt.Sub(info.StartTime).Milliseconds()
 			if usageBuffer != nil && !usageBuffer.ReleasedAt().Before(firstVisibleTextAt) {

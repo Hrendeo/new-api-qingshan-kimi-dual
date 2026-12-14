@@ -186,10 +186,28 @@ func handleClaudeStreamResponseData(c *gin.Context, info *relaycommon.RelayInfo,
 			switch claudeResponse.Type {
 			case "message_start":
 				headers.observe(ojson.Get(data, "message.usage"))
+				// A Chat bridge may send an all-zero placeholder before it knows
+				// the real input. Do not publish it or inherit it as a measurement.
+				if info.IsKimiSidecarChannel() && headers.input != nil && *headers.input == 0 &&
+					headers.read != nil && *headers.read == 0 && headers.write != nil && *headers.write == 0 {
+					*headers = kimiMessagesUsageHeaders{}
+				} else if !c.Writer.Written() && info.KimiSidecarRealtime("") {
+					headers.apply(c.Writer.Header())
+				}
 			case "message_delta":
 				headers.observe(ojson.Get(data, "usage"))
 			case "message_stop":
-				headers.apply(c.Writer.Header())
+				if !info.KimiSidecarRealtime("") || !c.Writer.Written() {
+					headers.apply(c.Writer.Header())
+				} else {
+					late := make(http.Header)
+					headers.apply(late)
+					for name := range late {
+						if c.Writer.Header().Get(name) == "" {
+							c.Writer.Header().Set(http.TrailerPrefix+name, late.Get(name))
+						}
+					}
+				}
 			}
 		}
 		helper.ClaudeChunkData(c, claudeResponse, data)
@@ -412,6 +430,9 @@ func ClaudeStreamHandler(c *gin.Context, resp *http.Response, info *relaycommon.
 	var buf *helper.KimiUsageBufferWriter
 	if info.KimiSidecarRealtime(c.GetHeader("X-Kimi-Stream-Mode")) {
 		c.Writer.Header().Set("X-Kimi-Stream-Mode", "realtime")
+		if nativeKimiMessages(info) {
+			headers = &kimiMessagesUsageHeaders{}
+		}
 	} else if nativeKimiMessages(info) && (info.IsKimiSidecarChannel() || helper.KimiChannelRequiresUsageHeaders(info.ChannelId)) {
 		headers = &kimiMessagesUsageHeaders{}
 		clientWriter := c.Writer

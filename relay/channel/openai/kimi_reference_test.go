@@ -262,6 +262,13 @@ func TestKimiReferenceClientUsageAndNativeSettlement(t *testing.T) {
 				}
 				handler := OpenaiHandler
 				if stream {
+					// Normal dispatch starts counting before the upstream response.
+					// Exercise completed prefetch here. The slow-reference test covers
+					// counters arriving after live text without blocking that text.
+					cancel := PrefetchKimiReference(c, info)
+					require.NotNil(t, cancel)
+					defer cancel()
+					require.Equal(t, 36, kimiReferenceCount(c, info))
 					handler = OaiStreamHandler
 				}
 				usage, e := handler(c, info, resp)

@@ -197,6 +197,7 @@ func TestKimiChatNativeWriteTierPresence(t *testing.T) {
 }
 
 func TestKimiSidecarMeasuredInitialHeaders(t *testing.T) {
+	t.Setenv("KIMI_SIDECAR_STREAM_BUFFERED", "true")
 	t.Setenv("KIMI_SIDECAR_CHANNEL_ID", "19")
 	t.Setenv("KIMI_SIDECAR_ORIGIN", "https://example.invalid")
 	t.Setenv("KIMI_STREAM_USAGE_HEADER_CHANNELS", "11,20")
@@ -261,6 +262,7 @@ func TestKimiSidecarMeasuredInitialHeaders(t *testing.T) {
 }
 
 func TestKimiSidecarResponsesPartialHit(t *testing.T) {
+	t.Setenv("KIMI_SIDECAR_STREAM_BUFFERED", "true")
 	t.Setenv("KIMI_SIDECAR_CHANNEL_ID", "19")
 	t.Setenv("KIMI_SIDECAR_ORIGIN", "https://example.invalid")
 	old := constant.StreamingTimeout
