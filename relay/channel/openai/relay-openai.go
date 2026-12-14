@@ -198,10 +198,14 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 		// measured initial headers must wait even when cache options are omitted.
 		waitForWriteSplit := requireMeasuredHeaders && (info.PromptCacheRequestedTTL != "" || info.IsKimiSidecarChannel())
 		waitForUsage := waitForWriteSplit || (!(hasPrompt && hasCached) && (requireMeasuredHeaders || (!info.KimiCacheOptionsOmitted && info.ShouldIncludeUsage)))
-		realtime := info.ChannelId == 11 && info.IsKimiStructuredRequestChannel() && c.GetHeader("X-Kimi-Stream-Mode") == "realtime"
+		mode := c.GetHeader("X-Kimi-Stream-Mode")
+		realtime := info.KimiSidecarRealtime(mode) || info.ChannelId == 11 && info.IsKimiStructuredRequestChannel() && mode == "realtime"
 		if realtime {
 			clientWriter.Header().Set("X-Kimi-Stream-Mode", "realtime")
 		} else if waitForUsage {
+			if info.IsKimiSidecarChannel() {
+				clientWriter.Header().Set("X-Kimi-Stream-Mode", "buffered")
+			}
 			usageBuffer = helper.NewKimiUsageBufferWriter(clientWriter)
 			c.Writer = usageBuffer
 			defer func() { c.Writer = clientWriter }()

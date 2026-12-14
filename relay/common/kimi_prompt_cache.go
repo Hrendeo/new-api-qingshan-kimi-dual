@@ -193,6 +193,7 @@ func (info *RelayInfo) ReadKimiPromptCacheBody(body []byte) {
 		(info.ChannelType == constant.ChannelTypeSub2API || info.ChannelType == constant.ChannelTypeNewAPI) &&
 		(info.UpstreamModelName == "kimi-k3" || info.UpstreamModelName == "kimi-k3.1-pro") {
 		info.KimiMessagesCacheTTL = kimiMessagesCacheTTL(body)
+		info.kimiHasCacheControl = bytes.Contains(body, []byte(`"cache_control"`))
 	}
 	if !info.IsKimiPromptCacheChannel() {
 		return

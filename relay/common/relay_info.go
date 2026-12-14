@@ -103,6 +103,7 @@ type RelayInfo struct {
 	OriginModelName                 string
 	PromptCacheRequestedTTL         string
 	KimiMessagesCacheTTL            string
+	kimiHasCacheControl             bool
 	KimiOutboundEffort              string
 	KimiReasoningEffortFallbackFrom string
 	KimiReasoningEffortFallbackTo   string
@@ -295,6 +296,7 @@ func (info *RelayInfo) InitChannelMeta(c *gin.Context) {
 	info.ResponseModel = nil
 	info.PromptCacheRequestedTTL = ""
 	info.KimiMessagesCacheTTL = ""
+	info.kimiHasCacheControl = false
 	info.KimiOutboundEffort = ""
 	info.KimiReasoningEffortFallbackFrom = ""
 	info.KimiReasoningEffortFallbackTo = ""
@@ -960,6 +962,32 @@ func (info *RelayInfo) GetIsStream() bool {
 // The origin and endpoint checks are applied once per attempt in InitChannelMeta.
 func (info *RelayInfo) IsKimiSidecarChannel() bool {
 	return info.HasChannelMeta() && info.ChannelMeta.kimiSidecar
+}
+
+// Initial headers are immutable after the first SSE write. Keep requests
+// for measured cache headers strict without holding interactive streams.
+func (info *RelayInfo) KimiSidecarRealtime(mode string) bool {
+	if !info.IsKimiSidecarChannel() || !info.IsStream {
+		return false
+	}
+	switch strings.ToLower(strings.TrimSpace(mode)) {
+	case "realtime":
+		return true
+	case "buffered":
+		return false
+	}
+	if info.PromptCacheRequestedTTL != "" || info.KimiMessagesCacheTTL != "" {
+		return false
+	}
+	switch info.RelayFormat {
+	case types.RelayFormatOpenAI:
+		return info.KimiCacheOptionsOmitted && !info.ShouldIncludeUsage
+	case types.RelayFormatOpenAIResponses:
+		return info.KimiCacheOptionsOmitted
+	case types.RelayFormatClaude:
+		return !info.kimiHasCacheControl
+	}
+	return false
 }
 
 func (info *RelayInfo) IsKimiStructuredRequestChannel() bool {

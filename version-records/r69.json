@@ -1,0 +1,25 @@
+{
+  "version": "r69",
+  "source_archive": "source-r69.tar.gz",
+  "source_archive_sha256": "b946cb0b841bccc30feca04fb26e87cd7378fc4f113e6ba80a59cad089f2692e",
+  "source_file_count": 3011,
+  "duplicate_tar_entries": 0,
+  "snapshot_reconstructed": true,
+  "source_version_file": "v1.0.0-rc.65-喵喵柚子企业版",
+  "previous_version": "r68",
+  "added": [],
+  "modified": [
+    "relay/channel/claude/relay-claude.go",
+    "relay/channel/openai/first_text_observation_test.go",
+    "relay/channel/openai/relay-openai.go",
+    "relay/channel/openai/relay_responses.go",
+    "relay/channel/openai/responses_via_chat.go",
+    "relay/common/kimi_prompt_cache.go",
+    "relay/common/kimi_prompt_cache_test.go",
+    "relay/common/relay_info.go"
+  ],
+  "deleted": [],
+  "summary": "Stream ordinary Kimi responses before the final usage frame",
+  "production_image": "miaoyou/new-api:enterprise-kimi-fold-20261213-r69",
+  "deployment_scope_recorded": "dual"
+}

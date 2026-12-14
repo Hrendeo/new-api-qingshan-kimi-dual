@@ -47,6 +47,11 @@ func TestSlowKimiFirstTextUsesWaitForText(t *testing.T) {
 }
 
 func TestKimiFirstTextStillFlushesBeforeNextUpstreamEvent(t *testing.T) {
+	t.Run("native", func(t *testing.T) { checkKimiFirstText(t, false) })
+	t.Run("sidecar", func(t *testing.T) { checkKimiFirstText(t, true) })
+}
+
+func checkKimiFirstText(t *testing.T, sidecar bool) {
 	oldTimeout := constant.StreamingTimeout
 	constant.StreamingTimeout = 10
 	t.Cleanup(func() { constant.StreamingTimeout = oldTimeout })
@@ -63,6 +68,19 @@ func TestKimiFirstTextStillFlushesBeforeNextUpstreamEvent(t *testing.T) {
 	info.RelayFormat = types.RelayFormatOpenAI
 	info.RelayMode = relayconstant.RelayModeChatCompletions
 	info.ShouldIncludeUsage = false
+	if sidecar {
+		t.Setenv("KIMI_SIDECAR_CHANNEL_ID", "19")
+		t.Setenv("KIMI_SIDECAR_ORIGIN", "https://example.invalid")
+		t.Setenv("KIMI_STREAM_USAGE_HEADER_CHANNELS", "11,19,20")
+		info.OriginModelName = "kimi-k3.1-pro"
+		common.SetContextKey(c, constant.ContextKeyChannelType, constant.ChannelTypeNewAPI)
+		common.SetContextKey(c, constant.ContextKeyChannelId, 19)
+		common.SetContextKey(c, constant.ContextKeyOriginalModel, info.OriginModelName)
+		common.SetContextKey(c, constant.ContextKeyChannelBaseUrl, "https://example.invalid")
+		info.InitChannelMeta(c)
+		info.ReadKimiPromptCacheBody([]byte(`{"stream":true}`))
+		require.True(t, info.KimiSidecarRealtime(""))
+	}
 	info.StartTime = time.Now().Add(-11 * time.Second)
 
 	reader, writer := io.Pipe()

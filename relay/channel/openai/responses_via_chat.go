@@ -95,7 +95,9 @@ func OaiChatToResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo
 	// The tool bridge has its own SSE writer. As in the native Responses
 	// path, commit initial headers only once the provider's usage is known.
 	var buffer *helper.KimiUsageBufferWriter
-	if info.IsKimiSidecarChannel() && info.IsKimiPromptCacheChannel() {
+	if info.KimiSidecarRealtime(c.GetHeader("X-Kimi-Stream-Mode")) {
+		c.Writer.Header().Set("X-Kimi-Stream-Mode", "realtime")
+	} else if info.IsKimiSidecarChannel() && info.IsKimiPromptCacheChannel() {
 		writer := c.Writer
 		buffer = helper.NewKimiUsageBufferWriter(writer)
 		c.Writer = buffer
@@ -192,7 +194,7 @@ func OaiChatToResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo
 		}
 
 		raw := []byte(data)
-		if buffer != nil && chunk.Usage == nil && len(chunk.Choices) == 1 && chunk.Choices[0].FinishReason != nil {
+		if info.IsKimiSidecarChannel() && chunk.Usage == nil && len(chunk.Choices) == 1 && chunk.Choices[0].FinishReason != nil {
 			if candidate := kimiCandidateUsage(ojson.Result{}, ojson.Get(data, "choices.0.usage")); candidate != nil {
 				var native dto.Usage
 				if common.Unmarshal(candidate, &native) == nil {

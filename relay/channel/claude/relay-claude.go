@@ -410,7 +410,9 @@ func ClaudeStreamHandler(c *gin.Context, resp *http.Response, info *relaycommon.
 	var err *types.NewAPIError
 	var headers *kimiMessagesUsageHeaders
 	var buf *helper.KimiUsageBufferWriter
-	if nativeKimiMessages(info) && (info.IsKimiSidecarChannel() || helper.KimiChannelRequiresUsageHeaders(info.ChannelId)) {
+	if info.KimiSidecarRealtime(c.GetHeader("X-Kimi-Stream-Mode")) {
+		c.Writer.Header().Set("X-Kimi-Stream-Mode", "realtime")
+	} else if nativeKimiMessages(info) && (info.IsKimiSidecarChannel() || helper.KimiChannelRequiresUsageHeaders(info.ChannelId)) {
 		headers = &kimiMessagesUsageHeaders{}
 		clientWriter := c.Writer
 		buf = helper.NewKimiUsageBufferWriter(clientWriter)
