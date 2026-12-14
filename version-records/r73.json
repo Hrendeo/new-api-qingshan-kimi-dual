@@ -1,0 +1,29 @@
+{
+  "version": "r73",
+  "source_archive": "source-r73-clean.tar.gz",
+  "source_archive_sha256": "8bfb8afd3cb5a9a8f52959f8663fc41e35d9409e5168de27e62e2a0269a94b6b",
+  "source_file_count": 3012,
+  "duplicate_tar_entries": 0,
+  "snapshot_reconstructed": true,
+  "source_version_file": "v1.0.0-rc.65-喵喵柚子企业版",
+  "previous_version": "r72",
+  "added": [
+    "relay/kimi_vision_chessboard.go",
+    "relay/kimi_vision_chessboard_test.go",
+    "relay/testdata/kimi_transparent_448.png"
+  ],
+  "modified": [
+    "relay/kimi_image_urls.go"
+  ],
+  "deleted": [],
+  "summary": "Composite inline transparent PNG input for selected vision routes",
+  "production_image": "miaoyou/new-api:enterprise-kimi-fold-20261214-r73",
+  "deployment_scope_recorded": "both",
+  "omitted_from_archive_retained_in_repository": [
+    "bin/migration_v0.2-v0.3.sql",
+    "bin/migration_v0.3-v0.4.sql",
+    "bin/time_test.sh"
+  ],
+  "source_selection": "The complete clean package matches the release checksum. The larger local tarball was truncated.",
+  "application_binary_sha256": "e9be633d4dc9be8647f54bef8e45f131e91991921157da28f7df69c2c2c23519"
+}

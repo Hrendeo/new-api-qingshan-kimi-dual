@@ -127,6 +127,9 @@ func kimiImageURLs(body []byte) []kimiImageURL {
 }
 
 func prepareKimiBatchImages(c *gin.Context, info *relaycommon.RelayInfo, body []byte) ([]byte, *types.NewAPIError) {
+	if info != nil && info.IsKimiSidecarChannel() && kimiVisionChessboardEnabled(info.ChannelId) {
+		body = kimiCompositeEmbeddedPNGs(c.Request.Context(), body)
+	}
 	if info == nil || info.ChannelMeta == nil ||
 		(info.ChannelType != constant.ChannelTypeSub2API && !isKimiChannel20ImageFallback(info)) ||
 		(info.UpstreamModelName != "kimi-k3" && info.UpstreamModelName != "kimi-k3.1-pro") {
