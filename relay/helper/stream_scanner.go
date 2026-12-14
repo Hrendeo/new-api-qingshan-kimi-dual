@@ -298,6 +298,11 @@ func StreamScannerHandler(c *gin.Context, resp *http.Response, info *relaycommon
 			func() {
 				writeMutex.Lock()
 				defer writeMutex.Unlock()
+				// Header-only upstream responses may arrive before counting has
+				// finished. Take one last nonblocking snapshot at the first event.
+				if !c.Writer.Written() && info.KimiSidecarRealtime("") {
+					PublishKimiInput(c, info)
+				}
 				dataHandler(data, sr)
 			}()
 			if sr.IsStopped() {

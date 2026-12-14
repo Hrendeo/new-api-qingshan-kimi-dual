@@ -1,0 +1,41 @@
+{
+  "version": "r78c",
+  "source_archive": "source-r78c.tar.gz",
+  "source_archive_sha256": "8ecba11039b72798fd3508b0a291badf12504f9ee3dd3e041b33e661f87673d9",
+  "source_file_count": 3027,
+  "duplicate_tar_entries": 0,
+  "snapshot_reconstructed": true,
+  "source_version_file": "v1.0.0-rc.65-喵喵柚子企业版",
+  "previous_version": "r78b",
+  "added": [
+    "relay/helper/kimi_prefix_commit_test.go"
+  ],
+  "modified": [
+    "controller/relay.go",
+    "relay/channel/openai/relay-openai.go",
+    "relay/channel/openai/responses_via_chat.go",
+    "relay/helper/kimi_input.go",
+    "relay/helper/kimi_prefix.go",
+    "relay/helper/stream_scanner.go"
+  ],
+  "deleted": [],
+  "summary": "Commit prefix usage after successful completion and archive the prefix counter",
+  "production_image": "miaoyou/new-api:enterprise-kimi-fold-20261214-r78c",
+  "deployment_scope_recorded": "both",
+  "reference_units": "Reconstructed by applying the recorded prefix78c unit substitutions to the reference72 templates.",
+  "reference_sha256": {
+    "count_reference.py": "df796209b966b70470ffe9a76b659f346108ace5fb94164ae14519a53841549f",
+    "encoding_k3.py": "12f5e7ef583339f0bf489a37072d535fa86ec4da1e9fbd2f159cd7ab3cf739a2",
+    "reference_server.py": "489763ed23d09306776134b8d16c660a78970dcf503348553676f861211dc5c5",
+    "tokenization_kimi.py": "204ee39fbf13a6d6608b0d3ca1b4b04a14ac5f0a062a7fdee02e61f5d936f9c6",
+    "tokenizer_config.json": "9fc322181b8ec44236e148916aea4b6c2467b66ded7bfaff0efe623ad750b852",
+    "tiktoken.model": "b6c497a7469b33ced9c38afb1ad6e47f03f5e5dc05f15930799210ec050c5103",
+    "prefix78.py": "29d86d735bedecec0502ef06fc90698381120b8e2ec21fb1a6d9e64e9a58b767",
+    "test_prefix78.py": "d49c2836277fe9d3f112fb5b9c2a2e836c2457ab59d066b205ef1bbc7313b821",
+    "reference78.sha256": "24089873f7f3b544f7bf587878cdd5c3e08c6acbce57f692b1bc199e5de44660",
+    "kimi-prefix78c.service": "c081a77df3db01b66eec04a58254e9cce21e87ea25612f58ff994cf515bb9f2a",
+    "kimi-prefix78c.socket": "a51e5ba0ca73eb5763bd7692cbe4f2d98c4248c4802f21284a3f7481a0b37dad"
+  },
+  "application_binary_sha256": "63ec72518b7e957aeb5e8b59b685367a5714915e29f0937dd58cb1ea9e2909c1",
+  "build_delta_sha256": "67e00bb4fae6734580dc2c572373c2b689a8810c8aef70168c57d3c50c4cb958"
+}

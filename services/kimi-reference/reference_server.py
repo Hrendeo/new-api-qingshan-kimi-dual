@@ -32,7 +32,7 @@ class CountHandler(BaseHTTPRequestHandler):
         self.wfile.write(payload)
 
     def do_POST(self):
-        if self.path != "/count":
+        if self.path not in ("/count","/commit"):
             return self.reply(404, {"error": "unknown_path"})
         lengths = self.headers.get_all("Content-Length", [])
         if "Transfer-Encoding" in self.headers or len(lengths) != 1:
@@ -47,7 +47,19 @@ class CountHandler(BaseHTTPRequestHandler):
             body = json.loads(raw)
             if not isinstance(body, dict):
                 raise ValueError()
-            result = count_reference(body)
+            if self.path == "/commit":
+                from prefix78 import commit
+                if set(body) != {"ticket"} or not commit(body.get("ticket")):
+                    return self.reply(409, {"error":"expired_or_unknown"})
+                self.send_response(204)
+                self.send_header("Connection","close")
+                self.end_headers()
+                return
+            scope = self.headers.get("X-Local-Scope", "")
+            ttl = self.headers.get("X-Local-TTL", "")
+            if scope and (len(scope) != 64 or not all(c in "abcdef0123456789" for c in scope)):
+                raise ValueError()
+            result = count_reference(body, scope=scope, ttl=ttl)
         except (ValueError, KeyError, TypeError, AttributeError, OSError, OverflowError, RecursionError):
             return self.reply(422, {"error": "unsupported_request"})
         except Exception:
@@ -62,7 +74,7 @@ class CountServer(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
         super().__init__(listener.getsockname(), CountHandler, bind_and_activate=False)
         self.socket.close()
         self.socket = listener
-        self.slots = threading.BoundedSemaphore(2)
+        self.slots = threading.BoundedSemaphore(6)
 
     def process_request(self, request, client_address):
         if not self.slots.acquire(blocking=False):

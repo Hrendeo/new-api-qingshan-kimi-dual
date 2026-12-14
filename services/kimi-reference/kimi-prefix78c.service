@@ -1,13 +1,13 @@
 [Unit]
-Description=Kimi template input token counter
-Requires=kimi-reference.socket
-After=kimi-reference.socket
+Description=Kimi streaming prefix token counter
+Requires=kimi-prefix78c.socket
+After=kimi-prefix78c.socket
 
 [Service]
 Type=simple
 DynamicUser=yes
-User=kimi-reference
-ExecStart=/usr/bin/python3.12 -I -B /opt/kimi-reference/current/reference_server.py
+User=kimi-prefix78
+ExecStart=/usr/bin/python3.12 -I -B /opt/kimi-reference/releases/prefix78c/reference_server.py
 Environment=RAYON_NUM_THREADS=1
 Restart=on-failure
 RestartSec=2

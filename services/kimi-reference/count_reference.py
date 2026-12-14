@@ -61,7 +61,7 @@ def image_tokens(w, h):
     return ((width + 27) // 28) * ((height + 27) // 28)
 
 
-def count_reference(body, image_sizes=None):
+def count_reference(body, image_sizes=None, scope=None, ttl=None):
     if body.get("model") not in (None, "kimi-k3.1-pro"):
         raise ValueError("only kimi-k3.1-pro is supported")
     if not isinstance(body.get("messages"), list):
@@ -91,6 +91,11 @@ def count_reference(body, image_sizes=None):
     if [s.text for s in segments[-3:]] != ["<|open|>", "think" if on else "response", "<|sep|>"]:
         raise ValueError("unrecognized generation boundary")
     enc = tokenizer()
+    if scope and not prompts and ttl in ("5m", "1h"):
+        from prefix78 import get_count
+        count, blocks = get_count(scope, segments[:-3], enc, ttl)
+        return {"reference_input_tokens":count, "source":"kimi-k3.1-pro-public-template",
+                "revision":REVISION, "image_count":0, "gateway_cache":blocks}
     count = extra_tokens + sum(len(enc.encode(s.text, allowed_special="all" if s.allow_special else set(),
                                               disallowed_special=())) for s in segments[:-3])
     return {"reference_input_tokens": count, "source": "kimi-k3.1-pro-public-template",

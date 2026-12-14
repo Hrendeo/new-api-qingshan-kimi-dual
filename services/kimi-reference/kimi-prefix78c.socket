@@ -2,7 +2,7 @@
 Description=Kimi input count Unix socket
 
 [Socket]
-ListenStream=/run/kimi-reference/count.sock
+ListenStream=/run/kimi-reference/prefix78c.sock
 SocketUser=root
 SocketGroup=root
 SocketMode=0600

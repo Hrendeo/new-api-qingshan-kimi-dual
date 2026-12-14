@@ -95,6 +95,7 @@ func OaiChatToResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo
 	// upstreamFailure is the upstream or conversion failure the client was
 	// told about with response.failed.
 	var upstreamFailure *types.NewAPIError
+	var sawFinish, completedBridge bool
 	// The tool bridge follows the same stream delivery policy as native Responses.
 	var buffer *helper.KimiUsageBufferWriter
 	realtime := info.KimiSidecarRealtime(c.GetHeader("X-Kimi-Stream-Mode"))
@@ -145,6 +146,9 @@ func OaiChatToResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo
 			}
 			streamErr = types.NewOpenAIError(err, types.ErrorCodeBadResponse, http.StatusInternalServerError)
 			return false
+		}
+		if event.Type == "response.completed" {
+			completedBridge = true
 		}
 		return true
 	}
@@ -209,6 +213,11 @@ func OaiChatToResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo
 					chunk.Usage = &native
 					raw = []byte(`{"usage":` + string(candidate) + `}`)
 				}
+			}
+		}
+		for _, choice := range chunk.Choices {
+			if choice.FinishReason != nil && *choice.FinishReason != "" && *choice.FinishReason != "content_filter" {
+				sawFinish = true
 			}
 		}
 		raw = normalizeKimiResponseUsage(info, resp.Header, chunk.Usage, raw, "usage")
@@ -283,6 +292,9 @@ func OaiChatToResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo
 		}
 	}
 
+	if realtime && completedBridge && sawFinish && upstreamFailure == nil {
+		info.StreamStatus.MarkCompleted()
+	}
 	if buffer != nil && !buffer.Released() {
 		return nil, types.NewOpenAIError(fmt.Errorf("converted Responses stream ended before its terminal event"), types.ErrorCodeBadResponseBody, http.StatusBadGateway, types.ErrOptionWithSkipRetry())
 	}

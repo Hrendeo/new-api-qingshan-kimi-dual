@@ -74,6 +74,30 @@ func NewKimiReferenceCounter(endpoint string) func(context.Context, io.ReadClose
 			return 0
 		}
 		local.accept(result.Count, result.Cache)
+		if local != nil && local.result != nil {
+			// Reuse the already validated loopback/Unix transport, never the
+			// downstream URL. A ticket has no authority outside this counter.
+			local.commit = func(ctx context.Context, ticket string) bool {
+				u := *req.URL
+				u.Path = "/commit"
+				u.RawPath = ""
+				payload, err := common.Marshal(map[string]string{"ticket": ticket})
+				if err != nil {
+					return false
+				}
+				r, err := http.NewRequestWithContext(ctx, http.MethodPost, u.String(), bytes.NewReader(payload))
+				if err != nil {
+					return false
+				}
+				r.Header.Set("Content-Type", "application/json")
+				reply, err := client.Do(r)
+				if err != nil {
+					return false
+				}
+				defer reply.Body.Close()
+				return reply.StatusCode == http.StatusNoContent
+			}
+		}
 		return result.Count
 	}
 }

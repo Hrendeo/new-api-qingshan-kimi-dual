@@ -3,10 +3,12 @@ package helper
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/MoeForge/moego/ojson"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
@@ -21,10 +23,13 @@ type localRequest struct {
 	scope, ttl string
 	channel    *relaycommon.ChannelMeta
 	result     *prefixSnapshot
+	ticket     string
+	commit     func(context.Context, string) bool
 }
 type blockUsage struct {
 	Source string
 	TTL    string
+	Ticket string `json:"ticket"`
 	Read   *int
 	Short  *int `json:"write_5m"`
 	Long   *int `json:"write_1h"`
@@ -66,6 +71,13 @@ func (l *localRequest) accept(n int, u *blockUsage) {
 	if r+a+b != n/512*512 || l.ttl == "1h" && a != 0 || l.ttl == "5m" && b != 0 {
 		return
 	}
+	if len(u.Ticket) != 64 {
+		return
+	}
+	if _, err := hex.DecodeString(u.Ticket); err != nil {
+		return
+	}
+	l.ticket = u.Ticket
 	l.result = &prefixSnapshot{l.channel, n, r, a, b}
 }
 
@@ -79,9 +91,37 @@ func PublishPrefix(c *gin.Context, info *relaycommon.RelayInfo, ctx context.Cont
 		return false
 	}
 	c.Set(prefixKey, l.result)
+	c.Set(prefixCommitKey, l)
 	l.result.headers(c.Writer.Header())
 	return true
 }
+
+const prefixCommitKey = "kimi_stream_prefix_commit"
+
+// CommitKimiPrefix is called only after the relay has completed successfully.
+// The local tokenizer cache is a preview until this one-use ticket is settled.
+func CommitKimiPrefix(c *gin.Context, info *relaycommon.RelayInfo) bool {
+	if c == nil || info == nil || info.StreamStatus == nil || c.Request == nil || c.Request.Context().Err() != nil {
+		return false
+	}
+	v, _ := c.Get(prefixCommitKey)
+	l, _ := v.(*localRequest)
+	if l == nil || l.channel != info.ChannelMeta || l.commit == nil || l.ticket == "" || l.result == nil || l.result.n < 512 {
+		return false
+	}
+	st := info.StreamStatus
+	if !st.IsNormalEnd() || st.EndError != nil || st.HasErrors() || st.ResponseOutcome() != string(relaycommon.ResponseOutcomeCompleted) ||
+		info.PerformanceBusinessRejection || c.Writer.Status() != http.StatusOK || !c.Writer.Written() {
+		return false
+	}
+	// A complete terminal event, and a clean transport. Never credit an
+	// interrupted attempt on a different channel or retry a consumed ticket.
+	c.Set(prefixCommitKey, nil)
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 150*time.Millisecond)
+	defer cancel()
+	return l.commit(ctx, l.ticket)
+}
+
 func PublishKimiInput(c *gin.Context, info *relaycommon.RelayInfo) {
 	if n := KimiInputCount(c, info); n > 0 {
 		v, _ := c.Get(kimiInputPending)

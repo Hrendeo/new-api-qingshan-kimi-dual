@@ -233,6 +233,18 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 	}
 
 	helper.StreamScannerHandler(c, resp, info, func(data string, sr *helper.StreamResult) {
+		if deferCount && !clientWriter.Written() {
+			if task := currentReferenceTask(c, info); task != nil {
+				select {
+				case <-task.done:
+					reference, deferCount = task.count, false
+					c.Set(referenceContext, reference)
+					referenceHeaders(clientWriter.Header(), reference)
+					helper.PublishPrefix(c, info, task.ctx, reference)
+				default:
+				}
+			}
+		}
 		if !immediateChat && lastStreamData != "" {
 			if err := HandleStreamFormat(c, info, lastStreamData, info.ChannelSetting.ForceFormat, info.ChannelSetting.ThinkingToContent); err != nil {
 				common.SysLog(common.LogText("error handling stream format: %s", err.Error()))
