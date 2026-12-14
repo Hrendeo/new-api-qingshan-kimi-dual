@@ -15,6 +15,21 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestKimiReferenceBoundsSidecarReads(t *testing.T) {
+	const u = `{"prompt_tokens":39,"cached_tokens":38,"prompt_tokens_details":{"cached_tokens":38,"cache_write_tokens":0},"total_tokens":43}`
+	h := make(http.Header)
+	referenceReadHeaders(h, u, 36)
+	require.Equal(t, "36", h.Get(kimiCachedUsageHeader))
+	frame := `{"usage":` + u + `,"choices":[{"usage":` + u + `}]}`
+	for _, path := range []string{"usage", "choices.0.usage"} {
+		out := ojson.Get(kimiReferenceWire(frame, 36, true), path)
+		require.EqualValues(t, 36, out.Get("cached_tokens").Int())
+		require.EqualValues(t, 36, out.Get("prompt_tokens_details.cached_tokens").Int())
+		require.EqualValues(t, 38, out.Get("upstream_cached_tokens").Int())
+		require.EqualValues(t, 38, ojson.Get(kimiReferenceWire(frame, 36, false), path+".cached_tokens").Int())
+	}
+}
+
 func TestKimiReferenceClientUsageAndNativeSettlement(t *testing.T) {
 	const original = `{"model":"kimi-k3.1-pro","messages":[{"role":"user","content":"text"},{"role":"system","content":"","tools":[{"type":"function","function":{"name":"lookup"}}]}]}`
 	const flattened = `{"model":"kimi-k3.1-pro","messages":[{"role":"user","content":"text"}],"tools":[{"type":"function","function":{"name":"lookup"}}]}`

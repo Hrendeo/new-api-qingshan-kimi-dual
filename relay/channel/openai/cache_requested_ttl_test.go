@@ -252,6 +252,10 @@ func TestKimiSidecarMeasuredInitialHeaders(t *testing.T) {
 			require.Equal(t, "0", headers.Get(mshCacheWrite5m))
 			require.Equal(t, "5632", headers.Get(mshCacheWrite1h))
 			require.Contains(t, w.Body.String(), `"ephemeral_1h_input_tokens":5632`)
+			if route == "chat" {
+				require.Contains(t, w.Body.String(), `"ttl_5m_tokens":0`)
+				require.Contains(t, w.Body.String(), `"ttl_1h_tokens":5632`)
+			}
 		})
 	}
 }

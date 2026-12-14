@@ -399,6 +399,9 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 	}
 	if kimiStream != nil && containStreamUsage {
 		body := common.StringToByteSlice(usageFrame)
+		if info.IsKimiSidecarChannel() && reference > 0 && !clientWriter.Written() {
+			referenceReadHeaders(clientWriter.Header(), ojson.GetBytes(body, "usage").Raw, reference)
+		}
 		if total, known := kimiCacheWriteTotal(body); known || writeSplit != nil {
 			headers := &http.Response{Header: make(http.Header)}
 			positive := total > 0 || writeSplit != nil && (writeSplit.Ephemeral5mInputTokens > 0 || writeSplit.Ephemeral1hInputTokens > 0)
@@ -1227,7 +1230,7 @@ func completeKimiChatUsageDetails(usage json.RawMessage) (json.RawMessage, error
 
 // sendChatStreamChunk forwards a native chat completion event as soon as it arrives.
 func sendChatStreamChunk(c *gin.Context, info *relaycommon.RelayInfo, data string, chunk *dto.ChatCompletionsStreamResponse) error {
-	data = kimiReferenceWire(data, c.GetInt(referenceContext))
+	data = kimiReferenceWire(data, c.GetInt(referenceContext), info.IsKimiSidecarChannel())
 	if !info.ShouldIncludeUsage && chunk != nil && chunk.Usage != nil {
 		if len(chunk.Choices) == 0 {
 			return nil
@@ -1473,7 +1476,10 @@ func OpenaiHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Respo
 	}
 	if !usageModified {
 		if n := kimiReferenceCount(c, info); n > 0 {
-			responseBody = []byte(kimiReferenceWire(string(responseBody), n))
+			if info.IsKimiSidecarChannel() {
+				referenceReadHeaders(resp.Header, ojson.GetBytes(responseBody, "usage").Raw, n)
+			}
+			responseBody = []byte(kimiReferenceWire(string(responseBody), n, info.IsKimiSidecarChannel()))
 			referenceHeaders(resp.Header, n)
 		}
 	}

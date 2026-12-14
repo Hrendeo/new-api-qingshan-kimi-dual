@@ -257,6 +257,10 @@ func normalizeKimiCacheWriteSplit(usage *dto.Usage, header http.Header, rawBody 
 // Publish the same split to raw passthrough output and the DTO used by protocol
 // bridges. The cache_creation field retains the source of inferred TTLs.
 func addKimiOpenAIWriteBreakdown(body []byte, path string, usage *dto.Usage, split *dto.ClaudeCacheCreationUsage) []byte {
+	return addKimiWriteDetails(body, path, usage, split, false)
+}
+
+func addKimiWriteDetails(body []byte, path string, usage *dto.Usage, split *dto.ClaudeCacheCreationUsage, includeZero bool) []byte {
 	details := &usage.PromptTokensDetails
 	name := ".prompt_tokens_details"
 	if ojson.GetBytes(body, path+".input_tokens").Exists() || usage.InputTokensDetails != nil {
@@ -266,8 +270,9 @@ func addKimiOpenAIWriteBreakdown(body []byte, path string, usage *dto.Usage, spl
 		details = usage.InputTokensDetails
 		name = ".input_tokens_details"
 	}
+	includeZero = includeZero || name == ".input_tokens_details"
 	if split.Ephemeral1hInputTokens == 0 && split.Ephemeral5mInputTokens == 0 &&
-		(name != ".input_tokens_details" || (!split.Has5m && !split.Has1h)) {
+		(!includeZero || (!split.Has5m && !split.Has1h)) {
 		return body
 	}
 	writePath := path + name + ".cache_write_tokens_details"
@@ -285,7 +290,7 @@ func addKimiOpenAIWriteBreakdown(body []byte, path string, usage *dto.Usage, spl
 			if err != nil || int(n) != sub.count {
 				return original
 			}
-		} else if sub.count > 0 || name == ".input_tokens_details" && sub.reported {
+		} else if sub.count > 0 || includeZero && sub.reported {
 			updated, err := ojson.SetBytes(body, key, sub.count)
 			if err != nil {
 				return original
@@ -360,7 +365,7 @@ func normalizeKimiResponseUsage(info *relaycommon.RelayInfo, header http.Header,
 	split, patch := normalizeKimiCacheWriteSplit(usage, header, body, info)
 	if patch {
 		if info.RelayFormat == types.RelayFormatOpenAI || info.RelayFormat == types.RelayFormatOpenAIResponses {
-			body = addKimiOpenAIWriteBreakdown(body, path, usage, split)
+			body = addKimiWriteDetails(body, path, usage, split, info.IsKimiSidecarChannel())
 		}
 		if updated, err := ojson.SetBytes(body, path+".cache_creation", split); err == nil {
 			return updated

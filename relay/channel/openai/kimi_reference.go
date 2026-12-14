@@ -121,7 +121,28 @@ func referenceHeaders(h http.Header, n int) {
 	h.Set("X-Msh-Usage-Prompt-Tokens-Source", referenceSource)
 }
 
-func kimiReferenceWire(data string, n int) string {
+// Upstream counters can include framing tokens absent from the public
+// template. Bound only the displayed hits, retaining the original measurement
+// separately. The DTO used for settlement is never changed here.
+func referenceRead(raw string, n int) (int, int, bool) {
+	frame := []byte(`{"usage":` + raw + `}`)
+	hit, ok := kimiCacheReadTotal(frame)
+	write, _ := kimiCacheWriteTotal(frame)
+	input, measured := kimiCacheCounter(frame, []string{"usage.prompt_tokens"})
+	if n <= 0 || !ok || !measured || write < 0 || write > n || hit > input-write || hit <= n-write {
+		return 0, 0, false
+	}
+	return hit, n - write, true
+}
+
+func referenceReadHeaders(h http.Header, raw string, n int) {
+	if _, shown, ok := referenceRead(raw, n); ok {
+		h.Set(kimiCachedUsageHeader, strconv.Itoa(shown))
+		h.Set(kimiCachedSourceHeader, referenceSource)
+	}
+}
+
+func kimiReferenceWire(data string, n int, sidecar bool) string {
 	if n <= 0 || !strings.Contains(data, `"usage"`) {
 		return data
 	}
@@ -133,6 +154,17 @@ func kimiReferenceWire(data string, n int) string {
 			return
 		}
 		patch := func(k string, v any) { data, _ = ojson.Set(data, path+"."+k, v) }
+		if sidecar {
+			if hit, shown, ok := referenceRead(u.Raw, n); ok {
+				patch("upstream_cached_tokens", hit)
+				patch("cached_tokens_source", referenceSource)
+				for _, key := range []string{"cached_tokens", "prompt_tokens_details.cached_tokens", "input_tokens_details.cached_tokens", "prompt_cache_hit_tokens", "cache_read_input_tokens"} {
+					if u.Get(key).Exists() {
+						patch(key, shown)
+					}
+				}
+			}
+		}
 		patch("upstream_prompt_tokens", input)
 		patch("prompt_tokens", n)
 		patch("prompt_tokens_source", referenceSource)
