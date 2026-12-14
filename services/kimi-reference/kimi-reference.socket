@@ -1,0 +1,13 @@
+[Unit]
+Description=Kimi input count Unix socket
+
+[Socket]
+ListenStream=/run/kimi-reference/count.sock
+SocketUser=root
+SocketGroup=root
+SocketMode=0600
+DirectoryMode=0755
+Backlog=16
+
+[Install]
+WantedBy=sockets.target

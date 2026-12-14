@@ -1,0 +1,23 @@
+{
+  "version": "r72",
+  "source_archive": "source-r72.tar.gz",
+  "source_archive_sha256": "84e9339e4b8aaca2b7f3f45c4c16d0ff3980feb0d4395f9f992a0a14e8499b40",
+  "source_file_count": 3012,
+  "duplicate_tar_entries": 0,
+  "snapshot_reconstructed": true,
+  "source_version_file": "v1.0.0-rc.65-喵喵柚子企业版",
+  "previous_version": "r70",
+  "added": [
+    "relay/common/kimi_sidecar_routes_test.go"
+  ],
+  "modified": [
+    "relay/common/relay_info.go"
+  ],
+  "deleted": [],
+  "summary": "Route Kimi sidecars by channel and archive the reference token counter",
+  "production_image": "miaoyou/new-api:enterprise-kimi-fold-20261213-r72",
+  "deployment_scope_recorded": "both",
+  "configuration_record": "version-records/r71.json",
+  "reference_archive_sha256": "5d68b90b4b491e3cda3e33349a326161af7e12b44ac6545e533d01c0657e6a04",
+  "application_binary_sha256": "cf7776d3d62ec661fd1709963b26dc18ee965dffae396b78f38f4eba71f3674c"
+}

@@ -1,0 +1,25 @@
+[Unit]
+Description=Kimi template input token counter
+Requires=kimi-reference.socket
+After=kimi-reference.socket
+
+[Service]
+Type=simple
+DynamicUser=yes
+User=kimi-reference
+ExecStart=/usr/bin/python3.12 -I -B /opt/kimi-reference/current/reference_server.py
+Environment=RAYON_NUM_THREADS=1
+Restart=on-failure
+RestartSec=2
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX
+LimitNOFILE=128
+MemoryMax=512M
+CPUQuota=150%
+TasksMax=16
+UMask=0077

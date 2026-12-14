@@ -374,13 +374,13 @@ func (info *RelayInfo) InitChannelMeta(c *gin.Context) {
 
 	// Pin the sidecar to the configured channel and origin, including on retries.
 	if channelType == constant.ChannelTypeNewAPI && channelMeta.ChannelId > 0 &&
-		channelMeta.UpstreamModelName == "kimi-k3.1-pro" && c.Request != nil && c.Request.URL != nil &&
-		strconv.Itoa(channelMeta.ChannelId) == os.Getenv("KIMI_SIDECAR_CHANNEL_ID") &&
-		channelMeta.ChannelBaseUrl != "" && strings.TrimRight(channelMeta.ChannelBaseUrl, "/") == os.Getenv("KIMI_SIDECAR_ORIGIN") {
+		channelMeta.UpstreamModelName == "kimi-k3.1-pro" && c.Request != nil && c.Request.URL != nil {
 		switch c.Request.URL.Path {
 		case "/v1/chat/completions", "/v1/messages", "/v1/responses":
-			channelMeta.ChannelBaseUrl = "http://kimi-cache-sidecar:8080"
-			channelMeta.kimiSidecar = true
+			if target := kimiSidecarTarget(channelMeta.ChannelId, channelMeta.ChannelBaseUrl); target != "" {
+				channelMeta.ChannelBaseUrl = target
+				channelMeta.kimiSidecar = true
+			}
 		}
 	}
 	info.ChannelMeta = channelMeta
@@ -957,6 +957,38 @@ func (info *RelayInfo) GetChannelType() int {
 
 func (info *RelayInfo) GetIsStream() bool {
 	return info != nil && info.IsStream
+}
+
+func kimiSidecarTarget(channelID int, origin string) string {
+	const primary = "http://kimi-cache-sidecar:8080"
+	if origin == "" {
+		return ""
+	}
+	id := strconv.Itoa(channelID)
+	// The legacy pin owns its channel, even on an origin mismatch.
+	if id == os.Getenv("KIMI_SIDECAR_CHANNEL_ID") {
+		if expected := os.Getenv("KIMI_SIDECAR_ORIGIN"); expected != "" && strings.TrimRight(origin, "/") == expected {
+			return primary
+		}
+		return ""
+	}
+	var routes map[string]struct {
+		Origin string `json:"origin"`
+		Target string `json:"target"`
+	}
+	if raw := os.Getenv("KIMI_SIDECAR_ROUTES"); raw == "" || common.UnmarshalJsonStr(raw, &routes) != nil {
+		return ""
+	}
+	route, ok := routes[id]
+	if !ok || route.Origin != origin {
+		return ""
+	}
+	// Only trusted in-network services can receive this channel's credentials.
+	switch route.Target {
+	case primary, "http://kimi-cache-nexaxis:8080":
+		return route.Target
+	}
+	return ""
 }
 
 // The origin and endpoint checks are applied once per attempt in InitChannelMeta.

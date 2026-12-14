@@ -1,0 +1,10 @@
+{
+  "version": "r71",
+  "type": "configuration_only",
+  "application_version": "r70",
+  "deployment_scope_recorded": "dual",
+  "previous_version": "r70",
+  "summary": "Separate the two upstream sidecar routes in Compose. The gateway continued to use the r70 application image.",
+  "source_archive": null,
+  "snapshot_reconstructed": false
+}
