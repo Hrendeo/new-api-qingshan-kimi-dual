@@ -231,7 +231,19 @@ func normalizeKimiCacheWriteSplit(usage *dto.Usage, header http.Header, rawBody 
 	// Kimi locks the TTL on the first write. A cache hit can retain an older TTL.
 	hits, readMeasured := kimiCacheReadTotal(rawBody)
 	if hits != 0 {
-		return nil, false
+		// The routed sidecar allocates only newly written blocks to this
+		// request's tier. Responses can omit that split while still reporting
+		// the measured write aggregate. Never reclassify a previously read
+		// block or infer writes from the remaining unprocessed input.
+		if !info.IsKimiSidecarChannel() || !readMeasured || hits < 0 || !measured || total <= 0 ||
+			(requestedTTL != "1h" && requestedTTL != "5m") {
+			return nil, false
+		}
+		input, known := kimiCacheCounter(rawBody, []string{"usage.input_tokens", "usage.prompt_tokens"})
+		if !known || hits > input || total > input-hits {
+			return nil, false
+		}
+		source = "sidecar_incremental_write"
 	}
 	// OpenAI-compatible Kimi usage can omit cached_tokens while reporting
 	// newly written tokens in the same details object. Classify those writes

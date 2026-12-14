@@ -1,0 +1,21 @@
+{
+  "version": "r77",
+  "source_archive": "source-r77.tar.gz",
+  "source_archive_sha256": "638aeb61eb9d7b8d84b87f8d813c5a78fcb455858a6eee6808db040e0db7563b",
+  "source_file_count": 3021,
+  "duplicate_tar_entries": 0,
+  "snapshot_reconstructed": true,
+  "source_version_file": "v1.0.0-rc.65-喵喵柚子企业版",
+  "previous_version": "r76",
+  "added": [],
+  "modified": [
+    "relay/channel/openai/cache_requested_ttl_test.go",
+    "relay/channel/openai/usage.go"
+  ],
+  "deleted": [],
+  "summary": "Preserve cache write tiers on partial hits",
+  "production_image": "miaoyou/new-api:enterprise-kimi-fold-20261214-r77",
+  "deployment_scope_recorded": "both",
+  "application_binary_sha256": "fd9e1402df142ad7b02c4f8a5cca437647165a8b4069e766cf599686c60db917",
+  "build_delta_sha256": "a1730ece0d42b731271ecf22195276d8fb0760edcfe971e0a57fbbf9facbb1af"
+}

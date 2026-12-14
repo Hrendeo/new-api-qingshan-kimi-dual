@@ -260,6 +260,61 @@ func TestKimiSidecarMeasuredInitialHeaders(t *testing.T) {
 	}
 }
 
+func TestKimiSidecarResponsesPartialHit(t *testing.T) {
+	t.Setenv("KIMI_SIDECAR_CHANNEL_ID", "19")
+	t.Setenv("KIMI_SIDECAR_ORIGIN", "https://example.invalid")
+	old := constant.StreamingTimeout
+	constant.StreamingTimeout = 10
+	t.Cleanup(func() { constant.StreamingTimeout = old })
+	for _, tc := range []struct {
+		ttl, five, hour string
+	}{
+		{"1h", "0", "1536"}, {"5m", "1536", "0"},
+	} {
+		for _, stream := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/stream=%t", tc.ttl, stream), func(t *testing.T) {
+				body := `{"id":"resp_1","model":"kimi-k3.1-pro","status":"completed","usage":{"input_tokens":18061,"output_tokens":16,"total_tokens":18077,"input_tokens_details":{"cached_tokens":16384,"cache_write_tokens":1536}}}`
+				handler := OaiResponsesHandler
+				if stream {
+					handler = OaiResponsesStreamHandler
+					body = "data: " + `{"type":"response.output_text.delta","delta":"ok"}` + "\n\ndata: " + `{"type":"response.completed","response":` + body + "}\n\n"
+				}
+				c, w, resp, info := newResponsesChatTestContext(t, body, stream)
+				c.Request.URL.Path = "/v1/responses"
+				info.OriginModelName = "kimi-k3.1-pro"
+				info.RelayMode, info.RelayFormat = relayconstant.RelayModeResponses, types.RelayFormatOpenAIResponses
+				common.SetContextKey(c, constant.ContextKeyChannelType, constant.ChannelTypeNewAPI)
+				common.SetContextKey(c, constant.ContextKeyChannelId, 19)
+				common.SetContextKey(c, constant.ContextKeyOriginalModel, info.OriginModelName)
+				common.SetContextKey(c, constant.ContextKeyChannelBaseUrl, "https://example.invalid")
+				info.InitChannelMeta(c)
+				info.ReadKimiPromptCacheBody([]byte(`{"prompt_cache_options":{"mode":"implicit","ttl":"` + tc.ttl + `"}}`))
+				resp.Header.Set(mshCacheWrite5m, "17920")
+				resp.Header.Set(mshCacheWrite1h, "0")
+				_, relayErr := handler(c, info, resp)
+				require.Nil(t, relayErr)
+				h := w.Result().Header
+				require.Equal(t, "18061", h.Get(kimiPromptUsageHeader))
+				require.Equal(t, "16384", h.Get(kimiCachedUsageHeader))
+				require.Equal(t, tc.five, h.Get(mshCacheWrite5m))
+				require.Equal(t, tc.hour, h.Get(mshCacheWrite1h))
+				require.Contains(t, w.Body.String(), `"ttl_5m_tokens":`+tc.five)
+				require.Contains(t, w.Body.String(), `"ttl_1h_tokens":`+tc.hour)
+				for _, invalid := range []string{
+					`{"input_tokens":18061,"input_tokens_details":{"cached_tokens":16384,"cache_write_tokens":17920}}`,
+					`{"input_tokens":18061,"input_tokens_details":{"cached_tokens":16384}}`,
+					`{"input_tokens":18061,"cached_tokens":22,"input_tokens_details":{"cached_tokens":16384,"cache_write_tokens":1536}}`,
+					`{"input_tokens_details":{"cached_tokens":16384,"cache_write_tokens":1536}}`,
+				} {
+					split, ok := normalizeKimiCacheWriteSplit(&dto.Usage{}, nil, []byte(`{"usage":`+invalid+`}`), info)
+					require.False(t, ok, invalid)
+					require.Nil(t, split)
+				}
+			})
+		}
+	}
+}
+
 func TestNativeKimiResponsesStreamInitialHeaders(t *testing.T) {
 	t.Setenv("KIMI_STREAM_USAGE_HEADER_CHANNELS", "11")
 	old := constant.StreamingTimeout
