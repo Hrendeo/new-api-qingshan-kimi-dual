@@ -46,7 +46,7 @@ func NormalizeKimiRequest(info *relaycommon.RelayInfo, request *dto.GeneralOpenA
 			return kitreasoning.AsClientError(fmt.Errorf("response_format.type must be text, json_object, or json_schema"))
 		}
 	}
-	if err := validateKimiChatTools(request, info.RelayFormat == types.RelayFormatOpenAI); err != nil {
+	if err := validateKimiChatTools(request, info.RelayFormat == types.RelayFormatOpenAI, info.IsKimiSidecarChannel()); err != nil {
 		return kitreasoning.AsClientError(err)
 	}
 	return kitreasoning.AsClientError(normalizeKimiThinking(info, request))
@@ -116,16 +116,29 @@ func normalizeKimiResponsesRequest(info *relaycommon.RelayInfo, request *dto.Ope
 
 var kimiFunctionName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_-]{0,255}$`)
 
-func validateKimiChatTools(request *dto.GeneralOpenAIRequest, chat bool) error {
+func validateKimiChatTools(request *dto.GeneralOpenAIRequest, chat, sidecar bool) error {
 	declared := make(map[string]struct{})
 	if chat {
-		for _, tool := range request.Tools {
+		for i, tool := range request.Tools {
 			if tool.Type == "function" {
+				if sidecar && kimiToolSchemaLoops(tool.Function) {
+					return fmt.Errorf("tools[%d].function.parameters schema has non-terminating recursion", i)
+				}
 				declared[tool.Function.Name] = struct{}{}
 			}
 		}
 	}
 	for i, message := range request.Messages {
+		if chat && sidecar && message.Role == "assistant" && len(message.ToolCalls) != 0 {
+			for j, call := range ojson.ParseBytes(message.ToolCalls).Array() {
+				if kind := call.Get("type").String(); kind != "" && kind != "function" {
+					continue
+				}
+				if name := call.Get("function.name"); name.Type != ojson.String || strings.TrimSpace(name.String()) == "" {
+					return fmt.Errorf("messages[%d].tool_calls[%d].function.name is required for a function call", i, j)
+				}
+			}
+		}
 		if message.Role == "tool" && message.ToolCallId == "" {
 			return fmt.Errorf("messages[%d].tool_call_id is required for a tool message", i)
 		}
@@ -148,6 +161,9 @@ func validateKimiChatTools(request *dto.GeneralOpenAIRequest, chat bool) error {
 			name := tool.Function.Name
 			if chat && (tool.Type != "function" || !kimiFunctionName.MatchString(name)) {
 				return fmt.Errorf("messages[%d].tools[%d] must have type function and a valid function.name", i, j)
+			}
+			if chat && sidecar && kimiToolSchemaLoops(tool.Function) {
+				return fmt.Errorf("messages[%d].tools[%d].function.parameters schema has non-terminating recursion", i, j)
 			}
 			if _, exists := declared[name]; name != "" && exists {
 				return fmt.Errorf("messages[%d].tools contains duplicate dynamic tool name %q", i, name)

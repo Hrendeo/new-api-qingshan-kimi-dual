@@ -59,6 +59,7 @@ type ResponsesUsageInfo struct {
 
 type ChannelMeta struct {
 	kimiSidecar          bool
+	KimiContentStops     []string
 	ChannelType          int
 	ChannelId            int
 	ChannelIsMultiKey    bool

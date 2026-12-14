@@ -170,6 +170,10 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 			choices:        make(map[int]struct{}), tools: newKimiToolCallIDs(info),
 			stopSequences: kimiRequestStopSequences(info.Request), stopPending: make(map[int]string), stopMatched: make(map[int]bool),
 		}
+		if len(info.KimiContentStops) != 0 {
+			kimiStream.stopSequences = info.KimiContentStops
+			kimiStream.localContentStop = true
+		}
 		kimiStream.includeInternalContent, kimiStream.internalThinkingType = kimiInternalContentRequest(info.Request)
 	}
 	var usageBuffer *helper.KimiUsageBufferWriter
@@ -459,6 +463,7 @@ type kimiChatStream struct {
 	toolChoices            map[int]bool
 	reasoning              map[int]bool
 	stopSequences          []string
+	localContentStop       bool
 	stopPending            map[int]string
 	stopMatched            map[int]bool
 	includeInternalContent bool
@@ -535,35 +540,46 @@ func kimiRequestStopSequences(request dto.Request) []string {
 }
 
 func (s *kimiChatStream) filterStopContent(index int, content string, terminal bool) (string, bool) {
-	if len(s.stopSequences) == 0 || s.stopMatched[index] {
-		return content, s.stopMatched[index]
+	if s.stopMatched[index] {
+		return "", true
+	}
+	if len(s.stopSequences) == 0 {
+		return content, false
 	}
 	combined := s.stopPending[index] + content
-	matchAt, matchLen := len(combined), 0
-	for _, stop := range s.stopSequences {
-		if at := strings.Index(combined, stop); at >= 0 && at < matchAt {
-			matchAt, matchLen = at, len(stop)
-		}
-	}
-	if matchLen > 0 {
+	if visible, matched := kimiBeforeContentStop(combined, s.stopSequences); matched {
 		s.stopMatched[index] = true
 		s.stopPending[index] = ""
-		return combined[:matchAt], true
+		return visible, true
 	}
 	if terminal {
 		s.stopPending[index] = ""
 		return combined, false
 	}
-	maxStopRunes := 0
+	if !s.localContentStop {
+		maxStopRunes := 0
+		for _, stop := range s.stopSequences {
+			maxStopRunes = max(maxStopRunes, len([]rune(stop)))
+		}
+		runes := []rune(combined)
+		safeRunes := min(len(runes), max(0, len(runes)-maxStopRunes+1))
+		s.stopPending[index] = string(runes[safeRunes:])
+		return string(runes[:safeRunes]), false
+	}
+	// Retain only a suffix that could still become a stop sequence. All
+	// other text, including the first token, can be sent immediately.
+	hold := 0
 	for _, stop := range s.stopSequences {
-		if size := len([]rune(stop)); size > maxStopRunes {
-			maxStopRunes = size
+		for n := min(len(combined), len(stop)-1); n > hold; n-- {
+			if strings.HasSuffix(combined, stop[:n]) {
+				hold = n
+				break
+			}
 		}
 	}
-	runes := []rune(combined)
-	safeRunes := max(0, len(runes)-maxStopRunes+1)
-	s.stopPending[index] = string(runes[safeRunes:])
-	return string(runes[:safeRunes]), false
+	cut := len(combined) - hold
+	s.stopPending[index] = strings.Clone(combined[cut:])
+	return combined[:cut], false
 }
 
 func sendKimiBoundary(c *gin.Context, info *relaycommon.RelayInfo, frame map[string]json.RawMessage, index int, delta any, fields map[string]json.RawMessage) error {
@@ -632,7 +648,7 @@ func (s *kimiChatStream) forward(c *gin.Context, info *relaycommon.RelayInfo, da
 				return err
 			}
 		}
-		if s.stopMatched[index] {
+		if s.stopMatched[index] && !s.localContentStop {
 			continue
 		}
 		_, seen := s.choices[index]
@@ -672,6 +688,11 @@ func (s *kimiChatStream) forward(c *gin.Context, info *relaycommon.RelayInfo, da
 			}
 		}
 		filteredContent, stopMatched := s.filterStopContent(index, content, reason != nil && *reason != "")
+		if s.localContentStop && filteredContent != content {
+			// Token annotations may expose text past the requested boundary.
+			delete(choice, "internal_content")
+			delete(choice, "logprobs")
+		}
 		if raw := choice["logprobs"]; s.internalThinkingType == "disabled" && len(raw) > 0 {
 			delete(choice, "logprobs")
 			req, _ := info.Request.(*dto.GeneralOpenAIRequest)
@@ -688,7 +709,9 @@ func (s *kimiChatStream) forward(c *gin.Context, info *relaycommon.RelayInfo, da
 			if filteredContent != "" {
 				delta["content"], _ = common.Marshal(filteredContent)
 			}
-			if stopMatched {
+			// Keep reading the real terminal candidate and its usage, even if
+			// the visible content already reached a local stop.
+			if stopMatched && (!s.localContentStop || reason != nil && (*reason == "length" || *reason == "stop")) {
 				stopReason := "stop"
 				reason = &stopReason
 				choice["finish_reason"], _ = common.Marshal(stopReason)
@@ -1485,6 +1508,12 @@ func OpenaiHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Respo
 			}
 			responseBody = []byte(kimiReferenceWire(string(responseBody), n, info.IsKimiSidecarChannel()))
 			referenceHeaders(resp.Header, n)
+		}
+	}
+	if len(info.KimiContentStops) > 0 {
+		responseBody, err = applyKimiPlainStops(responseBody, info.KimiContentStops)
+		if err != nil {
+			return nil, types.NewError(err, types.ErrorCodeBadResponseBody)
 		}
 	}
 	service.IOCopyBytesGracefully(c, resp, responseBody)

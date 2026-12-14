@@ -123,6 +123,9 @@ func (a *Adaptor) ConvertOpenAIRequest(c *gin.Context, info *relaycommon.RelayIn
 		if outbound != nil {
 			request = outbound
 		}
+		if info.IsKimiSidecarChannel() && info.ChannelBaseUrl == "http://kimi-cache-nexaxis:8080" {
+			request = openai.CanonicalizeKimiStrictTools(request)
+		}
 		if err := normalizeKimiChatContent(request); err != nil {
 			return nil, err
 		}

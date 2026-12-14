@@ -1,0 +1,33 @@
+{
+  "version": "r74",
+  "source_archive": "source-r74.tar.gz",
+  "source_archive_sha256": "9278f462496ec688fe03f385e2319390b6fb17235fe64ffe37736db534b5a493",
+  "source_file_count": 3019,
+  "duplicate_tar_entries": 0,
+  "snapshot_reconstructed": true,
+  "source_version_file": "v1.0.0-rc.65-喵喵柚子企业版",
+  "previous_version": "r73",
+  "added": [
+    "relay/channel/openai/kimi_content_stops.go",
+    "relay/channel/openai/kimi_content_stops_test.go",
+    "relay/channel/openai/kimi_tool_canonical.go",
+    "relay/channel/openai/kimi_tool_canonical_test.go",
+    "relay/channel/openai/kimi_tool_schema.go",
+    "relay/channel/openai/kimi_tool_schema_test.go",
+    "relay/common/kimi_content_stops.go"
+  ],
+  "modified": [
+    "relay/channel/newapi/adaptor.go",
+    "relay/channel/openai/kimi_request.go",
+    "relay/channel/openai/kimi_request_test.go",
+    "relay/channel/openai/relay-openai.go",
+    "relay/common/relay_info.go",
+    "relay/compatible_handler.go"
+  ],
+  "deleted": [],
+  "summary": "Handle Kimi content stops, tool schema and canonical tool calls",
+  "production_image": "miaoyou/new-api:enterprise-kimi-fold-20261214-r74",
+  "deployment_scope_recorded": "both",
+  "application_binary_sha256": "176caff4bc62e16da0ca82e6e776bec2354f155b0eaf12c624c7c37105dc6a4a",
+  "build_delta_sha256": "46b98e7cbe7d042e7be0104fa04c0adf35feea8cc3cd7d274b195746320dce0c"
+}

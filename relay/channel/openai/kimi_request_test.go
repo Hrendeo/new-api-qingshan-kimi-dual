@@ -188,7 +188,7 @@ func TestKimiChatToolValidation(t *testing.T) {
 		var request dto.GeneralOpenAIRequest
 		body := `{"messages":[` + strings.Replace(dynamic, "lookup", name, 1) + `]}`
 		require.NoError(t, common.Unmarshal([]byte(body), &request))
-		require.ErrorContains(t, validateKimiChatTools(&request, true), "function.name")
+		require.ErrorContains(t, validateKimiChatTools(&request, true, false), "function.name")
 	}
 }
 
