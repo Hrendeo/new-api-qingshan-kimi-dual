@@ -37,6 +37,22 @@ func kimiToolSidecarInfo(t *testing.T) *relaycommon.RelayInfo {
 	return info
 }
 
+func TestKimiSidecarResponsesSampler(t *testing.T) {
+	for _, want := range []float64{0, 0.7, 0.95} {
+		info := kimiToolSidecarInfo(t)
+		request := dto.OpenAIResponsesRequest{TopP: &want}
+		converted, err := (&Adaptor{}).ConvertOpenAIResponsesRequest(nil, info, request)
+		require.NoError(t, err)
+		expected := want
+		if want == 0 {
+			expected = 0.95
+		}
+		require.Equal(t, expected, *converted.(dto.OpenAIResponsesRequest).TopP)
+		require.Equal(t, want, *request.TopP)
+		require.False(t, info.KimiNativeTopPZero)
+	}
+}
+
 func TestKimiSidecarMessagesSchemasAndIDs(t *testing.T) {
 	info := kimiToolSidecarInfo(t)
 	info.RelayFormat, info.RelayMode, info.RequestURLPath = types.RelayFormatClaude, relayconstant.RelayModeChatCompletions, "/v1/messages"

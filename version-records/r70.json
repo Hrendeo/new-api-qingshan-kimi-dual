@@ -1,0 +1,22 @@
+{
+  "version": "r70",
+  "source_archive": "source-r70.tar.gz",
+  "source_archive_sha256": "d971f361efc565d105e715ae8c498c5a1f493f6e412e1d12092808cf245c26ee",
+  "source_file_count": 3011,
+  "duplicate_tar_entries": 0,
+  "snapshot_reconstructed": true,
+  "source_version_file": "v1.0.0-rc.65-喵喵柚子企业版",
+  "previous_version": "r69",
+  "added": [],
+  "modified": [
+    "relay/channel/newapi/kimi_sidecar_tools_test.go",
+    "relay/channel/openai/kimi_request.go",
+    "relay/channel/openai/responses_via_chat.go"
+  ],
+  "deleted": [],
+  "summary": "Normalize explicit zero top_p across Chat and Responses",
+  "production_image": "miaoyou/new-api:enterprise-kimi-fold-20261213-r70",
+  "deployment_scope_recorded": "dual",
+  "production_image_id": "sha256:1b827968138d16a322bfd6cdc66568f0441e9f11cd1f619605da92ff04ba5b2f",
+  "application_binary_sha256": "380316332a0eb76507e1ccaf3922efe43c1eeb7d1423f61d8b817cf5bce9938f"
+}

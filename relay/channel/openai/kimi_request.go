@@ -59,6 +59,14 @@ func NormalizeKimiTopP(info *relaycommon.RelayInfo, topP **float64) {
 		return
 	}
 	if info.IsKimiStructuredRequestChannel() {
+		// The local sidecar ultimately serves Chat for all three protocols.
+		// Its fixed sampler rejects zero before generation. Replace only this
+		// request's pointer so the original Responses value remains available.
+		if info.IsKimiSidecarChannel() {
+			value := 0.95
+			*topP = &value
+			return
+		}
 		info.KimiNativeTopPZero = true
 		return
 	}

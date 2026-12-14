@@ -69,6 +69,9 @@ func OaiChatToResponsesHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 	if err != nil {
 		return nil, types.NewOpenAIError(err, types.ErrorCodeBadResponseBody, http.StatusBadGateway, types.ErrOptionWithSkipRetry())
 	}
+	if info.IsKimiSidecarChannel() {
+		responseBody = echoKimiResponsesTopP(info, responseBody, "")
+	}
 	service.IOCopyBytesGracefully(c, resp, responseBody)
 	return usage, nil
 }
@@ -114,6 +117,9 @@ func OaiChatToResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo
 		if err != nil {
 			streamErr = types.NewOpenAIError(err, types.ErrorCodeBadResponseBody, http.StatusBadGateway, types.ErrOptionWithSkipRetry())
 			return false
+		}
+		if info.IsKimiSidecarChannel() && info.KimiResponsesTopPDefaulted && ojson.Get(patched, "response").IsObject() {
+			patched = string(echoKimiResponsesTopP(info, []byte(patched), "response."))
 		}
 		if buffer != nil && !buffer.Released() && (event.Type == "response.completed" || event.Type == "response.incomplete" || event.Type == "response.failed") {
 			if usage := ojson.Get(patched, "response.usage"); info.PromptCacheRequestedTTL != "" && usage.IsObject() && !ojson.Get(patched, "usage").Exists() {
