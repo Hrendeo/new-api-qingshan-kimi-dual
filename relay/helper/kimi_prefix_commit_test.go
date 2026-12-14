@@ -35,7 +35,7 @@ func TestKimiPrefixOnlySuccessfulAttemptCommits(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	for _, sc := range []string{"cancel", "failed", "retry", "no_terminal", "timeout", "stream_error", "status", "success"} {
+	for _, sc := range []string{"cancel", "detached_cancel", "failed", "retry", "no_terminal", "timeout", "stream_error", "status", "success"} {
 		t.Run(sc, func(t *testing.T) {
 			c, _ := gin.CreateTestContext(httptest.NewRecorder())
 			reqctx, cancel := context.WithCancel(context.Background())
@@ -60,6 +60,10 @@ func TestKimiPrefixOnlySuccessfulAttemptCommits(t *testing.T) {
 			switch sc {
 			case "retry":
 				info.ChannelMeta = &relaycommon.ChannelMeta{ChannelId: 23}
+			case "detached_cancel":
+				defer ContinueTextStreamAfterDisconnect(c)()
+				cancel()
+				require.NoError(t, c.Request.Context().Err())
 			case "cancel":
 				cancel()
 			case "failed":

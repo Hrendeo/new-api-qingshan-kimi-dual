@@ -168,6 +168,9 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		return
 	}
 	relayInfo.SetRequestPluginIngress(ingressSteps, ingressRecord)
+	// Settlement may continue after disconnect. Model health must still
+	// classify incomplete streams using the original client context.
+	clientContext := c.Request.Context()
 	if relayInfo.IsStream {
 		switch relayFormat {
 		case types.RelayFormatOpenAI, types.RelayFormatOpenAIResponses, types.RelayFormatClaude, types.RelayFormatGemini:
@@ -182,7 +185,7 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 			resultErr = types.NewError(fmt.Errorf("relay panic: %v", recovered), types.ErrorCodeBadResponse)
 		}
 		if relayFormat != types.RelayFormatOpenAIRealtime {
-			perfmetrics.RecordRelayResult(c.Request.Context(), relayInfo, resultErr)
+			perfmetrics.RecordRelayResult(clientContext, relayInfo, resultErr)
 		}
 		if recovered != nil {
 			panic(recovered)

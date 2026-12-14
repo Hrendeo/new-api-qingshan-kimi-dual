@@ -69,7 +69,7 @@ func TestRelayKeepAliveDuringImagePreparation(t *testing.T) {
 	require.NoError(t, err, "the gateway must send keepalive while its image download is blocked")
 	defer response.Body.Close()
 	require.Equal(t, http.StatusOK, response.StatusCode)
-	require.Equal(t, "text/event-stream", response.Header.Get("Content-Type"))
+	require.Equal(t, "text/event-stream; charset=utf-8", response.Header.Get("Content-Type"))
 	reader := bufio.NewReader(response.Body)
 	for range 2 {
 		line, readErr := reader.ReadString('\n')
@@ -285,7 +285,7 @@ func TestRelayStreamErrorAfterKeepAlive(t *testing.T) {
 			apiError := types.NewErrorWithStatusCode(errors.New("upstream rejected input at https://provider.example/v1/messages"), types.ErrorCodeBadResponseStatusCode, http.StatusBadRequest)
 			writeRelayStreamError(c, format, apiError)
 			require.Equal(t, http.StatusOK, recorder.Code)
-			require.Equal(t, "text/event-stream", recorder.Header().Get("Content-Type"))
+			require.Equal(t, "text/event-stream; charset=utf-8", recorder.Header().Get("Content-Type"))
 			require.Contains(t, recorder.Body.String(), "upstream rejected input")
 			require.NotContains(t, recorder.Body.String(), "provider.example")
 			status, ok := common.GetContextKeyType[*relaycommon.StreamStatus](c, constant.ContextKeyResponseStreamStatus)

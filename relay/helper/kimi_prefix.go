@@ -101,7 +101,7 @@ const prefixCommitKey = "kimi_stream_prefix_commit"
 // CommitKimiPrefix is called only after the relay has completed successfully.
 // The local tokenizer cache is a preview until this one-use ticket is settled.
 func CommitKimiPrefix(c *gin.Context, info *relaycommon.RelayInfo) bool {
-	if c == nil || info == nil || info.StreamStatus == nil || c.Request == nil || c.Request.Context().Err() != nil {
+	if c == nil || info == nil || info.StreamStatus == nil || c.Request == nil || c.Request.Context().Err() != nil || streamClientContext(c).Err() != nil {
 		return false
 	}
 	v, _ := c.Get(prefixCommitKey)
@@ -117,7 +117,7 @@ func CommitKimiPrefix(c *gin.Context, info *relaycommon.RelayInfo) bool {
 	// A complete terminal event, and a clean transport. Never credit an
 	// interrupted attempt on a different channel or retry a consumed ticket.
 	c.Set(prefixCommitKey, nil)
-	ctx, cancel := context.WithTimeout(c.Request.Context(), 150*time.Millisecond)
+	ctx, cancel := context.WithTimeout(streamClientContext(c), 150*time.Millisecond)
 	defer cancel()
 	return l.commit(ctx, l.ticket)
 }

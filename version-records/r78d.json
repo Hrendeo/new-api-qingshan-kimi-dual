@@ -1,0 +1,49 @@
+{
+  "version": "r78d",
+  "source_archive": "source-r78d.tar.gz",
+  "source_archive_sha256": "1e507ff0c765c00f6513d5132ca0e918c502f2e970dfed362bfb76a06f84fd0b",
+  "source_file_count": 3027,
+  "duplicate_tar_entries": 0,
+  "snapshot_reconstructed": true,
+  "source_version_file": "v1.0.0-rc.65-喵喵柚子企业版",
+  "previous_version": "r78c",
+  "added": [],
+  "modified": [
+    "controller/plugin_protocol_test.go",
+    "controller/relay.go",
+    "controller/relay_stream_test.go",
+    "relay/helper/kimi_prefix.go",
+    "relay/helper/kimi_prefix_commit_test.go"
+  ],
+  "deleted": [],
+  "summary": "Keep client disconnect context for health accounting and refine prefix commits",
+  "production_image": "miaoyou/new-api:enterprise-kimi-fold-20261214-r78d",
+  "deployment_scope_recorded": "both",
+  "application_binary_sha256": "7aa07ebef59d4ac1d2751bada2a4d695ee49b851d5b05f73cb2e5119787b6877",
+  "build_delta_sha256": "a235815a7568089392ce4e3587bfb3e77ee48b1c6fbb87d0938aa8aff948f637",
+  "observed_on": "2026-12-15",
+  "observed_gateway_versions": {
+    "dual": "v1.0.0-rc.65-kimi-r78d",
+    "fold": "v1.0.0-rc.65-kimi-r78d"
+  },
+  "rollback_version": "r78c",
+  "reference_service": "kimi-prefix78c.service",
+  "reference_source": "services/kimi-reference/",
+  "reference_dependencies": [
+    "tiktoken",
+    "Pillow"
+  ],
+  "prefix_accounting": "Gateway-local prefix estimates do not attest to upstream cache hits.",
+  "external_sidecar": {
+    "image_from_delivery_records": "kimi-cache-sidecar:0.2.3-all-in-one",
+    "local_image_config_digest": "sha256:a75415a35e55c2a712ff2fdc66d382ea79ba4a956bec0e14c084f44e41d8112b",
+    "mode": "realtime",
+    "source_status": "Separate component. Local source ZIPs could not be tied to the deployed image."
+  },
+  "retained_bin_scripts": [
+    "bin/migration_v0.2-v0.3.sql",
+    "bin/migration_v0.3-v0.4.sql",
+    "bin/time_test.sh"
+  ],
+  "source_comparison": "All application archive entries match the working source. The repository retains LF normalization for 15 previously tracked text files."
+}

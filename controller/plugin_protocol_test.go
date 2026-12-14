@@ -71,7 +71,7 @@ func TestServeTaskPluginProtocolWaitsForDurableSubmissionBeforeWriting(t *testin
 	case <-time.After(2 * time.Second):
 		require.FailNow(t, "protocol handler did not finish")
 	}
-	assert.Equal(t, "text/event-stream", recorder.Header().Get("Content-Type"))
+	assert.Equal(t, "text/event-stream; charset=utf-8", recorder.Header().Get("Content-Type"))
 	assert.Contains(t, recorder.Body.String(), "event: response.created\n")
 	assert.NotContains(t, recorder.Body.String(), "must_not")
 }
@@ -493,7 +493,7 @@ func TestServeTaskPluginProtocolStreamsPinnedGenerationWithHostFraming(t *testin
 
 	assert.Equal(t, 2, loadCount)
 	assert.True(t, recorder.Flushed)
-	assert.Equal(t, "text/event-stream", recorder.Header().Get("Content-Type"))
+	assert.Equal(t, "text/event-stream; charset=utf-8", recorder.Header().Get("Content-Type"))
 	assert.Equal(t, []string{
 		"response.created",
 		"response.output_item.added",
@@ -676,7 +676,7 @@ func TestServeTaskPluginProtocolNonStreamUsesFinalHookAndHostEnvelope(t *testing
 	serveTaskPluginProtocol(c, pinned, deps)
 
 	assert.Equal(t, http.StatusOK, recorder.Code)
-	assert.NotEqual(t, "text/event-stream", recorder.Header().Get("Content-Type"))
+	assert.NotContains(t, recorder.Header().Get("Content-Type"), "text/event-stream")
 	var response dto.PluginResponsesResponse
 	require.NoError(t, common.Unmarshal(recorder.Body.Bytes(), &response))
 	assert.Equal(t, "resp_final", response.ID)
@@ -972,7 +972,7 @@ func TestServeTaskPluginProtocolRejectsObservationAdmissionBeforeSubmission(t *t
 			assert.False(t, submitted)
 			assert.Equal(t, http.StatusTooManyRequests, recorder.Code)
 			assert.Contains(t, recorder.Body.String(), `"code":"rate_limit_exceeded"`)
-			assert.NotEqual(t, "text/event-stream", recorder.Header().Get("Content-Type"))
+			assert.NotContains(t, recorder.Header().Get("Content-Type"), "text/event-stream")
 		})
 	}
 }
@@ -1015,7 +1015,7 @@ func TestServeTaskPluginProtocolBackgroundNonStreamReturnsPendingWithoutObservat
 	assert.Equal(t, "task_background", metadata["task_id"])
 	assert.Equal(t, "queued", metadata["task_status"])
 	assert.Equal(t, "/v1/responses/resp_background", metadata["retrieval_path"])
-	assert.NotEqual(t, "text/event-stream", recorder.Header().Get("Content-Type"))
+	assert.NotContains(t, recorder.Header().Get("Content-Type"), "text/event-stream")
 }
 
 func TestServeTaskPluginProtocolBackgroundStreamEntersObservation(t *testing.T) {
