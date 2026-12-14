@@ -185,6 +185,9 @@ func ClaudeHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *typ
 			err = requestErr
 		}
 	} else {
+		if cancel := helper.PrefetchKimiInput(c, info, requestBody); cancel != nil {
+			defer cancel()
+		}
 		resp, err = adaptor.DoRequest(c, info, requestBody)
 	}
 	if err != nil {

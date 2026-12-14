@@ -210,6 +210,7 @@ func handleClaudeStreamResponseData(c *gin.Context, info *relaycommon.RelayInfo,
 				}
 			}
 		}
+		data = helper.KimiPrefixWire(c, info, data, "messages")
 		helper.ClaudeChunkData(c, claudeResponse, data)
 	} else if info.RelayFormat == types.RelayFormatOpenAI {
 		state, err := claudeToChatStreamState(info)
@@ -431,6 +432,7 @@ func ClaudeStreamHandler(c *gin.Context, resp *http.Response, info *relaycommon.
 	if info.KimiSidecarRealtime(c.GetHeader("X-Kimi-Stream-Mode")) {
 		c.Writer.Header().Set("X-Kimi-Stream-Mode", "realtime")
 		if nativeKimiMessages(info) {
+			helper.PublishKimiInput(c, info)
 			headers = &kimiMessagesUsageHeaders{}
 		}
 	} else if nativeKimiMessages(info) && (info.IsKimiSidecarChannel() || helper.KimiChannelRequiresUsageHeaders(info.ChannelId)) {

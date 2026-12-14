@@ -4,29 +4,28 @@ import (
 	"bytes"
 	"context"
 	"io"
-	"net"
 	"net/http"
-	"net/url"
 	"os"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/QuantumNous/new-api/common"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
+	"github.com/QuantumNous/new-api/relay/helper"
 	"github.com/QuantumNous/new-api/relaykit/types"
 	"github.com/gin-gonic/gin"
 )
 
-const referenceSource = "kimi-k3.1-pro-public-template"
-const referenceRevision = "80aff651e9b2d2f5b9f70f92a0a7a77054418e16"
+const referenceSource = helper.KimiReferenceSource
+const referenceRevision = helper.KimiReferenceRevision
 const referenceContext = "kimi_wire_reference_input"
 const referencePending = "kimi_wire_reference_pending"
 
 var referenceSlots = make(chan struct{}, 8)
 
 type kimiReferenceTask struct {
+	ctx     context.Context
 	channel *relaycommon.ChannelMeta
 	done    chan struct{}
 	count   int
@@ -43,7 +42,8 @@ func PrefetchKimiReference(c *gin.Context, info *relaycommon.RelayInfo) context.
 		return nil
 	}
 	ctx, cancel := context.WithCancel(c.Request.Context())
-	task := &kimiReferenceTask{channel: info.ChannelMeta, done: make(chan struct{})}
+	ctx = helper.WithPrefixMeter(ctx, info)
+	task := &kimiReferenceTask{ctx: ctx, channel: info.ChannelMeta, done: make(chan struct{})}
 	c.Set(referencePending, task)
 	go func() {
 		defer close(task.done)
@@ -122,19 +122,11 @@ func prepareKimiReference(c *gin.Context, info *relaycommon.RelayInfo) func(cont
 	if !configured && !info.IsKimiSidecarChannel() {
 		return nil
 	}
-	u, err := url.Parse(endpoint)
-	if err != nil || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+	fetch := helper.NewKimiReferenceCounter(endpoint)
+	if fetch == nil {
 		return nil
 	}
-	transport := &http.Transport{DisableKeepAlives: true}
-	if u.Scheme == "unix" && u.Host == "" && strings.HasPrefix(u.Path, "/") {
-		transport.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) {
-			return (&net.Dialer{}).DialContext(ctx, "unix", u.Path)
-		}
-		endpoint = "http://localhost/count"
-	} else if u.Scheme != "http" || !net.ParseIP(u.Hostname()).IsLoopback() {
-		return nil
-	}
+	var err error
 	var reader io.ReadCloser
 	var size int64
 	if raw, replaced := c.Get(common.KeyReferenceOriginalBody); replaced {
@@ -160,40 +152,12 @@ func prepareKimiReference(c *gin.Context, info *relaycommon.RelayInfo) func(cont
 		return func(ctx context.Context) int {
 			defer func() { <-referenceSlots }()
 			defer reader.Close()
-			return fetchKimiReference(ctx, endpoint, transport, reader, size)
+			return fetch(ctx, reader, size)
 		}
 	default:
 		reader.Close()
 		return nil
 	}
-}
-
-func fetchKimiReference(ctx context.Context, endpoint string, transport *http.Transport, reader io.ReadCloser, size int64) int {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, reader)
-	if err != nil {
-		return 0
-	}
-	req.ContentLength = size
-	req.Header.Set("Content-Type", "application/json")
-	client := http.Client{Timeout: 1500 * time.Millisecond, Transport: transport,
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := client.Do(req)
-	if err != nil {
-		return 0
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != 200 {
-		return 0
-	}
-	var result struct {
-		Count            int `json:"reference_input_tokens"`
-		Source, Revision string
-	}
-	if common.DecodeJson(io.LimitReader(resp.Body, 2048), &result) != nil || result.Source != referenceSource ||
-		result.Revision != referenceRevision || result.Count <= 0 || result.Count > 16<<20 {
-		return 0
-	}
-	return result.Count
 }
 
 func referenceHeaders(h http.Header, n int) {

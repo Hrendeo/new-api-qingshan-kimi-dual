@@ -100,6 +100,7 @@ func OaiChatToResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo
 	realtime := info.KimiSidecarRealtime(c.GetHeader("X-Kimi-Stream-Mode"))
 	if realtime {
 		c.Writer.Header().Set("X-Kimi-Stream-Mode", "realtime")
+		helper.PublishKimiInput(c, info)
 	} else if info.IsKimiSidecarChannel() && info.IsKimiPromptCacheChannel() {
 		writer := c.Writer
 		buffer = helper.NewKimiUsageBufferWriter(writer)
@@ -133,6 +134,7 @@ func OaiChatToResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo
 				return false
 			}
 		}
+		patched = helper.KimiPrefixWire(c, info, patched, "responses")
 		if err := helper.ResponseChunkData(c, dto.ResponsesStreamResponse{Type: event.Type}, patched); err != nil {
 			// When the client went away the upstream already produced output,
 			// so the stream stops and settles normally instead of failing; any

@@ -1,0 +1,31 @@
+{
+  "version": "r78b",
+  "source_archive": "source-r78b.tar.gz",
+  "source_archive_sha256": "d7f2624e879d251bd9d73e9928410ea7fbaf5dc60e64bdd7afd4692572490c39",
+  "source_file_count": 3026,
+  "duplicate_tar_entries": 0,
+  "snapshot_reconstructed": true,
+  "source_version_file": "v1.0.0-rc.65-喵喵柚子企业版",
+  "previous_version": "r78",
+  "added": [
+    "relay/helper/kimi_input.go",
+    "relay/helper/kimi_input_test.go",
+    "relay/helper/kimi_prefix.go"
+  ],
+  "modified": [
+    "relay/channel/claude/relay-claude.go",
+    "relay/channel/openai/kimi_reference.go",
+    "relay/channel/openai/relay-openai.go",
+    "relay/channel/openai/relay_responses.go",
+    "relay/channel/openai/responses_via_chat.go",
+    "relay/claude_handler.go",
+    "relay/helper/stream_scanner.go",
+    "relay/responses_handler.go"
+  ],
+  "deleted": [],
+  "summary": "Prepare initial input and prefix metering for real-time responses",
+  "production_image": "miaoyou/new-api:enterprise-kimi-fold-20261214-r78b",
+  "deployment_scope_recorded": "fold",
+  "application_binary_sha256": "ef32098123ded3fe94d580ef85edcd935fda7ead5b54ba2d13ba63eaac88b611",
+  "build_delta_sha256": "993274c0fa2dbdbdc6f770237a0d7ab5e4de2f90f06aa6996d5a3c22b7a7517e"
+}

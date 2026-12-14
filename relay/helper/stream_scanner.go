@@ -80,6 +80,9 @@ func copyUpstreamSSEHeaders(c *gin.Context, resp *http.Response) {
 
 	for name, values := range resp.Header {
 		canonicalName := http.CanonicalHeaderKey(name)
+		if c.Writer.Header().Get("X-Kimi-Usage-Source") == prefixSource && (strings.HasPrefix(canonicalName, "X-Msh-Usage-") || strings.HasPrefix(canonicalName, "X-Kimi-Usage-")) {
+			continue
+		}
 		if _, skip := hopByHop[canonicalName]; skip {
 			continue
 		}

@@ -217,9 +217,10 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 		if realtime {
 			clientWriter.Header().Set("X-Kimi-Stream-Mode", "realtime")
 			if info.IsKimiSidecarChannel() {
-				// This proxy's early write headers are estimates. Actual cache
-				// measurements stay on the terminal event and HTTP trailers.
 				clientWriter.Header().Set("X-Kimi-Usage-Availability", "final-event-and-trailers")
+				if task := currentReferenceTask(c, info); task != nil && reference > 0 {
+					helper.PublishPrefix(c, info, task.ctx, reference)
+				}
 			}
 		} else if waitForUsage {
 			if info.IsKimiSidecarChannel() {
@@ -1315,6 +1316,7 @@ func completeKimiChatUsageDetails(usage json.RawMessage) (json.RawMessage, error
 // sendChatStreamChunk forwards a native chat completion event as soon as it arrives.
 func sendChatStreamChunk(c *gin.Context, info *relaycommon.RelayInfo, data string, chunk *dto.ChatCompletionsStreamResponse) error {
 	data = kimiReferenceWire(data, c.GetInt(referenceContext), info.IsKimiSidecarChannel())
+	data = helper.KimiPrefixWire(c, info, data, "chat")
 	if !info.ShouldIncludeUsage && chunk != nil && chunk.Usage != nil {
 		if len(chunk.Choices) == 0 {
 			return nil

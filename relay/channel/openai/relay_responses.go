@@ -91,6 +91,7 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 	realtime := info.KimiSidecarRealtime(c.GetHeader("X-Kimi-Stream-Mode"))
 	if realtime {
 		c.Writer.Header().Set("X-Kimi-Stream-Mode", "realtime")
+		helper.PublishKimiInput(c, info)
 	} else if info.IsKimiPromptCacheChannel() && (info.IsKimiSidecarChannel() || helper.KimiChannelRequiresUsageHeaders(info.ChannelId)) {
 		clientWriter := c.Writer
 		buffer = helper.NewKimiUsageBufferWriter(clientWriter)
@@ -170,6 +171,7 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 				}
 			}
 		}
+		data = helper.KimiPrefixWire(c, info, data, "responses")
 		if err := helper.ResponseChunkData(c, streamResponse, data); err != nil {
 			sr.Stop(err)
 			return
