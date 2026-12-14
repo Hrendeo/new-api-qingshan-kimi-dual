@@ -181,12 +181,23 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 	var allowCachedDefault bool
 	clientWriter := c.Writer
 	reference := 0
+	deferCount := false
 	if kimiStream != nil {
+		mode := c.GetHeader("X-Kimi-Stream-Mode")
+		realtime := info.KimiSidecarRealtime(mode) || info.ChannelId == 11 && info.IsKimiStructuredRequestChannel() && mode == "realtime"
 		if info.IsKimiSidecarChannel() {
 			resp.Header.Del(kimiPromptUsageHeader)
 			resp.Header.Del(kimiCachedUsageHeader)
 		}
-		reference = kimiReferenceCount(c, info)
+		if realtime && info.IsKimiSidecarChannel() {
+			n, pending, cancel := realtimeReference(c, info)
+			reference, deferCount = n, pending
+			if cancel != nil {
+				defer cancel()
+			}
+		} else {
+			reference = kimiReferenceCount(c, info)
+		}
 		c.Set(referenceContext, reference)
 		if reference > 0 {
 			if resp.Header == nil {
@@ -202,8 +213,6 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 		// measured initial headers must wait even when cache options are omitted.
 		waitForWriteSplit := requireMeasuredHeaders && (info.PromptCacheRequestedTTL != "" || info.IsKimiSidecarChannel())
 		waitForUsage := waitForWriteSplit || (!(hasPrompt && hasCached) && (requireMeasuredHeaders || (!info.KimiCacheOptionsOmitted && info.ShouldIncludeUsage)))
-		mode := c.GetHeader("X-Kimi-Stream-Mode")
-		realtime := info.KimiSidecarRealtime(mode) || info.ChannelId == 11 && info.IsKimiStructuredRequestChannel() && mode == "realtime"
 		if realtime {
 			clientWriter.Header().Set("X-Kimi-Stream-Mode", "realtime")
 		} else if waitForUsage {
@@ -243,12 +252,12 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 						}
 					}
 				}
-				if chunk.Usage != nil {
+				if !deferCount && chunk.Usage != nil {
 					writeKimiStreamUsage(clientWriter, common.StringToByteSlice(data))
 					if !clientWriter.Written() {
 						referenceHeaders(clientWriter.Header(), reference)
 					}
-				} else if len(chunk.Choices) == 1 && chunk.Choices[0].FinishReason != nil {
+				} else if !deferCount && len(chunk.Choices) == 1 && chunk.Choices[0].FinishReason != nil {
 					if choice := ojson.Get(data, "choices.0"); choice.Get("usage").IsObject() {
 						writeKimiStreamUsage(clientWriter, []byte(choice.Raw))
 						if !clientWriter.Written() {
@@ -306,6 +315,12 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 	}
 
 	info.StreamStatus.RequireTerminal()
+	// forward() strips live usage and saves terminal frames. The only join
+	// is here, after visible text and before finish() formats terminal usage.
+	if deferCount {
+		reference = kimiReferenceCount(c, info)
+		c.Set(referenceContext, reference)
+	}
 	if observeKimiFirstText && slowKimiFirstText(info.StartTime, firstVisibleTextAt, time.Now()) {
 		firstSSEMs := int64(-1)
 		if info.FirstResponseTime.After(info.StartTime) {
@@ -407,8 +422,21 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 	}
 	if kimiStream != nil && containStreamUsage {
 		body := common.StringToByteSlice(usageFrame)
-		if info.IsKimiSidecarChannel() && reference > 0 && !clientWriter.Written() {
-			referenceReadHeaders(clientWriter.Header(), ojson.GetBytes(body, "usage").Raw, reference)
+		if info.IsKimiSidecarChannel() && reference > 0 {
+			raw := ojson.GetBytes(body, "usage").Raw
+			if !clientWriter.Written() {
+				referenceHeaders(clientWriter.Header(), reference)
+				referenceReadHeaders(clientWriter.Header(), raw, reference)
+			} else {
+				late := make(http.Header)
+				referenceHeaders(late, reference)
+				referenceReadHeaders(late, raw, reference)
+				for key := range late {
+					if clientWriter.Header().Get(key) == "" {
+						clientWriter.Header().Set(http.TrailerPrefix+key, late.Get(key))
+					}
+				}
+			}
 		}
 		if total, known := kimiCacheWriteTotal(body); known || writeSplit != nil {
 			headers := &http.Response{Header: make(http.Header)}
@@ -445,6 +473,18 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 		if err := usageBuffer.FlushToClient(); err != nil {
 			return usage, types.NewOpenAIError(err, types.ErrorCodeBadResponse, http.StatusBadGateway)
 		}
+	}
+	if observeKimiFirstText && !info.StartTime.IsZero() {
+		metrics := map[string]any{"usage_buffer": usageBuffer != nil, "deferred_count": deferCount}
+		if !firstVisibleTextAt.IsZero() {
+			metrics["text_in_ms"] = firstVisibleTextAt.Sub(info.StartTime).Milliseconds()
+			if usageBuffer != nil && !usageBuffer.ReleasedAt().Before(firstVisibleTextAt) {
+				metrics["buffer_ms"] = usageBuffer.ReleasedAt().Sub(firstVisibleTextAt).Milliseconds()
+			} else {
+				metrics["buffer_ms"] = int64(0)
+			}
+		}
+		info.KimiStreamTiming = metrics
 	}
 
 	return usage, nil

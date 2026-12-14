@@ -55,16 +55,42 @@ func PrefetchKimiReference(c *gin.Context, info *relaycommon.RelayInfo) context.
 	}
 }
 
+func currentReferenceTask(c *gin.Context, info *relaycommon.RelayInfo) *kimiReferenceTask {
+	v, _ := c.Get(referencePending)
+	task, _ := v.(*kimiReferenceTask)
+	if task == nil || info == nil || task.channel != info.ChannelMeta {
+		return nil
+	}
+	return task
+}
+
+// Retry admission asynchronously if all tokenizer slots were busy at dispatch.
+// Live deltas never need this value. Only terminal usage needs to join the task.
+func realtimeReference(c *gin.Context, info *relaycommon.RelayInfo) (int, bool, context.CancelFunc) {
+	task := currentReferenceTask(c, info)
+	var cancel context.CancelFunc
+	if task == nil {
+		cancel = PrefetchKimiReference(c, info)
+		task = currentReferenceTask(c, info)
+		if task == nil {
+			return 0, false, cancel
+		}
+	}
+	select {
+	case <-task.done:
+		return task.count, false, cancel
+	default:
+		return 0, true, cancel
+	}
+}
+
 func kimiReferenceCount(c *gin.Context, info *relaycommon.RelayInfo) int {
-	if info != nil {
-		v, _ := c.Get(referencePending)
-		if task, ok := v.(*kimiReferenceTask); ok && task.channel == info.ChannelMeta {
-			select {
-			case <-task.done:
-				return task.count
-			case <-c.Request.Context().Done():
-				return 0
-			}
+	if task := currentReferenceTask(c, info); task != nil {
+		select {
+		case <-task.done:
+			return task.count
+		case <-c.Request.Context().Done():
+			return 0
 		}
 	}
 	// Also covers a busy tokenizer at dispatch. Try the original slot

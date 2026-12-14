@@ -7,6 +7,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 )
@@ -30,10 +31,11 @@ func KimiChannelRequiresUsageHeaders(channelID int) bool {
 
 type KimiUsageBufferWriter struct {
 	gin.ResponseWriter
-	body     bytes.Buffer
-	status   int
-	err      error
-	released bool
+	body       bytes.Buffer
+	status     int
+	err        error
+	released   bool
+	releasedAt time.Time
 }
 
 func NewKimiUsageBufferWriter(writer gin.ResponseWriter) *KimiUsageBufferWriter {
@@ -111,6 +113,7 @@ func (w *KimiUsageBufferWriter) FlushToClient() error {
 	}
 	w.WriteHeaderNow()
 	w.ResponseWriter.WriteHeader(w.status)
+	w.releasedAt = time.Now()
 	_, w.err = w.ResponseWriter.Write(w.body.Bytes())
 	w.body = bytes.Buffer{}
 	w.released = true
@@ -123,6 +126,8 @@ func (w *KimiUsageBufferWriter) FlushToClient() error {
 func (w *KimiUsageBufferWriter) Err() error { return w.err }
 
 func (w *KimiUsageBufferWriter) Released() bool { return w.released }
+
+func (w *KimiUsageBufferWriter) ReleasedAt() time.Time { return w.releasedAt }
 
 // BufferedBytes exposes captured output while the writer is still private.
 func (w *KimiUsageBufferWriter) BufferedBytes() []byte { return w.body.Bytes() }

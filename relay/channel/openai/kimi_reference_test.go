@@ -14,8 +14,85 @@ import (
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
 	relayconstant "github.com/QuantumNous/new-api/relay/constant"
+	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 )
+
+func TestKimiRealtimeSlowReferenceDoesNotHoldText(t *testing.T) {
+	oldTimeout := constant.StreamingTimeout
+	constant.StreamingTimeout = 10
+	t.Cleanup(func() { constant.StreamingTimeout = oldTimeout })
+	t.Setenv("KIMI_SIDECAR_CHANNEL_ID", "19")
+	t.Setenv("KIMI_SIDECAR_ORIGIN", "https://example.invalid")
+	for _, prefetch := range []bool{true, false} {
+		t.Run(fmt.Sprint(prefetch), func(t *testing.T) {
+			release := make(chan struct{})
+			var calls atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				calls.Add(1)
+				_, _ = io.Copy(io.Discard, r.Body)
+				select {
+				case <-release:
+					fmt.Fprintf(w, `{"reference_input_tokens":36,"source":%q,"revision":%q}`, referenceSource, referenceRevision)
+				case <-r.Context().Done():
+				}
+			}))
+			defer server.Close()
+			t.Setenv("KIMI_REFERENCE_COUNT_URL", server.URL+"/count")
+			raw := "data: " + `{"choices":[{"index":0,"delta":{"content":"first"},"finish_reason":null}]}` + "\n\n" +
+				"data: " + `{"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}` + "\n\n" +
+				"data: " + `{"choices":[],"usage":{"prompt_tokens":37,"completion_tokens":3,"total_tokens":40,"cached_tokens":0}}` + "\n\ndata: [DONE]\n\n"
+			original, recorder, resp, info := newResponsesChatTestContext(t, raw, true)
+			first := &firstTextRecorder{ResponseRecorder: recorder, visible: make(chan struct{})}
+			c, _ := gin.CreateTestContext(first)
+			c.Request = original.Request
+			c.Request.Header.Set("X-Kimi-Stream-Mode", "realtime")
+			info.OriginModelName = "kimi-k3.1-pro"
+			info.RelayMode = relayconstant.RelayModeChatCompletions
+			info.ShouldIncludeUsage = true
+			info.StartTime = time.Now()
+			common.SetContextKey(c, constant.ContextKeyChannelType, constant.ChannelTypeNewAPI)
+			common.SetContextKey(c, constant.ContextKeyChannelId, 19)
+			common.SetContextKey(c, constant.ContextKeyOriginalModel, info.OriginModelName)
+			common.SetContextKey(c, constant.ContextKeyChannelBaseUrl, "https://example.invalid")
+			info.InitChannelMeta(c)
+			c.Set(common.KeyReferenceOriginalBody, []byte("original"))
+			if prefetch {
+				cancel := PrefetchKimiReference(c, info)
+				require.NotNil(t, cancel)
+				defer cancel()
+			}
+			done := make(chan int, 1)
+			go func() {
+				u, e := OaiStreamHandler(c, info, resp)
+				if e != nil || u == nil {
+					done <- -1
+					return
+				}
+				done <- u.PromptTokens
+			}()
+			select {
+			case <-first.visible:
+			case <-time.After(750 * time.Millisecond):
+				t.Error("first visible text blocked behind tokenizer")
+			}
+			close(release)
+			select {
+			case count := <-done:
+				require.Equal(t, 37, count)
+			case <-time.After(4 * time.Second):
+				t.Fatal("stream did not complete")
+			}
+			require.EqualValues(t, 1, calls.Load())
+			require.Empty(t, recorder.Result().Header.Get(kimiPromptUsageHeader))
+			require.Equal(t, "36", recorder.Result().Trailer.Get(kimiPromptUsageHeader))
+			require.Contains(t, recorder.Body.String(), `"upstream_prompt_tokens":37`)
+			require.Contains(t, recorder.Body.String(), `"prompt_tokens":36`)
+			require.Equal(t, true, info.KimiStreamTiming["deferred_count"])
+			require.Equal(t, int64(0), info.KimiStreamTiming["buffer_ms"])
+		})
+	}
+}
 
 func TestKimiReferencePrefetchBeforeResponse(t *testing.T) {
 	var calls atomic.Int32
